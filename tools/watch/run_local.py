@@ -6,6 +6,8 @@
 起点（既定は手元の main）から，変化の都度 auto/timetable-日付 の新しいブランチを作って watch.py と apply.py を実行し，
 public/ をプレビュー（閲覧サーバーの URL）として案内する．変化（新規・更新・期限切れ・要手動）があり，
 前回のメールと内容が違うときだけ，morning-paper の SMTP（Simple Mail Transfer Protocol）設定でメールを送る．
+反映の内容が起点と内容の同じ既存のブランチと一致するときは，新しいブランチを作らずにそのブランチを案内する．
+内容の比較では，実行の日付・残り日数・公式ページ上の表記・JSON の added_at のように実行ごとに変わる値を除く．
 push と PR（Pull Request）はユーザーが行う．
 
     uv run --with pdfplumber --with pandas python tools/watch/run_local.py [--no-mail] [--clone DIR]
@@ -14,6 +16,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 import tomllib
@@ -86,6 +89,64 @@ def new_branch_name(d):
         i += 1
         name = f"{base}-{i}"
     return name
+
+
+def _normalize(text):
+    """JSON から実行の時刻（added_at）を除いた文字列．同じ反映を同じ内容と判定するため"""
+    try:
+        obj = json.loads(text)
+    except ValueError:
+        return text
+
+    def strip(o):
+        if isinstance(o, dict):
+            return {k: strip(v) for k, v in o.items() if k != "added_at"}
+        if isinstance(o, list):
+            return [strip(v) for v in o]
+        return o
+    return json.dumps(strip(obj), ensure_ascii=False, sort_keys=True)
+
+
+def data_fingerprint(d, base, ref=None):
+    """起点 base から見た public/data の変更の内容のハッシュ．ref が None なら index（git add 済みの作業ツリー）"""
+    if ref is None:
+        names = sh(["git", "diff", "--cached", "--name-only", base, "--", "public/data"], cwd=d).stdout.split()
+    else:
+        names = sh(["git", "diff", "--name-only", base, ref, "--", "public/data"], cwd=d).stdout.split()
+    h = hashlib.sha256()
+    for name in sorted(names):
+        r = sh(["git", "show", f"{ref or ''}:{name}"], cwd=d, check=False)
+        body = _normalize(r.stdout) if r.returncode == 0 else "<deleted>"
+        h.update(f"{name}\0{body}\0".encode())
+    return h.hexdigest()
+
+
+def same_branch(d, base, fp):
+    """起点が base の 1 commit だけの auto/timetable-* のブランチで，public/data の変更の内容が fp と同じもの（新しい順）"""
+    base_rev = sh(["git", "rev-parse", base], cwd=d).stdout.strip()
+    refs = sh(["git", "for-each-ref", "--sort=-committerdate", "--format=%(refname:short)",
+               "refs/heads/auto/"], cwd=d).stdout.split()
+    for b in refs:
+        if b.startswith("auto/timetable-") and \
+                sh(["git", "rev-parse", f"{b}^"], cwd=d, check=False).stdout.strip() == base_rev and \
+                data_fingerprint(d, base, b) == fp:
+            return b
+    return None
+
+
+def mail_key(fp, w_out, a_out, gate, flags):
+    """メールを送るかの判定に使う内容のハッシュ
+
+    含めるもの: public/data の変更の内容，反映の要手動・失敗の行，期限切れ・期限間近の区間と状態，検査の結果，異常の種類．
+    含めないもの: 見出しの日付，期限までの残り日数，公式ページ上の表記（ページの更新で変わる）．
+    """
+    items = [fp, gate, *flags]
+    items += sorted(l for l in a_out.splitlines() if l.startswith("|") and ("要手動" in l or "失敗" in l))
+    for l in w_out.splitlines():
+        m = re.match(r"^\| (\S+) \| ([⚠✖] \S+) \|", l)
+        if m:
+            items.append(f"{m.group(1)} {m.group(2)}")
+    return hashlib.sha256("\n".join(items).encode()).hexdigest()
 
 
 def preview_url(d):
@@ -161,24 +222,35 @@ def run(args):
     print(w.stdout, a.stdout, nomi_report, gate, sep="\n")
     if not needs:
         return 0, ok, note
-    report = f"{w.stdout}\n{a.stdout}\n{nomi_report}\n{gate}"
-    digest = hashlib.sha256(report.encode()).hexdigest()
+    fp = ""
+    if changed:
+        sh(["git", "add", "public/data", "tools/watch/state.json"], cwd=d)
+        fp = data_fingerprint(d, args.base)
+    flags = [f"nomi_bad={nomi_bad}", f"src_err={src_err}", "crashed=" + ",".join(x[0] for x in crashed)]
+    digest = mail_key(fp, w.stdout, a.stdout, gate, flags)
     mark = os.path.join(d, ".git", "last_mailed")
     if os.path.exists(mark) and open(mark).read() == digest:
         print("前回のメールと同じ内容のため，ブランチも作らずメールも送らない")
         return 0, ok, note
     branch = "（ブランチなし．public/data の変更なし）"
-    if changed:
+    existing = same_branch(d, args.base, fp) if changed else None
+    if existing:
+        branch = existing
+        sh(["git", "checkout", "-q", "-f", branch], cwd=d)  # プレビューと差分の案内が，既存のブランチの内容を指すようにする
+        print(f"反映の内容が既存のブランチ {branch} と同じため，新しいブランチは作らない")
+    elif changed:
         branch = new_branch_name(d)
         sh(["git", "switch", "-q", "-c", branch], cwd=d)
-        sh(["git", "add", "public/data", "tools/watch/state.json"], cwd=d)
         sh(["git", "-c", "user.name=msato", "-c", "user.email=s2510070@jaist.ac.jp", "commit", "-q", "-m",
             "時刻表の改定を自動で反映（検知・解析．要確認）"], cwd=d)
+    if changed:
         stat = sh(["git", "diff", "--stat", f"{args.base}..HEAD", "--", "public/data"], cwd=d).stdout
     else:
         stat = "（public/data の変更なし）"
     preview = preview_url(d)
-    if changed:
+    if existing:
+        head = f"時刻表ソースの更新または期限切れを検知しました．反映の内容は既存のブランチ {branch} と同じため，新しいブランチは作っていません（push はしていません）．"
+    elif changed:
         head = f"時刻表ソースの更新または期限切れを検知しました．ブランチ {branch} に反映して止めています（push はしていません）．"
         steps = f"""## 確認と反映の流れ（あなたの作業は 1〜3）
 1. プレビューで見る（手元の端末から ssh -L 8800:127.0.0.1:8800 <共有サーバー> のあとで開く）:

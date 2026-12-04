@@ -103,4 +103,7 @@ cron（月・木 09:00）→ run_local.py（手元のコード）: クローン�
 - 実行するコードは手元のリポジトリ（`~/project/dx-timetable`）の commit 済みの内容だけ．クローン `~/project/tmp/dx-timetable-watch` は手元から作り（origin＝手元，pushurl＝GitHub），リモートのコードは取得も実行もしない（cron がリモートのコードを実行する危険は無い）
 - プレビューは閲覧サーバー（8800）の `tmp/dx-timetable-watch/public/index.html`．変化が無い・反映できなかったときはブランチを作らず，要手動の行だけをメールする
 - 同じ内容のメールは再送しない．確認して問題があれば何もせず，次の改定を待つ
+- 反映の内容が，起点の同じ既存の `auto/timetable-*` のブランチと同じときは，新しいブランチを作らずにそのブランチを案内する
+- 同じ内容かの判定では，見出しの日付・期限までの残り日数・公式ページ上の表記・JSON の `added_at` を除いて比較する（`test_run_local.py` で試験する）
+- 2026-11-26〜12-03 は判定に日付が入っていたため，同じ内容のブランチとメールが実行のたびに作られた（修正済み）
 - cron: `0 9 * * 1,4 ~/project/dx-timetable/tools/watch/run_local.sh`（ログ `~/project/tmp/dx-timetable-watch.log`）．2026-10-10 まで `run_local.sh` の cd が 1 階層多く一度も動いていなかった（修正済み）
