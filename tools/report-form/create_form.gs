@@ -3,7 +3,7 @@
  *
  * 使い方: サークルの Google アカウントで https://script.google.com/home を開き，
  * 新しいプロジェクトに このファイルの全文を貼って，次のどちらかの関数を実行する．
- *   createReportForm  フォームを新しく作る（最初の 1 回だけ．2026-12-04 に作成済み）
+ *   createReportForm  フォームを新しく作る（作成済み．2026-12-04 に選択式・カレンダーの形で作り直した）
  *   updateReportForm  作成済みのフォーム（FORM_ID）の「路線」を選択式に，「時刻表の日付」をカレンダーにし，
  *                     路線の選択肢を ROUTES に合わせる（何回実行してもよい）
  * 実行の後，python3 tools/report-form/sync_form.py --write で public/js/report.js の entry の番号を公開中のフォームに合わせる．
@@ -11,7 +11,7 @@
  * ROUTES は public/timetable.html の路線の一覧（日本語名）と同じにする（tools/report-form/test_routes.py で試験する）．
  * 名前・メールアドレスは集めない（回答にログインを求めない）．
  */
-const FORM_ID = '1wvzt4lTlzV1U7qW2phTbkXmLYDj3sXxDYk7N-e9DIVE';
+const FORM_ID = '16Mjs3Eo4Lv6uBnCXNtcA2uaaGYU0GDFgKgGcBdIMyA8';
 
 const ROUTES = [
   'JAIST Shuttle 鶴来線',

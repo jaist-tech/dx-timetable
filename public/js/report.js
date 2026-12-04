@@ -1,7 +1,7 @@
 // 時刻表の誤りの報告（Google フォーム）への URL を作る．
 // フォームは tools/report-form/create_form.gs で作った．REPORT_FORM_ENTRY は tools/report-form/sync_form.py --write が公開中のフォームから書く．
-var REPORT_FORM_URL = 'https://docs.google.com/forms/d/e/1FAIpQLSdMHRSRYBMQm2kjWJQkb76_KOB_AmFNJowx6jF1MMQ1C09rAw/viewform';
-var REPORT_FORM_ENTRY = { route: 'entry.1202590496', date: 'entry.1515036001', data: 'entry.258480246' };
+var REPORT_FORM_URL = 'https://docs.google.com/forms/d/e/1FAIpQLSfEH0zKMwIKdEXWUmfsYThBZuKBN9gPLoV0zDon8sVKL78L-A/viewform';
+var REPORT_FORM_ENTRY = { route: 'entry.77689200', date: 'entry.1276988168', data: 'entry.22426830' };
 
 // 今日の日付（YYYY-MM-DD）．デバッグ用の日時の指定があればそれを使う
 function reportToday() {
