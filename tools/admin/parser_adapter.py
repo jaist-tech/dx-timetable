@@ -148,8 +148,7 @@ def _parse_limo_komatsu(pdf_path):
         page = pdf.pages[0]
         text = page.extract_text() or ''
         tables = page.extract_tables()
-        df0 = pd.DataFrame(tables[0])
-        df1 = pd.DataFrame(tables[1])
+        df0, df1 = limo_komatsu.split_tables(tables)
 
     # 有効期間を抽出
     version_match = re.search(
