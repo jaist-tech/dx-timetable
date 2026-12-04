@@ -1,5 +1,5 @@
 // 時刻表の誤りの報告（Google フォーム）への URL を作る．
-// フォームは tools/report-form/create_form.gs で作った．フォームの項目を作り直したら，実行ログの事前入力の URL にある entry の番号に置き換える．
+// フォームは tools/report-form/create_form.gs で作った．REPORT_FORM_ENTRY は tools/report-form/sync_form.py --write が公開中のフォームから書く．
 var REPORT_FORM_URL = 'https://docs.google.com/forms/d/e/1FAIpQLSdMHRSRYBMQm2kjWJQkb76_KOB_AmFNJowx6jF1MMQ1C09rAw/viewform';
 var REPORT_FORM_ENTRY = { route: 'entry.1202590496', date: 'entry.1515036001', data: 'entry.258480246' };
 

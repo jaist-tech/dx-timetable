@@ -6,7 +6,7 @@
  *   createReportForm  フォームを新しく作る（最初の 1 回だけ．2026-12-04 に作成済み）
  *   updateReportForm  作成済みのフォーム（FORM_ID）の「路線」を選択式に，「時刻表の日付」をカレンダーにし，
  *                     路線の選択肢を ROUTES に合わせる（何回実行してもよい）
- * 実行ログに出る事前入力の URL の entry の番号を，public/js/report.js の REPORT_FORM_ENTRY に書く．
+ * 実行の後，python3 tools/report-form/sync_form.py --write で public/js/report.js の entry の番号を公開中のフォームに合わせる．
  *
  * ROUTES は public/timetable.html の路線の一覧（日本語名）と同じにする（tools/report-form/test_routes.py で試験する）．
  * 名前・メールアドレスは集めない（回答にログインを求めない）．
