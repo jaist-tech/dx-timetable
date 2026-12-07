@@ -81,7 +81,7 @@
       if (n.line) h += `<div class="rd-seg rd-ln-${n.line}">`;
       h += `<div class="rd-node"><span class="rd-dot"></span>`
         + `<div class="rd-node-head"><span class="rd-node-name">${StopIcons.html(n.kinds)}<span class="rd-node-text">${esc(placeName(n.name))}</span>${tag}</span>`
-        + `<span class="rd-node-time">${f(n.time)}<small>${esc(t(n.lab))}</small></span></div>`
+        + `<span class="rd-node-time" aria-label="${esc(f(n.time) + ' ' + t(n.lab))}">${f(n.time)}</span></div>`   // 発・着は画面に出さない（2026-12-08 のユーザーの指示）．読み上げには付ける
         + n.subs.map(x => `<div class="rd-node-sub rd-sub-${x.type}">${subHtml(x)}</div>`).join('') + '</div>';
       if (n.mid) {
         const mids = n.mid.stops.slice(1, -1);
