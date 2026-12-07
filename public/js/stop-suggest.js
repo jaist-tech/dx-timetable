@@ -13,7 +13,7 @@
       .replace(/\s+/g, '');
   }
 
-  // items: [{ value, label?, en?, top? }]．q が空なら全部をそのままの順で返す
+  // items: [{ value, label?, en?, top?, icon? }]（icon は名前の前に置く記号の HTML．呼び出し側が作った固定の SVG だけを渡す）．q が空なら全部をそのままの順で返す
   // 絞り込んだ結果は，top の付いた項目（JAIST MAP の地点）を先にし，その中と残りの中をそれぞれ前方一致・部分一致の順にする
   function filter(items, q) {
     const k = norm(q);
@@ -52,7 +52,7 @@
       active = -1;
       box.innerHTML = shown.length
         ? shown.map((it, i) => '<div class="stop-suggest-item" role="option" id="' + box.id + '-' + i + '" data-i="' + i + '">'
-          + esc(it.label || it.value) + (it.sub ? '<small>' + esc(it.sub) + '</small>' : '') + '</div>').join('')
+          + (it.icon || '') + esc(it.label || it.value) + (it.sub ? '<small>' + esc(it.sub) + '</small>' : '') + '</div>').join('')
         : '';
       box.hidden = !shown.length;
       input.setAttribute('aria-expanded', box.hidden ? 'false' : 'true');

@@ -9,12 +9,13 @@
   const MEMORY_TTL_MIN = 30;
   let net = null, places = [];
   let mapPins = [];   // JAIST MAP の地点 [{ title, lat, lon }]（map-pins.js．取得できなければ空のまま）
+  const stopKinds = new Map();   // 停留所名 → 種類の集合（bus・train）．停留所の一覧の記号に使う
   let herePos = null;   // 「現在地」ボタンで取った座標（保存せず，入力欄には「現在地」の印だけを置く）
   const labeled = new Map();   // 表示名 → 座標（URL の toName・fromName．入力欄には表示名を置く）
   let nearMin = RouteCommon.NEAR_MIN;   // 今の検索の候補の停留所までの徒歩の上限（分）．遠い地点では RouteCommon.FAR_MAX_MIN
   let lastState = null;                 // 今の一覧の検索条件（route-common.js の形．詳細ページの URL に入れる）
   let endLabel = { from: null, to: null };   // 結果の「出発地」「目的地」の代わりに表示する名前
-  let cur = null;       // 今の一覧: { journeys, date, q, head }
+  let cur = null;       // 今の一覧: { journeys, date, q, head, page }（page は 0 から数える 5 件ずつのページ）
 
   // ---- 日付・時刻 ----
   const pad = n => String(n).padStart(2, '0');
@@ -42,11 +43,13 @@
   // JAIST MAP の地点を先頭にまとめ（名前順），その後に停留所を名前順に並べる．地点には小さな印を添え，選ぶと座標で探す（labeled）
   // 絞り込んだときも地点を先にする（stop-suggest.js の top）
   function stopItems() {
+    // 名前の前に駅・バス停・施設の記号を付ける（stop-icons.js．駅とバス停の両方がある名前は 2 つ）
     const stops = places.map(n => {
-      const en = STOP_NAMES_EN[n] || null, tn = tStop(n);
-      return tn !== n ? { value: n, label: tn, sub: n, en } : { value: n, en };
+      const en = STOP_NAMES_EN[n] || null, tn = tStop(n), icon = StopIcons.html([...(stopKinds.get(n) || [])]);
+      return tn !== n ? { value: n, label: tn, sub: n, en, icon } : { value: n, en, icon };
     });
-    const pins = mapPins.map(p => ({ value: p.title, sub: t('route.pinSub'), top: true }))
+    const pinIcon = StopIcons.html(['place']);
+    const pins = mapPins.map(p => ({ value: p.title, sub: t('route.pinSub'), top: true, icon: pinIcon }))
       .sort((a, b) => a.value.localeCompare(b.value, 'ja'));
     return pins.concat(stops);
   }
@@ -195,15 +198,12 @@
     if (r.widened) out.innerHTML += '<p class="rt-note">' + esc(t('route.why.window', { t: Planner.fmtTime(r.edge) })) + '</p>';
     updateFavStar();
     q.nextIdx = ref === null ? -1 : r.journeys.findIndex(j => j.dep >= ref);
-    cur = { journeys: r.journeys.slice(), date, q, head: out.innerHTML };
+    // 始発・終電は一覧で出発が最も早い・遅い経路に印を付ける
+    const deps = r.journeys.map(j => j.dep);
+    q.edgeIdx = deps.indexOf(mode === 'last' ? Math.max(...deps) : Math.min(...deps));
+    // 一覧は 5 件ずつのページにし，指定の時刻以降の最初の経路（始発・終電は印の経路）のページを開く
+    cur = { journeys: r.journeys.slice(), date, q, head: out.innerHTML, page: RouteCommon.initialPage(r.journeys.length, q) };
     renderList();
-    if (mode === 'last') {
-      const last = out.querySelector('.rt-j.rt-lastdep');
-      if (last) last.scrollIntoView({ block: 'center' });
-    } else if (!arriveAt && ref !== null && q.priority === 'time') {
-      const first = out.querySelector('.rt-j:not(.rt-past)');
-      if (first && first !== out.querySelector('.rt-j')) first.scrollIntoView({ block: 'start' });
-    }
     restoreScroll();
     saveMemory();
   }
@@ -218,27 +218,43 @@
       gain: $('rt-gain').checked, walkonly: $('rt-walkonly').value,
     };
   }
-  // 詳細ページから戻ったとき（ブラウザが一覧を保存していなかったとき）に，同じ一覧なら押した行の位置へ戻す
+  // 詳細ページから戻ったとき（ブラウザが一覧を保存していなかったとき）に，同じ一覧なら押した行のページと位置へ戻す
   const SCROLL_KEY = 'routeListScroll';
   const scroller = () => document.querySelector('.route-main');
   function saveScroll() {
-    try { sessionStorage.setItem(SCROLL_KEY, JSON.stringify({ key: RouteCommon.toParams(lastState), top: scroller().scrollTop })); } catch (e) { /* 保存できなくても移る */ }
+    try { sessionStorage.setItem(SCROLL_KEY, JSON.stringify({ key: RouteCommon.toParams(lastState), page: cur ? cur.page : 0, top: scroller().scrollTop })); } catch (e) { /* 保存できなくても移る */ }
   }
   function restoreScroll() {
     try {
       const v = JSON.parse(sessionStorage.getItem(SCROLL_KEY) || 'null');
       sessionStorage.removeItem(SCROLL_KEY);
-      if (v && v.key === RouteCommon.toParams(lastState)) scroller().scrollTop = v.top;
+      if (!v || v.key !== RouteCommon.toParams(lastState)) return;
+      if (cur && Number.isInteger(v.page) && v.page !== cur.page) { cur.page = v.page; renderList(); }
+      scroller().scrollTop = v.top;
     } catch (e) { /* 戻せなければ今の位置のまま */ }
   }
 
   // 一覧の描画．各行は経路の詳細ページ（route-detail.html）へのリンクで，押すと移る（行の中では開かない）
+  // 5 件ずつのページの今のページだけを出し，2 ページ以上なら下にページ送り（前の 5 件・今のページ / 全ページ・次の 5 件）を置く
+  const PAGE = RouteCommon.PAGE_SIZE;
   function renderList() {
-    const out = $('rt-results');
-    const deps = cur.journeys.map(j => j.dep);
-    cur.q.edgeIdx = !deps.length ? -1 : deps.indexOf(cur.q.mode === 'last' ? Math.max(...deps) : Math.min(...deps));
-    out.innerHTML = cur.head + '<div class="card rt-list">' + cur.journeys.map((j, i) => renderJourney(j, i, cur.q)).join('') + '</div>';
+    const out = $('rt-results'), pages = Math.max(1, Math.ceil(cur.journeys.length / PAGE));
+    cur.page = Math.min(Math.max(0, cur.page || 0), pages - 1);
+    const s = cur.page * PAGE;
+    const rows = cur.journeys.slice(s, s + PAGE).map((j, k) => renderJourney(j, s + k, cur.q)).join('');
+    const btn = (go, key, svg, off) => `<button type="button" class="rt-pager-btn" data-go="${go}" aria-label="${esc(t(key))}" title="${esc(t(key))}"${off ? ' disabled' : ''}>${svg}</button>`;
+    const pager = pages < 2 ? '' : `<nav class="rt-pager" aria-label="${esc(t('route.pager'))}">${btn(-1, 'route.pagePrev', CHEVRON_LEFT, cur.page === 0)}`
+      + `<span class="rt-pager-num" aria-live="polite">${cur.page + 1} / ${pages}</span>${btn(1, 'route.pageNext', CHEVRON_RIGHT, cur.page === pages - 1)}</nav>`;
+    out.innerHTML = cur.head + '<div class="card rt-list">' + rows + '</div>' + pager;
     out.querySelectorAll('a.rt-jlink').forEach(a => a.addEventListener('click', saveScroll));
+    out.querySelectorAll('.rt-pager-btn').forEach(b => b.addEventListener('click', () => goPage(cur.page + +b.dataset.go)));
+  }
+  // ページを移る．一覧の上端が画面より上に隠れていれば，表示順のタブが見える位置まで戻す
+  function goPage(p) {
+    cur.page = p;
+    renderList();
+    const tabs = $('rt-tabs'), list = $('rt-results').querySelector('.rt-list');
+    if (list && list.getBoundingClientRect().top < scroller().getBoundingClientRect().top) tabs.scrollIntoView({ block: 'start' });
   }
 
   // 経路が 0 件のときの理由の文（planner.js の reason）．終発後は翌日の始発も添える
@@ -265,12 +281,13 @@
   const esc = RouteCommon.esc, dur = RouteCommon.dur;
   const placeName = n => RouteCommon.placeName(n, endLabel);
   const CHEVRON_RIGHT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M9 6l6 6-6 6"/></svg>';
+  const CHEVRON_LEFT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M15 6l-6 6 6 6"/></svg>';
 
   function renderJourney(j, i, q) {
     const past = q.ref != null && j.dep < q.ref;
     const isNext = q.ref != null && !past && q.priority === 'time' && i === q.nextIdx;
     const cls = 'trip-item rt-j' + (past ? ' past rt-past' : '') + (isNext ? ' next-dep' : '') + (q.mode === 'last' && i === q.edgeIdx ? ' rt-lastdep' : '');
-    // 始発・終電は，一覧で出発が最も早い・遅い経路に印を付ける（renderList が edgeIdx を求める）
+    // 始発・終電は，一覧で出発が最も早い・遅い経路に印を付ける（search が edgeIdx を求める）
     const edge = (q.mode === 'first' || q.mode === 'last') && i === q.edgeIdx;
     const badge = edge ? `<span class="next-dep-badge">${esc(t('route.mode.' + q.mode))}</span>`
       : isNext ? `<span class="next-dep-badge">${esc(t('trip.nextDep'))}</span>` : (i === 0 && q.ref == null && q.mode !== 'first' && q.mode !== 'last' ? `<span class="next-dep-badge">${esc(t('route.best'))}</span>` : '');
@@ -496,9 +513,13 @@
       await net.ensureDate($('rt-date').value);
     } catch (e) { $('rt-status').textContent = t('route.dayErr'); return; }
     // 停留所の選択肢は，日付の選択肢の全部の日（過去 7 日から 7 日先）の和集合（日により走らない路線があるため）
+    // 停留所ごとの種類（駅・バス停）も同じ日の範囲の路線から集める
     const set = new Set();
     for (const o of $('rt-date').options) {
-      try { await net.ensureDate(o.value); Planner.listPlaces(net, o.value).forEach(x => set.add(x)); } catch (e) { /* その日だけ飛ばす */ }
+      try {
+        await net.ensureDate(o.value); Planner.listPlaces(net, o.value).forEach(x => set.add(x));
+        StopIcons.kindsByStop(Planner.listLines(net, o.value), stopKinds);
+      } catch (e) { /* その日だけ飛ばす */ }
     }
     places = [...set].sort((a, b) => a.localeCompare(b, 'ja'));
     updateFareOption(!!net.fares);

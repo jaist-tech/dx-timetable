@@ -107,12 +107,18 @@
       'route.detail.missing': 'この経路は見つかりませんでした．検索の画面から選び直してください．',
       'route.detail.bad': '経路の条件が足りません．検索の画面から選んでください．',
       'route.detail.back': '検索の結果へ戻る', 'route.detail.toList': '検索の画面へ',
+      'route.pagePrev': '前の 5 件', 'route.pageNext': '次の 5 件', 'route.pager': '一覧のページ',
+      'route.kind.train': '駅', 'route.kind.bus': 'バス停', 'route.kind.place': '施設', 'route.kind.here': '現在地', 'route.kind.point': '地点',
+      'route.midTrain': '途中${n}駅', 'route.midBus': '途中${n}停留所',
     });
     Object.assign(TRANSLATIONS.en, {
       'route.detail.title': 'Route details', 'route.detail.loading': 'Loading the route…',
       'route.detail.missing': 'This route was not found. Please choose it again from the search page.',
       'route.detail.bad': 'The route conditions are missing. Please choose a route from the search page.',
       'route.detail.back': 'Back to results', 'route.detail.toList': 'Go to search',
+      'route.pagePrev': 'Previous 5', 'route.pageNext': 'Next 5', 'route.pager': 'Result pages',
+      'route.kind.train': 'Station', 'route.kind.bus': 'Bus stop', 'route.kind.place': 'Facility', 'route.kind.here': 'My location', 'route.kind.point': 'Point',
+      'route.midTrain': '${n} stops', 'route.midBus': '${n} stops',
     });
   }
 
@@ -217,6 +223,73 @@
     return null;
   }
 
+  // 一覧は 5 件ずつのページに分ける．最初に開くページは，始発・終電は印を付けた経路，出発の指定（今日の今の時刻を含む）で
+  // 到着時刻順なら指定の時刻以降の最初の経路（全部過ぎていれば最後の経路）を含むページ，それ以外は 1 ページ目
+  //   n: 経路の数，q: 探索の条件に一覧の印（mode・priority・ref・nextIdx・edgeIdx）を追加したもの．戻り値は 0 から数える
+  const PAGE_SIZE = 5;
+  function initialPage(n, q) {
+    if (n <= 0) return 0;
+    let idx = 0;
+    if ((q.mode === 'first' || q.mode === 'last') && q.edgeIdx >= 0) idx = q.edgeIdx;
+    else if (q.ref != null && q.priority === 'time') idx = q.nextIdx >= 0 ? q.nextIdx : n - 1;
+    return Math.min(Math.ceil(n / PAGE_SIZE) - 1, Math.floor(idx / PAGE_SIZE));
+  }
+
+  // ---- 経路の詳細の時刻の並び（route-detail.js）----
+  // 経路の区間 legs を，時刻の並びの点の列にする．点は停留所に着く・出る時刻ごとに置き，同じ停留所で待つときは着と発の 2 点にする
+  //   ends: { from, to } 出発地・目的地（座標）の記号の種類（here・place・point．停留所なら null）
+  //   stopKinds: 停留所名 → 種類（bus・train）の集合．徒歩で始まる・終わる停留所の記号に使う
+  // 点: { name, time（分）, lab（'trip.dep' | 'trip.arr'）, kinds（記号の種類）, tag（乗車・降車の訳語キー）, subs, line, mid }
+  //   subs: 添え書き [{ type: 'route', leg } | { type: 'alt', leg: 後の便を選ぶ乗車の番号 } | { type: 'walk', leg } | { type: 'wait', min, transfer, tight }]
+  //   line: 次の点までの線（bus・train・walk・wait．最後の点は null），mid: 途中の停留所を持つ乗車の区間
+  // 乗る停留所と降りる停留所の記号は乗る区間の種類にし，「小松駅」のバス停と駅を分ける
+  function timelineNodes(legs, ends, stopKinds) {
+    const L = legs, nodes = [], E = ends || {};
+    const tripIdx = L.map((l, k) => (l.type === 'trip' ? k : -1)).filter(k => k >= 0);
+    const firstTrip = tripIdx[0], lastTrip = tripIdx[tripIdx.length - 1];
+    const node = (name, time, lab) => ({ name, time, lab, kinds: [], tag: null, subs: [], line: null, mid: null });
+    const endKinds = name => (name === '出発地' && E.from ? [E.from] : name === '目的地' && E.to ? [E.to] : []);
+    L.forEach((l, k) => {
+      const prev = L[k - 1];
+      let start;
+      if (!prev) { start = node(l.from, l.dep, 'trip.dep'); start.kinds = endKinds(l.from); nodes.push(start); }
+      else {
+        start = nodes[nodes.length - 1];
+        const w = l.dep - prev.arr;
+        if (w > 0) {
+          // 同じ停留所で待つ: 着いた点に待ちの時間を書き，破線で乗る点へつなぐ
+          start.subs.push({ type: 'wait', min: w, transfer: tripIdx.some(i => i < k), tight: w <= 3 && prev.type === 'trip' && l.type === 'trip' });
+          start.line = 'wait';
+          start = node(l.from, l.dep, 'trip.dep');
+          nodes.push(start);
+        } else if (l.type === 'trip') start.lab = 'trip.dep';
+      }
+      if (l.type === 'trip') {
+        if (!endKinds(l.from).length) start.kinds = [l.kind];
+        if (k === firstTrip) start.tag = 'status.boarding';
+        start.subs.push({ type: 'route', leg: l });
+        // 乗換の停留所から乗る点には，前の乗車の後の便を選ぶボタンを置く（前が徒歩なら，その前の乗車）
+        const pk = prev && prev.type === 'trip' ? k - 1 : prev && prev.type === 'walk' && L[k - 2] && L[k - 2].type === 'trip' ? k - 2 : -1;
+        if (pk >= 0) start.subs.push({ type: 'alt', leg: pk });
+        start.line = l.kind === 'train' ? 'train' : 'bus';
+        if (l.stops && l.stops.length > 2) start.mid = l;
+      } else {
+        start.subs.push({ type: 'walk', leg: l });
+        start.line = 'walk';
+      }
+      const end = node(l.to, l.arr, 'trip.arr');
+      end.kinds = endKinds(l.to).length ? endKinds(l.to) : l.type === 'trip' ? [l.kind] : [];
+      if (k === lastTrip) end.tag = 'status.alighting';
+      nodes.push(end);
+    });
+    // 徒歩で着いて待つ停留所は，そこから乗る区間の種類．徒歩で始まる・終わる停留所は，その停留所に止まる路線の種類
+    nodes.forEach((n, i) => {
+      if (!n.kinds.length && nodes[i + 1] && nodes[i + 1].name === n.name) n.kinds = nodes[i + 1].kinds.slice();
+      if (!n.kinds.length && n.name !== '出発地' && n.name !== '目的地' && stopKinds) n.kinds = [...(stopKinds.get(n.name) || [])];
+    });
+    return nodes;
+  }
+
   // ---- 表示の部品（ブラウザだけで使う）----
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const lang = () => (typeof currentLang !== 'undefined' ? currentLang : 'ja');
@@ -243,7 +316,7 @@
     return meta.join('');
   }
 
-  const api = { DEFAULTS, NEAR_MIN, FAR_MAX_MIN, WALK_MAX_METERS, toParams, fromParams, makeQuery, plan, sigOf, findJourney,
+  const api = { DEFAULTS, NEAR_MIN, FAR_MAX_MIN, WALK_MAX_METERS, PAGE_SIZE, toParams, fromParams, makeQuery, plan, sigOf, findJourney, initialPage, timelineNodes,
     esc, dur, placeName, dateLabel, metaHtml };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.RouteCommon = api;

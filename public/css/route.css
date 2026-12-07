@@ -87,10 +87,7 @@
 .rd-date{font-size:.8rem;color:var(--text-secondary);margin:2px 0 8px}
 .rd-times .trip-dep,.rd-times .trip-arr{font-size:1.5rem}
 .rt-detail{position:relative;padding:12px 16px}
-.rt-detail .trip-segments{margin-top:0;padding-top:0;border-top:none}
 #rd-status:empty{display:none}
-.rt-detail .seg-stop-name{white-space:normal;min-width:4.5em;max-width:55%}
-.rt-detail .rt-ride{color:var(--text-secondary)}
 .rt-sum{font-size:.78rem;color:var(--text-secondary);margin-top:8px}
 .rt-detail .rt-mapbtn{margin:8px 0 0}
 
@@ -158,7 +155,7 @@
 #rt-when-text,.rt-adv>span,.rt-submit>span,.rt-opt-toggle b{position:relative;top:calc(-1 * var(--lift))}
 /* 回す列の項目は箱を動かすと吸着の位置も動くため，箱の高さ（40px）はそのままで行の高さと余白で文字だけを上げる */
 .wheel-item{--lift:.06em;box-sizing:border-box;line-height:calc(40px - 2 * var(--lift));padding-bottom:calc(2 * var(--lift))}
-/* 文字の位置は 1 px 単位に丸められるため，上げる量は部品ごとに tools/ui/align.py の測定で決めた値にする */
+/* 文字の位置は 1 px 単位に丸められるため，上げる量は部品ごとに tools/ui/align.py の測定で決定した値にする */
 .rt-pop-modes button{--lift:.12em}
 .rt-alt-btn{--lift:.13em}
 .rt-wheel-sep{position:relative;top:-.2em}   /* 「:」は数字の中心より下に描かれるため，数字の中心へ上げる */
@@ -175,3 +172,64 @@
 @keyframes rtSlideR{from{opacity:.3;transform:translateX(-24px)}to{opacity:1;transform:none}}
 .rt-slide-l{animation:rtSlideL .18s ease-out}
 .rt-slide-r{animation:rtSlideR .18s ease-out}
+/* 一覧のページ送り（5 件ずつ）．一覧の下の中央に，前の 5 件・今のページ / 全ページ・次の 5 件を並べる */
+.rt-pager{display:flex;align-items:center;justify-content:center;gap:16px;padding:10px 0 2px}
+.rt-pager-btn{width:48px;height:40px;display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--card);color:var(--primary);cursor:pointer;padding:0}
+.rt-pager-btn svg{width:20px;height:20px}
+.rt-pager-btn:disabled{color:var(--text-light);opacity:.45;cursor:default}
+.rt-pager-num{min-width:4.5em;text-align:center;font-size:.9rem;color:var(--text-secondary);font-variant-numeric:tabular-nums;position:relative;top:calc(-1 * var(--lift))}
+
+/* 停留所の種類の記号（stop-icons.js）．地図の記号と同じ色と形で，駅は角丸の四角，バス停は丸 */
+.si-set{display:inline-flex;align-items:center;gap:2px;flex-shrink:0;align-self:center}
+.si{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:5px;color:#fff;flex-shrink:0}
+.si svg{width:12px;height:12px}
+.si-train{background:#1976D2}
+.si-bus{background:#43A047;border-radius:50%}
+.si-place{background:#8E24AA}
+.si-here{background:#E65100;border-radius:50%}
+.si-point{background:#757575;border-radius:50%}
+/* 停留所の一覧では記号を名前の 1 行目の中央に置く（行の高さ 26 px．名前が 2 行になっても 1 行目に揃える） */
+.stop-suggest-item .si-set{margin-right:-2px;align-self:flex-start;margin-top:5px}
+
+/* 経路の詳細の時刻の並び（route-detail.js の renderDetail）．点の間の線を区間の種類で描き分ける */
+:root{--rd-road:#C9CDD2;--rd-road-mark:#fff;--rd-rail:#6E747C;--rd-walk:#E65100;--rd-wait:#A0A6AD;--rd-dot:#A0A6AD}
+[data-theme="dark"]{--rd-road:#4E545C;--rd-road-mark:#D5D9DE;--rd-rail:#A5ABB3;--rd-walk:#FFB74D;--rd-wait:#757B83;--rd-dot:#8A9099}
+.rd-tl{position:relative;margin:4px 0 6px}
+.rd-node,.rd-mid{position:relative;padding-left:36px}
+.rd-node{padding-bottom:22px}
+.rd-node:last-child{padding-bottom:0}
+/* 点は名前の文字の中央に合わせる（行の高さ 26 px で，Noto Sans JP の文字は行の中央より下に描かれる．tools/ui/align.py で測って決定） */
+.rd-dot{position:absolute;left:7px;top:6.5px;width:16px;height:16px;box-sizing:border-box;border-radius:50%;border:3px solid var(--rd-dot);background:var(--card);z-index:1}
+.rd-node[class*="rd-ln-"]::before{content:'';position:absolute;top:15px;bottom:-8px}
+.rd-mid::before{content:'';position:absolute;top:0;bottom:-8px}
+/* 途中の停留所のボタンが続く点は，線をその行の下端までにし，ボタンの行の線と重ねない（重なると枕木が詰まって見える） */
+.rd-node:has(+ .rd-mid)::before{bottom:0}
+/* バス: 灰色の道路に白い破線の中央線 */
+.rd-ln-bus::before{left:9px;width:12px;background:repeating-linear-gradient(to bottom,var(--rd-road-mark) 0 5px,transparent 5px 10px) center/2px 100% no-repeat,var(--rd-road)}
+/* 電車: 2 本のレールと枕木 */
+.rd-ln-train::before{left:9px;width:12px;background:linear-gradient(var(--rd-rail),var(--rd-rail)) left/2px 100% no-repeat,linear-gradient(var(--rd-rail),var(--rd-rail)) right/2px 100% no-repeat,repeating-linear-gradient(to bottom,var(--rd-rail) 0 2px,transparent 2px 7px)}
+/* 徒歩: 丸い点の点線．同じ停留所での待ち: 細い破線 */
+.rd-ln-walk::before{left:13px;width:4px;background:radial-gradient(circle,var(--rd-walk) 1.6px,transparent 2px) center top/4px 8px repeat-y}
+.rd-ln-wait::before{left:14px;width:2px;background:repeating-linear-gradient(to bottom,var(--rd-wait) 0 4px,transparent 4px 8px)}
+/* 名前・乗車の印・時刻は基準線で揃える．小さい文字（印・発着）の行の高さは 1 にし，名前の行（26 px）を押し広げない */
+.rd-node-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px;min-height:26px;line-height:26px}
+.rd-node-name{display:flex;align-items:baseline;gap:6px;min-width:0;font-size:.95rem;font-weight:700;color:var(--text)}
+/* 記号は名前の文字の中央に合わせる（文字は行の中央より --lift だけ下に描かれる） */
+.rd-node-name .si-set{align-self:center;position:relative;top:var(--lift)}
+.rd-node-text{overflow-wrap:anywhere}
+.rd-tag{font-size:.7rem;font-weight:700;color:var(--primary);white-space:nowrap;line-height:1}
+.rd-node-time{font-size:.95rem;font-weight:600;font-variant-numeric:tabular-nums;color:var(--text-secondary);white-space:nowrap}
+.rd-node-time small{font-size:.75rem;font-weight:400;margin-left:3px;line-height:1}
+.rd-node-sub{font-size:.8rem;color:var(--text-secondary);margin-top:3px}
+.rd-node-sub a{color:var(--primary);text-decoration:underline;margin-left:6px;white-space:nowrap}
+.rd-sub-wait,.rd-sub-walk{color:#E65100}
+[data-theme="dark"] .rd-sub-wait,[data-theme="dark"] .rd-sub-walk{color:#FFB74D}
+.rd-sub-alt .rt-alt-btn{margin-top:2px}
+.rd-mid{padding-bottom:14px}
+.rd-mid-btn{display:inline-flex;align-items:center;gap:4px;background:var(--bg);border:1px solid var(--border);border-radius:12px;padding:3px 12px 3px 9px;font-size:.8rem;color:var(--text-secondary);cursor:pointer}
+.rd-mid-btn svg{transition:transform .15s;position:relative;top:var(--lift)}
+.rd-mid-btn[aria-expanded="true"] svg{transform:rotate(90deg)}
+.rd-mid-list{padding-top:6px}
+.rd-mid-stop{position:relative;display:flex;justify-content:space-between;gap:8px;font-size:.85rem;color:var(--text-secondary);padding:4px 0}
+.rd-mid-time{font-variant-numeric:tabular-nums;white-space:nowrap}
+.rd-mid-dot{position:absolute;left:-26px;top:50%;width:10px;height:10px;margin-top:calc(-5px + var(--lift));box-sizing:border-box;border-radius:50%;border:2px solid var(--rd-dot);background:var(--card);z-index:1}

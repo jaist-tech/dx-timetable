@@ -79,3 +79,78 @@ test('探索の条件: 到着の指定は時刻まで，それ以外はその日
   const d = RC.makeQuery(st({ maxtr: 'unlimited', gain: false }), 'JAIST', '金沢駅');
   assert.deepStrictEqual([d.depart, d.window, d.maxTransfers, d.minGainPerTransfer, d.nearMaxMin], ['00:00', 2000, null, 0, RC.NEAR_MIN]);
 });
+
+test('一覧のページ: 最初に開くページは指定の時刻以降の最初の経路，始発・終電は印の経路のページ', () => {
+  const P = RC.PAGE_SIZE;
+  assert.strictEqual(P, 5);
+  const q = o => Object.assign({ mode: 'depart', priority: 'time', ref: null, nextIdx: -1, edgeIdx: -1 }, o);
+  assert.strictEqual(RC.initialPage(37, q()), 0);                                   // 時刻の指定なし（今日以外）
+  assert.strictEqual(RC.initialPage(37, q({ ref: 600, nextIdx: 4 })), 0);
+  assert.strictEqual(RC.initialPage(37, q({ ref: 600, nextIdx: 5 })), 1);
+  assert.strictEqual(RC.initialPage(37, q({ ref: 600, nextIdx: 36 })), 7);
+  assert.strictEqual(RC.initialPage(37, q({ ref: 1400, nextIdx: -1 })), 7);         // 全部過ぎていれば最後のページ
+  assert.strictEqual(RC.initialPage(37, q({ ref: 600, nextIdx: 12, priority: 'fare' })), 0);   // 到着時刻順以外は 1 ページ目
+  assert.strictEqual(RC.initialPage(37, q({ mode: 'last', edgeIdx: 36 })), 7);
+  assert.strictEqual(RC.initialPage(37, q({ mode: 'first', edgeIdx: 0 })), 0);
+  assert.strictEqual(RC.initialPage(37, q({ mode: 'last', edgeIdx: 2, priority: 'fare' })), 0);
+  assert.strictEqual(RC.initialPage(5, q({ ref: 600, nextIdx: 4 })), 0);
+  assert.strictEqual(RC.initialPage(0, q({ ref: 600 })), 0);
+});
+
+const StopIcons = require('../public/js/stop-icons.js');
+const pick = n => ({ name: n.name, kinds: n.kinds.join('+'), line: n.line, lab: n.lab, tag: n.tag, subs: n.subs.map(s => s.type + (s.type === 'alt' ? s.leg : '')).join(',') });
+
+test('時刻の並び: 小松駅でバスから電車に乗り換えると，着はバス停・発は駅の記号になり，間は待ちの破線', async () => {
+  const net = await getNet(); await net.ensureDate(WK);
+  const { r } = RC.plan(Planner, net, st({ prio: 'transfers' }), 'JAIST', '金沢駅');
+  const j = r.journeys.find(x => x.legs.length === 2 && x.legs[0].base === 'shuttle_komatsu' && x.legs[1].kind === 'train');
+  assert.ok(j, '小松線と電車の経路');
+  const kinds = StopIcons.kindsByStop(Planner.listLines(net, WK));
+  const nodes = RC.timelineNodes(j.legs, {}, kinds);
+  assert.deepStrictEqual(nodes.map(pick), [
+    { name: 'JAIST', kinds: 'bus', line: 'bus', lab: 'trip.dep', tag: 'status.boarding', subs: 'route' },
+    { name: '小松駅', kinds: 'bus', line: 'wait', lab: 'trip.arr', tag: null, subs: 'wait' },
+    { name: '小松駅', kinds: 'train', line: 'train', lab: 'trip.dep', tag: null, subs: 'route,alt0' },
+    { name: '金沢駅', kinds: 'train', line: null, lab: 'trip.arr', tag: 'status.alighting', subs: '' },
+  ]);
+  assert.strictEqual(nodes[1].subs[0].transfer, true);
+  assert.strictEqual(nodes[1].subs[0].min, j.legs[1].dep - j.legs[0].arr);
+  assert.strictEqual(nodes[2].mid, j.legs[1]);   // 途中の駅を開くボタン
+  assert.deepStrictEqual([...kinds.get('小松駅')].sort(), ['bus', 'train']);
+});
+
+test('時刻の並び: 徒歩の乗換は点線，徒歩で始まる停留所は止まる路線の記号，座標の出発地は施設の記号', async () => {
+  const net = await getNet(); await net.ensureDate(WK);
+  const kinds = StopIcons.kindsByStop(Planner.listLines(net, WK));
+  const { r } = RC.plan(Planner, net, st(), 'JAIST', '金沢駅');
+  const w = r.journeys.find(x => x.legs.some((l, i) => l.type === 'walk' && i > 0 && i < x.legs.length - 1));
+  assert.ok(w, '徒歩の乗換を含む経路');
+  const wi = w.legs.findIndex((l, i) => l.type === 'walk' && i > 0);
+  const nodes = RC.timelineNodes(w.legs, {}, kinds);
+  const at = nodes.findIndex(n => n.line === 'walk' && n.name === w.legs[wi].from);
+  assert.ok(at > 0);
+  const after = nodes[at + 1];
+  assert.strictEqual(after.name, w.legs[wi].to);
+  assert.deepStrictEqual(after.kinds, [w.legs[wi + 1].kind]);   // 歩いて着いた停留所は，そこから乗る区間の種類
+  assert.ok(nodes.some(n => n.subs.some(s => s.type === 'alt' && s.leg === wi - 1)), '徒歩の前の乗車の後の便');
+  const s0 = r.journeys.find(x => x.legs[0].type === 'walk');
+  if (s0) {
+    const n0 = RC.timelineNodes(s0.legs, {}, kinds)[0];
+    assert.strictEqual(n0.line, 'walk');
+    assert.deepStrictEqual(n0.kinds, [...(kinds.get(s0.legs[0].from) || [])]);
+  }
+  const c = RC.plan(Planner, net, st(), { lat: 36.4541, lon: 136.5921 }, '小松駅');
+  const cj = c.r.journeys[0];
+  assert.ok(cj && cj.legs[0].type === 'walk');
+  const cn = RC.timelineNodes(cj.legs, { from: 'place' }, kinds);
+  assert.deepStrictEqual([cn[0].name, cn[0].kinds, cn[0].line, cn[0].tag], ['出発地', ['place'], 'walk', null]);
+  assert.strictEqual(cn.filter(n => n.tag === 'status.boarding').length, 1);
+  assert.strictEqual(cn[cn.length - 1].line, null);
+});
+
+test('停留所の種類の記号: 駅・バス停の順に並べ，重なりは 1 つ，知らない種類は出さない', () => {
+  const h = StopIcons.html(['bus', 'train', 'bus', 'x']);
+  assert.deepStrictEqual([...h.matchAll(/si si-(\w+)/g)].map(m => m[1]), ['train', 'bus']);
+  assert.strictEqual(StopIcons.html([]), '');
+  assert.match(StopIcons.one('place'), /role="img" aria-label="place"/);
+});
