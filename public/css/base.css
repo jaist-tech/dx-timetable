@@ -103,7 +103,10 @@ header{
   flex:1;
 }
 .header-right{justify-content:flex-end}
+/* Noto Sans JP の文字は行の箱の中心より下に描かれるため，日付と時刻の組を少し上げて見出しの中心にそろえる（tools/ui/align.py で測定，2026-12-08） */
 .header-center{
+  position:relative;
+  top:-.08em;
   display:flex;
   align-items:baseline;
   gap:4px;
