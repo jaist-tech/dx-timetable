@@ -241,6 +241,12 @@ header{
   </div>
 
   <div class="card">
+    <h2 data-i18n="about.reportHeading">時刻表の誤りを報告する</h2>
+    <p data-i18n="about.reportText">時刻表が公式の時刻表や実際の運行と違っていたら，フォームで知らせてください．報告は Google フォームに送られ，名前・メールアドレスは集めません．</p>
+    <p style="margin-top:8px"><a id="report-link" href="#" target="_blank" rel="noopener" data-i18n="about.reportLink">報告のフォームを開く</a></p>
+  </div>
+
+  <div class="card">
     <h2 data-i18n="about.licenseHeading">ライセンス・帰属表示</h2>
     <ul>
       <li><strong>Noto Sans JP</strong> — <span data-i18n="about.license.noto">Google Fonts より提供。SIL Open Font License 1.1 に基づき使用しています。</span></li>
@@ -265,6 +271,7 @@ header{
 
 <script src="js/debug.js"></script>
 <script src="js/i18n.js"></script>
+<script src="js/report.js"></script>
 <script>
 function updateClock() {
   var n = (typeof _getDebugDatetimeNow === 'function' && _getDebugDatetimeNow()) || new Date();
@@ -277,6 +284,7 @@ function refreshUI() {
 }
 initSettingsDropdown();
 applyStaticTranslations();
+document.getElementById('report-link').href = reportFormUrl({ date: reportToday() });
 updateClock();
 setInterval(updateClock, 10000);
 </script>

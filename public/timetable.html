@@ -226,6 +226,7 @@ tr:hover{background:#e3f2fd}
 
 <script src="js/debug.js"></script>
 <script src="js/i18n.js"></script>
+<script src="js/report.js"></script>
 <script>
 function updateClock() {
   var n = (typeof _getDebugDatetimeNow === 'function' && _getDebugDatetimeNow()) || new Date();
@@ -308,6 +309,7 @@ async function loadSelected() {
     if (!res.ok) throw new Error(res.status);
     data = await res.json();
     data._base = base;          // remember which segment_file base this is
+    data._file = picked.file;   // 報告のフォームに入れるデータのファイル名
     _specialDataCache = {};     // reset; will lazy-load when special tab clicked
     var entry = JSON_FILES.find(function(e) { return e.file === base; });
     currentColor = entry ? entry.color : '#666';
@@ -423,6 +425,18 @@ function updateMeta() {
   if (entry && entry.sourceUrl) {
     if (metaHtml) metaHtml += ' ';
     metaHtml += '<a href="' + entry.sourceUrl + '" target="_blank" rel="noopener">' + t('timetable.sourceLink') + '</a>';
+  }
+  if (entry && typeof reportFormUrl === 'function') {
+    // 時刻表の誤りの報告．路線・今日の日付・表示中のデータのファイル名（曜日の別）をフォームに入れる
+    // 路線はフォームの選択肢（tools/report-form/create_form.gs の ROUTES）と同じ日本語名にする
+    var sp = getCurrentSpecialEntries().find(function(e) { return e.schedule_key === currentDay; });
+    var url = reportFormUrl({
+      route: TRANSLATIONS.ja[entry.i18nKey],
+      date: todayStr(),
+      data: (sp ? data._file + ' / ' + sp.file : data._file) + '（' + dayLabel(currentDay) + '）',
+    });
+    if (metaHtml) metaHtml += ' ';
+    metaHtml += '<a href="' + url + '" target="_blank" rel="noopener">' + t('timetable.reportLink') + '</a>';
   }
   document.getElementById('meta').innerHTML = metaHtml;
 }
