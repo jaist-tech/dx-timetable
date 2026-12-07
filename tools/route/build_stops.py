@@ -2,8 +2,9 @@
 """停留所の座標表 public/data/route/stops.json を作る．
 
 入力: public/data/geo/*.geojson（既存の駅・停留所の点），tools/route/osm_stations_snapshot.json（OSM の駅），tools/route/official_coords.json と
-      tools/route/osm_busstops_snapshot.json（OpenStreetMap の bus_stop．Overpass で取得，ODbL）．
-優先順: 既存 geojson > のみバス公式ページの座標 > OSM．名前が一致し，候補が 200 m 以内にまとまるもの（向かい合う 2 本は平均）だけ採用する．離れた複数候補・不一致は座標なしにし，
+      tools/route/osm_busstops_snapshot.json（OpenStreetMap の bus_stop．Overpass で取得，ODbL），
+      tools/route/ksj_busstops_snapshot.json（国土数値情報 バス停留所データ．extract_ksj_busstops.py が作る．CC BY 4.0）．
+優先順: 既存 geojson > のみバス公式ページの座標 > OSM > 国土数値情報．名前が一致し，候補が 200 m 以内にまとまるもの（向かい合う 2 本は平均）だけ採用する．離れた複数候補・不一致は座標なしにし，
 unconfirmed に挙げる（人の確認が要る）．
 """
 import glob, json, re, collections, os, datetime, math
@@ -69,11 +70,22 @@ for n in sorted(names):
         lat, lon = centroid(list(c.values()))
         stops[n] = {'lat': round(lat, 6), 'lon': round(lon, 6), 'source': 'osm:node/' + '+'.join(str(i) for i in sorted(c))}
 
+# 国土数値情報（空港連絡バスの停留所．OSM に名前が無い 6 停留所を補う）．上で決まらなかった名前だけに使う
+ksj = collections.defaultdict(dict)
+for e in json.load(open(f'{HERE}/ksj_busstops_snapshot.json'))['stops']:
+    ksj[e['name']][e['id']] = (e['lat'], e['lon'])
+for n in sorted(names):
+    if n in stops: continue
+    c = ksj.get(n, {})
+    if c and close(list(c.values())):
+        lat, lon = centroid(list(c.values()))
+        stops[n] = {'lat': round(lat, 6), 'lon': round(lon, 6), 'source': 'ksj:P11-22:' + '+'.join(sorted(c))}
+
 unconfirmed = sorted(n for n in names if n not in stops)
 # 同じ場所への徒歩の乗換（routes.json の transfers のほか，ここで足すもの）．確認が済んだものだけ入れる
 links = []
 out = {'version': 1, 'updated': datetime.date.today().isoformat(),
-       'note': 'source=geojson は既存の経路データ，official はのみバス公式ページの地図の座標，osm は OpenStreetMap（ODbL）の bus_stop．unconfirmed は座標なし',
+       'note': 'source=geojson は既存の経路データ，official はのみバス公式ページの地図の座標，osm は OpenStreetMap（ODbL）の bus_stop，ksj は国土数値情報（バス停留所データ）令和4年度（国土交通省．CC BY 4.0）を加工したもの．unconfirmed は座標なし',
        'stops': dict(sorted(stops.items())), 'links': links, 'unconfirmed': unconfirmed,
        'ambiguous_osm': sorted(n for n in names if len(osm.get(n, {})) > 1 and not close(list(osm[n].values())))}
 json.dump(out, open(f'{ROOT}/public/data/route/stops.json', 'w'), ensure_ascii=False, indent=1)

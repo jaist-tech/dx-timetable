@@ -30,7 +30,7 @@ def fetch(bbox, refresh):
         for m in MIRRORS:
             try:
                 req = urllib.request.Request(m, data=urllib.parse.urlencode({'data': q}).encode(),
-                                             headers={'User-Agent': 'dx-timetable-walk/1.0 (s2510070@jaist.ac.jp)', 'Accept': 'application/json'})
+                                             headers={'User-Agent': 'dx-timetable-walk/1.0', 'Accept': 'application/json'})
                 d = json.load(urllib.request.urlopen(req, timeout=120))
                 json.dump(d, open(path, 'w'))
                 return d
