@@ -110,4 +110,6 @@ function busUrl(pin) {
 |---|---|---|
 | C 停留所の層 | `api/v1/stops.json`（`apiVersion`・停留所の固定の ID・名前・`lat`・`lng`・路線）を公開し，地図が停留所を表示する | 停留所の固定の ID を決定する（今は名前で識別しており，名前の変更で壊れる） |
 | B 地図の中の経路 | 地図が `Planner.plan()` を呼び，結果（`apiVersion: 1`）を地図に描く | 地図側が経路の描画を求めたとき |
-| ピンを行き先の候補に | のりかえの行き先の入力で JAIST MAP の `pins.json` を候補に表示する | 公開のサイトの自動コピーが動いた後 |
+| ピンを行き先の候補に | のりかえの行き先の入力で JAIST MAP の `pins.json` を候補に表示する | 実装済み（2026-12-08，未 push）．公開版は学内版から数分おきに自動で更新される |
+
+- のりかえは JAIST MAP の公開版の `https://jaist-tech.github.io/jaist-map/pins.json` の `title`・`lat`・`lng` だけを読む．この場所と項目名を変えないよう，JAIST MAP の担当にユーザーが伝える（2026-12-08 に決定）．形を約束した別のファイル（`api/v1/pins.json` など）は作らない．
