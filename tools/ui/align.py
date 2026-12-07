@@ -203,7 +203,7 @@ async def line_checks(page, out):
               return { x: r.left + parseFloat(l.left), w: parseFloat(l.width), y: r.top + 25, card: getComputedStyle(b.closest('.card')).backgroundColor }; }""")
             png = await page.screenshot(clip={'x': r['x'], 'y': r['y'], 'width': r['w'], 'height': 21}, scale='device')
             im = Image.open(io.BytesIO(png)).convert('L')
-            px = list(im.getdata())
+            px = list(im.tobytes())
             card = [int(v) for v in r['card'][r['card'].index('(') + 1:-1].split(',')[:3]]
             bg = 0.299 * card[0] + 0.587 * card[1] + 0.114 * card[2]
             diff[kind] = abs(sum(px) / len(px) - bg)

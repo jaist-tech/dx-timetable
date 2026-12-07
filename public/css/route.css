@@ -190,9 +190,7 @@
 :root{--rd-road:#CDD1D6;--rd-road-mark:#fff;--rd-rail:#B7BCC2;--rd-walk:#E65100;--rd-wait:#A0A6AD;--rd-dot:#A0A6AD}
 [data-theme="dark"]{--rd-road:#454B53;--rd-road-mark:#9AA0A8;--rd-rail:#676D75;--rd-walk:#FFB74D;--rd-wait:#757B83;--rd-dot:#8A9099}
 /* 左から時刻の列（幅 --rd-tw），点と線（中心は --rd-x0 + 15px），停留所の名前の順に並べる */
-.rd-tl{position:relative;margin:4px 0 6px;--rd-tw:64px;--rd-x0:68px}
-/* 英語は発・着が dep・arr と長いため，時刻の列を広げる（tools/ui/align.py がはみ出しを調べる） */
-html[lang="en"] .rd-tl{--rd-tw:78px;--rd-x0:82px}
+.rd-tl{position:relative;margin:4px 0 6px;--rd-tw:46px;--rd-x0:50px}
 .rd-seg{position:relative}
 .rd-node,.rd-mid{position:relative;padding-left:calc(var(--rd-x0) + 36px)}
 .rd-node{padding-bottom:22px}
@@ -208,7 +206,7 @@ html[lang="en"] .rd-tl{--rd-tw:78px;--rd-x0:82px}
 /* 徒歩: 丸い点の点線．同じ停留所での待ち: 細い破線 */
 .rd-ln-walk::before{left:calc(var(--rd-x0) + 13px);width:4px;background:radial-gradient(circle,var(--rd-walk) 1.6px,transparent 2px) center top/4px 8px repeat-y}
 .rd-ln-wait::before{left:calc(var(--rd-x0) + 14px);width:2px;background:repeating-linear-gradient(to bottom,var(--rd-wait) 0 4px,transparent 4px 8px)}
-/* 名前・乗車の印・時刻は基準線で揃える．小さい文字（印・発着）の行の高さは 1 にし，名前の行（26 px）を押し広げない */
+/* 名前・乗車の印・時刻は基準線で揃える．小さい文字（乗車・降車の印）の行の高さは 1 にし，名前の行（26 px）を押し広げない */
 .rd-node-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px;min-height:26px;line-height:26px}
 .rd-node-name{display:flex;align-items:baseline;gap:6px;min-width:0;font-size:.95rem;font-weight:700;color:var(--text)}
 /* 記号は名前の文字の中央に合わせる（文字は行の中央より --lift だけ下に描かれる） */
@@ -217,7 +215,6 @@ html[lang="en"] .rd-tl{--rd-tw:78px;--rd-x0:82px}
 .rd-tag{font-size:.7rem;font-weight:700;color:var(--primary);white-space:nowrap;line-height:1}
 /* 時刻は線の左の列に右寄せで置く（名前の行と同じ高さ 26 px の行） */
 .rd-node-time{position:absolute;left:0;top:0;width:var(--rd-tw);text-align:right;line-height:26px;font-size:.95rem;font-weight:700;font-variant-numeric:tabular-nums;color:var(--text);white-space:nowrap}
-.rd-node-time small{font-size:.75rem;font-weight:400;margin-left:3px;line-height:1}
 .rd-node-sub{font-size:.8rem;color:var(--text-secondary);margin-top:3px}
 .rd-node-sub a{color:var(--primary);text-decoration:underline;margin-left:6px;white-space:nowrap}
 .rd-sub-wait,.rd-sub-walk{color:#E65100}
