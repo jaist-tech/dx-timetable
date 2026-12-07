@@ -429,3 +429,16 @@ test('遠い地点: 徒歩 15 分以内に停留所が無い座標は nearMaxMin
   const gyunyu = { lat: 36.481909, lon: 136.577027 };   // JAIST MAP のピン「牛乳村夢番地」（三ツ口まで直線 約 3.1 km）
   assert.equal(Planner.plan(net, Object.assign(q(gyunyu), { nearMaxMin: 30 })).error, 'unknown-place');
 });
+
+test('歩くだけ: 上限の分以内なら所要を返し，上限 0・上限超・同じ停留所では返さない', async () => {
+  const net = await getNet(); await net.ensureDate(WK);
+  const jaist = { lat: 36.4442912, lon: 136.5924337 }, yasuragi = { lat: 36.4449653, lon: 136.589964 };   // JAIST MAP のピン（直線 約 233 m）
+  const w = Planner.walkOnly(net, { date: WK, from: jaist, to: yasuragi, walkOnlyMaxMin: 20 });
+  assert.deepEqual(w, { minutes: 4, meters: 303, basis: 'approx' });   // 233 m × 1.3 ÷ 分速 80 m
+  assert.equal(Planner.walkOnly(net, { date: WK, from: jaist, to: yasuragi, walkOnlyMaxMin: 0 }), null);
+  assert.equal(Planner.walkOnly(net, { date: WK, from: jaist, to: yasuragi, walkOnlyMaxMin: 3 }), null);
+  assert.equal(Planner.walkOnly(net, { date: WK, from: 'JAIST', to: '金沢駅', walkOnlyMaxMin: 30 }), null);
+  assert.equal(Planner.walkOnly(net, { date: WK, from: 'JAIST', to: 'JAIST', walkOnlyMaxMin: 30 }), null);
+  const s = Planner.walkOnly(net, { date: WK, from: 'JAIST', to: '先端大学', walkOnlyMaxMin: 30 });   // 停留所どうしは道のりの表を使う
+  assert.equal(s.basis, 'road'); assert.ok(s.minutes <= 10);
+});

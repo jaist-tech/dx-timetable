@@ -85,3 +85,6 @@
 .rt-alt[aria-current=true]{background:var(--bg);font-weight:700}
 .rt-alt small{color:var(--text-secondary);margin-left:auto}
 .rt-alt-empty{padding:8px 10px;font-size:.8rem;color:var(--text-secondary)}
+.rt-walkonly{display:flex;flex-direction:column;gap:2px;padding:12px 16px;margin-bottom:10px}
+.rt-wo-title{font-weight:600}
+.rt-wo-sub{font-size:.78rem;color:var(--text-secondary)}

@@ -36,6 +36,8 @@
     'route.noNearby': '近くに停留所がありません（徒歩 15 分以内）',
     'route.farStops': '徒歩 15 分以内に停留所が無いため，徒歩 30 分以内の停留所から探しました．',
     'route.noNearbyFar': '徒歩 30 分以内に停留所がありません．', 'route.gmaps': 'Google マップで経路を見る',
+    'route.walkOnlyMax': '歩くだけの経路', 'route.walkOnlyOff': '表示しない', 'route.walkOnly': '歩くだけ 約 ${n} 分',
+    'route.slowerThanWalk': '歩く方が早い',
     'route.walkBoard': '徒歩${n}分・${s}から乗車', 'route.walkAlight': '${s}で降りて徒歩${n}分',
     'route.altBtn': '後の便', 'route.altNone': '乗換の時刻以降に選べる便がありません', 'route.altArr': '着',
   });
@@ -71,6 +73,8 @@
     'route.noNearby': 'No stop within a 15-minute walk',
     'route.farStops': 'No stop within a 15-minute walk, so routes from stops within a 30-minute walk are shown.',
     'route.noNearbyFar': 'No stop within a 30-minute walk.', 'route.gmaps': 'Open directions in Google Maps',
+    'route.walkOnlyMax': 'Walk-only route', 'route.walkOnlyOff': 'Hide', 'route.walkOnly': 'Walk only: about ${n} min',
+    'route.slowerThanWalk': 'Walking is faster',
     'route.walkBoard': 'Walk ${n} min, board at ${s}', 'route.walkAlight': 'Get off at ${s}, walk ${n} min',
     'route.altBtn': 'Later trips', 'route.altNone': 'No later trips from this transfer', 'route.altArr': 'arr.',
   });
@@ -140,7 +144,7 @@
         labeled: [$('rt-from').value, $('rt-to').value].filter(v => labeled.has(v)).map(v => [v, labeled.get(v)]),
         prio: $('rt-prio').value,
         maxtr: $('rt-maxtr').value, speed: $('rt-speed').value,
-        maxwait: $('rt-maxwait').value, gain: $('rt-gain').checked,
+        maxwait: $('rt-maxwait').value, gain: $('rt-gain').checked, walkonly: $('rt-walkonly').value,
         savedDate: ymd(nowDate()), savedAt: Date.now(),
       }));
     } catch (e) { /* 保存できない環境では何もしない */ }
@@ -152,7 +156,7 @@
       (v.labeled || []).forEach(([k, c]) => labeled.set(k, c));
       $('rt-from').value = v.from === t('route.hereLabel') ? '' : (v.from || ''); $('rt-to').value = v.to || '';
       if (v.dateOffset >= 0 && v.dateOffset < $('rt-date').options.length) $('rt-date').selectedIndex = v.dateOffset;
-      for (const [id, key] of [['rt-prio', 'prio'], ['rt-maxtr', 'maxtr'], ['rt-speed', 'speed'], ['rt-maxwait', 'maxwait']]) {
+      for (const [id, key] of [['rt-prio', 'prio'], ['rt-maxtr', 'maxtr'], ['rt-speed', 'speed'], ['rt-maxwait', 'maxwait'], ['rt-walkonly', 'walkonly']]) {
         const el = $(id);
         if (v[key] !== undefined && [...el.options].some(o => o.value === v[key] && !o.disabled)) el.value = v[key];
       }
@@ -223,6 +227,11 @@
     const arriveAt = urlArrive; urlArrive = null;
     if (arriveAt) q.arrive = arriveAt; else Object.assign(q, { depart: '00:00', window: 2000, results: 1000 });
     endLabel = { from: labeled.has($('rt-from').value.trim()) ? $('rt-from').value.trim() : null, to: labeled.has($('rt-to').value.trim()) ? $('rt-to').value.trim() : null };
+    // 歩くだけ（上限の分以内なら一覧の先頭に表示し，それより時間のかかる経路に「歩く方が早い」と添える）
+    const wo = Planner.walkOnly(net, { date, from, to, walk: o.walk, walkOnlyMaxMin: +$('rt-walkonly').value });
+    const woCard = wo ? '<div class="card rt-walkonly"><span class="rt-wo-title">' + esc(t('route.walkOnly', { n: wo.minutes })) + '</span><span class="rt-wo-sub">'
+      + esc(t('route.basis.' + wo.basis, { m: Math.round(wo.meters / 10) * 10 })) + '</span></div>' : '';
+    q.walkOnly = wo;
     let r = Planner.plan(net, q), far = false;
     const hasCoord = typeof from === 'object' || typeof to === 'object';
     if (r.error === 'unknown-place' && hasCoord) {
@@ -236,6 +245,7 @@
       if (hasCoord && typeof to === 'object' && to !== herePos) {
         out.innerHTML = '<p class="rt-note"><a href="' + esc(RouteQuery.googleTransitUrl(to)) + '" target="_blank" rel="noopener">' + esc(t('route.gmaps')) + '</a></p>';
       }
+      out.innerHTML = woCard + out.innerHTML;
       return;
     }
     // 今日は今の時刻（depart= があればその時刻）より前の出発を薄くし，最初の候補へ移る
@@ -246,7 +256,7 @@
     const remain = ref === null ? 0 : r.journeys.filter(j => j.dep >= ref).length;
     st.textContent = !r.journeys.length ? '' : arriveAt ? t('route.count', { n: r.count, m: r.journeys.length })
       : ref === null ? t('route.countDay', { n: r.journeys.length }) : t('route.countDayNow', { n: r.journeys.length, m: remain, t: refStr });
-    const farNote = far ? '<p class="rt-note">' + esc(t('route.farStops')) + '</p>' : '';
+    const farNote = woCard + (far ? '<p class="rt-note">' + esc(t('route.farStops')) + '</p>' : '');
     if (!r.journeys.length) { out.innerHTML = farNote + '<p class="rt-note">' + esc(await noneMessage(r, date)) + '</p>'; saveMemory(); return; }
     out.innerHTML = farNote;
     if (r.widened) out.innerHTML += '<p class="rt-note">' + esc(t('route.why.window', { t: Planner.fmtTime(r.edge) })) + '</p>';
@@ -413,6 +423,7 @@
     if (aw) meta.push(`<span class="rt-walkmeta">${esc(t('route.walkBoard', { n: aw.minutes, s: placeName(L[1].from) }))}</span>`);
     if (ew) meta.push(`<span class="rt-walkmeta">${esc(t('route.walkAlight', { n: ew.minutes, s: placeName(ew.from) }))}</span>`);
     if (j.fare !== null) meta.push(`<span class="trip-duration">${j.fare}${esc(t('route.yen'))}</span>`);
+    if (q.walkOnly && j.total > q.walkOnly.minutes) meta.push(`<span class="rt-warn">${esc(t('route.slowerThanWalk'))}</span>`);
     return `<div class="${cls}" data-idx="${i}"><div class="trip-header" role="button" tabindex="0" aria-expanded="false"><div class="trip-header-content"><div class="trip-times"><span class="trip-dep">${j.depStr}</span><span class="trip-arrow">&rarr;</span><span class="trip-arr">${j.arrStr}</span>${badge}</div><div class="trip-meta">${meta.join('')}</div></div><span class="trip-expand-btn">${CHEVRON}</span></div><div class="trip-segments-wrapper"><div class="trip-segments-inner rt-detail">${renderDetail(j, i, noWalk)}</div></div></div>`;
   }
 

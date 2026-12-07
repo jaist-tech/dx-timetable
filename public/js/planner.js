@@ -606,6 +606,29 @@
     return [...out].map(([p, walk]) => ({ p, walk }));
   }
 
+  // ---------- 歩くだけ ----------
+  // 出発地から目的地まで歩くだけの所要．q.walkOnlyMaxMin 分（0・省略は求めない）以内のときだけ {minutes, meters, basis} を返す
+  // 端点は停留所名（座標のある停留所）か {lat, lon}．両方が停留所で道のりの表（walk.json）にあれば道のり（road），
+  // それ以外は直線距離×迂回係数（approx）．速さ・迂回係数は q.walk（省略時は DEFAULTS.walk）
+  function walkOnly(net, q) {
+    const lim = q.walkOnlyMaxMin;
+    if (!lim) return null;
+    const w = Object.assign({}, DEFAULTS.walk, q.walk || {});
+    const day = net.day(q.date);
+    const pt = s => {
+      if (s && typeof s.lat === 'number') return { c: s, p: -1 };
+      if (typeof s !== 'string') return null;
+      const i = day.placeIdx.get(normName(s));
+      return i !== undefined && day.coords[i] ? { c: day.coords[i], p: i } : null;
+    };
+    const a = pt(q.from), b = pt(q.to);
+    if (!a || !b || (a.p >= 0 && a.p === b.p)) return null;
+    const rd = a.p >= 0 && b.p >= 0 ? day.road.get(a.p * 100000 + b.p) : undefined;
+    const meters = rd != null ? rd : Math.round(distM(a.c, b.c) * w.detour);
+    const minutes = Math.max(1, Math.ceil(meters / w.speed));
+    return minutes <= lim ? { minutes, meters, basis: rd != null ? 'road' : 'approx' } : null;
+  }
+
   // 運行のある停留所名（画面の選択肢用）
   function listPlaces(net, dateStr) {
     const day = net.day(dateStr);
@@ -686,7 +709,7 @@
     return net;
   }
 
-  const Planner = { alternatives, sortJourneys, _addNeighbors: addNeighbors, _raptor: raptor, _buildWalks: buildWalks, API_VERSION, DEFAULTS, load, createNetwork, plan, listPlaces, listLines, listRoutes, parseTime, fmtTime, pickRegularEntry, dayKeyFor, normName };
+  const Planner = { alternatives, walkOnly, sortJourneys, _addNeighbors: addNeighbors, _raptor: raptor, _buildWalks: buildWalks, API_VERSION, DEFAULTS, load, createNetwork, plan, listPlaces, listLines, listRoutes, parseTime, fmtTime, pickRegularEntry, dayKeyFor, normName };
   if (typeof module !== 'undefined' && module.exports) module.exports = Planner;
   else root.Planner = Planner;
 })(typeof window !== 'undefined' ? window : globalThis);

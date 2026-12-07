@@ -108,6 +108,10 @@
             <select id="rt-maxwait"><option value="30">30分</option><option value="60">60分</option><option value="120" selected>120分</option><option value="1000" data-i18n="route.unlimited">無制限</option></select></label>
           <label class="rt-check"><input id="rt-gain" type="checkbox" checked> <span data-i18n="route.gain">乗換を増やして 3 分/回 以上縮まない経路は除く</span></label>
         </div>
+        <div class="rt-row">
+          <label class="rt-field rt-narrow"><span data-i18n="route.walkOnlyMax">歩くだけの経路</span>
+            <select id="rt-walkonly"><option value="0" data-i18n="route.walkOnlyOff">表示しない</option><option value="10">10分まで</option><option value="15">15分まで</option><option value="20" selected>20分まで</option><option value="30">30分まで</option></select></label>
+        </div>
       </details>
 
       <button type="submit" class="rt-submit" id="rt-go"><span data-i18n="route.search">検索</span></button>
