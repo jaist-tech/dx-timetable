@@ -196,3 +196,44 @@ test('詳細ページは Leaflet を同期で読まず，地図を開くとき�
   assert.ok(!/leaflet/i.test(html));
   assert.ok(/function loadLeaflet/.test(fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'route-detail.js'), 'utf8')));
 });
+
+// 早・楽の切り替えで候補を使い回す（RouteCommon.plan の memo．2026-12-08）．探し直した結果と経路・順・条件が同じ
+test('早・楽の切り替え: 使い回した一覧は探し直した一覧と同じ（出発・始発・終電）', async () => {
+  const net = await getNet();
+  const places = ['JAIST', '金沢駅', '小松空港', '鶴来駅', '能美根上駅', '小松駅', '辰口温泉'];
+  let n = 0;
+  for (const date of [WK, '2026-10-10']) {
+    await net.ensureDate(date);
+    for (const a of places) for (const b of places) {
+      if (a === b) continue;
+      for (const extra of [{}, { mode: 'first' }, { mode: 'last' }, { mode: 'depart', time: '08:00' }, { maxtr: '1', gain: false }]) {
+        const memo = {};
+        for (const [p1, p2] of [['time', 'transfers'], ['transfers', 'time']]) {
+          RC.plan(Planner, net, st(Object.assign({ from: a, to: b, date, prio: p1 }, extra)), a, b, memo);
+          const s2 = st(Object.assign({ from: a, to: b, date, prio: p2 }, extra));
+          const reused = RC.plan(Planner, net, s2, a, b, memo), fresh = RC.plan(Planner, net, s2, a, b);
+          assert.deepStrictEqual(reused.r.journeys.map(j => RC.sigOf(j.legs) + '|' + j.dep), fresh.r.journeys.map(j => RC.sigOf(j.legs) + '|' + j.dep));
+          assert.deepStrictEqual(reused.q, fresh.q);
+          n++;
+        }
+      }
+    }
+  }
+  assert.ok(n > 300);
+  // 到着の指定は上位の件数で切るため使い回さない
+  const memo = {};
+  RC.plan(Planner, net, st({ prio: 'time', mode: 'arrive', time: '12:00' }), 'JAIST', '金沢駅', memo);
+  assert.strictEqual(memo.key, null);
+});
+
+test('一覧の URL: 詳細ページの戻り先と一覧が書く URL を route-query.js が同じ条件に読む', () => {
+  const RQ = require('../public/js/route-query.js');
+  const s = st({ from: '36.45,136.59', fromName: '若竹', mode: 'last', prio: 'transfers', maxtr: 'unlimited', maxwait: '60', speed: '100', walkonly: '0', gain: false });
+  const u = RQ.parse('?' + RC.listParams(s));
+  assert.deepStrictEqual(u.from, { kind: 'coord', value: { lat: 36.45, lon: 136.59 }, label: '若竹' });
+  assert.strictEqual(u.to.value, '金沢駅');
+  assert.deepStrictEqual([u.date, u.mode, u.prio, u.maxtr, u.maxwait, u.speed, u.walkonly, u.gain, u.auto], [WK, 'last', 'transfers', 'unlimited', '60', '100', '0', false, true]);
+  const d = RQ.parse('?' + RC.listParams(st({ mode: 'depart', time: '8:05' }), true));
+  assert.deepStrictEqual([d.date, d.depart, d.arrive, d.mode, d.maxtr, d.gain], [null, '8:05', null, null, null, null]);
+  assert.strictEqual(RQ.parse('?' + RC.listParams(st({ mode: 'arrive', time: '9:30' }))).arrive, '9:30');
+});

@@ -444,7 +444,8 @@
       const first = pr === 'transfers' ? j.transfers : pr === 'wait' ? j.wait : pr === 'ride' ? j.ride : pr === 'fare' ? (j.fare === null ? Infinity : j.fare) : (arriveMode ? -j.dep : j.arr);
       return [first, j.arr, j.total, j.transfers, j.fare === null ? Infinity : j.fare, -j.dep];
     };
-    return list.sort((a, b) => { const x = keyOf(a), y = keyOf(b); for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return x[i] - y[i]; return 0; });
+    // 全部の値が同じなら探索の順（plan が付ける _ord．無ければ元の並び）．並べ直しても探し直したときと同じ順になる
+    return list.sort((a, b) => { const x = keyOf(a), y = keyOf(b); for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return x[i] - y[i]; return (a._ord || 0) - (b._ord || 0); });
   }
 
   // ---------- 探索（公開）----------
@@ -526,10 +527,11 @@
         return x.transfers < j.transfers && x.dep >= j.dep && x.arr <= j.arr + g && j.total > x.total - g;
       }));
     }
+    // 探索の順を，並べ替えの同順位を決める値として残す（数えない・JSON に出ない属性）
+    list.forEach((j, i) => Object.defineProperty(j, '_ord', { value: i, configurable: true }));
     sortJourneys(list, o.priority, arriveMode);
     const journeys = list.slice(0, o.results);
     if (!journeys.length && !q._diag) return Object.assign({ apiVersion: API_VERSION, date: q.date, dayKind: null, journeys, count: 0 }, diagnose(net, q, arriveMode));
-    // 徒歩なしの最良との比較（徒歩を使う候補だけに付ける）
     return { apiVersion: API_VERSION, date: q.date, dayKind: null, journeys, count: list.length };
   }
 

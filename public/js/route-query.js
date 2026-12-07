@@ -47,6 +47,10 @@
       date: /^\d{4}-\d{2}-\d{2}$/.test(q.get('date') || '') ? q.get('date') : null,
       depart: time('depart'), arrive: time('arrive'),
       prio: q.get('prio') || null,
+      // 一覧が書く URL の引数（RouteCommon.listParams）: 始発・終電と詳細設定．値の確かめは画面の選択肢で行う
+      mode: ['first', 'last'].includes(q.get('mode')) ? q.get('mode') : null,
+      maxtr: q.get('maxtr') || null, maxwait: q.get('maxwait') || null, speed: q.get('speed') || null, walkonly: q.get('walkonly') || null,
+      gain: q.get('gain') === '0' ? false : null,
       pin: q.get('pin') || null,
       auto: !!(from && to) && q.get('auto') !== '0',
     };

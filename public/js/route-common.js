@@ -175,8 +175,41 @@
     else Object.assign(q, { depart: '00:00', window: 2000, results: 1000 });
     return q;
   }
-  // 探す．座標の地点で徒歩 15 分以内に停留所が無ければ，候補の停留所を徒歩 30 分まで広げて探し直す
-  function plan(Planner, net, st, from, to) {
+  // 一覧（route.html）の URL の引数．route-query.js の parse が読む形にする（出発・到着の時刻は depart・arrive，mode は始発・終電だけ）．
+  // 詳細ページの「検索の結果へ戻る」と，一覧が検索のたびに書く URL に使う．omitDate は日付を書かない（今日の一覧）
+  function listParams(st, omitDate) {
+    const p = new URLSearchParams();
+    p.set('from', st.from); if (st.fromName) p.set('fromName', st.fromName);
+    p.set('to', st.to); if (st.toName) p.set('toName', st.toName);
+    if (st.date && !omitDate) p.set('date', st.date);
+    if (st.mode === 'arrive' && st.time) p.set('arrive', st.time);
+    else if (st.mode === 'depart' && st.time) p.set('depart', st.time);
+    else if (st.mode === 'first' || st.mode === 'last') p.set('mode', st.mode);
+    for (const k of ['prio', 'maxtr', 'maxwait', 'speed', 'walkonly']) if (String(st[k]) !== DEFAULTS[k]) p.set(k, st[k]);
+    if (!st.gain) p.set('gain', '0');
+    return p.toString();
+  }
+
+  // 探す．座標の地点で徒歩 15 分以内に停留所が無ければ，候補の停留所を徒歩 30 分まで広げて探し直す．
+  // memo（呼び出し側の空のオブジェクト）を渡すと直前の探索を覚え，早（time）と楽（transfers）の切り替えでは探し直さずに候補を並べ直す．
+  // 2 つは同じ候補の集合（劣る候補を除く条件が同じ）で，並べ替えの同順位は探索の順（planner.js の _ord）で決まるため，探し直した結果と同じになる
+  // （到着の指定は上位の件数で切るため使い回さない．tests/route-common.test.js で照合）
+  function plan(Planner, net, st, from, to, memo) {
+    const key = memo && !(st.mode === 'arrive' && st.time) && (st.prio === 'time' || st.prio === 'transfers')
+      ? JSON.stringify([Object.assign({}, st, { prio: '' }), from, to]) : null;
+    if (key && memo.key === key) {
+      const m = memo.pr;
+      return { q: Object.assign({}, m.q, { priority: st.prio }), r: Object.assign({}, m.r, { journeys: Planner.sortJourneys(m.r.journeys.slice(), st.prio, false) }), far: m.far, hasCoord: m.hasCoord };
+    }
+    const pr = planOnce(Planner, net, st, from, to);
+    if (memo) {
+      const ok = key && !pr.r.error && pr.r.journeys.length;
+      memo.key = ok ? key : null;
+      memo.pr = ok ? Object.assign({}, pr, { q: Object.assign({}, pr.q) }) : null;   // 呼び出し側が q に書き足すため写しを持つ
+    }
+    return pr;
+  }
+  function planOnce(Planner, net, st, from, to) {
     const hasCoord = typeof from === 'object' || typeof to === 'object';
     let q = makeQuery(st, from, to, NEAR_MIN), r = Planner.plan(net, q), far = false;
     if (r.error === 'unknown-place' && hasCoord) {
@@ -342,7 +375,7 @@
   }
 
   const api = { DEFAULTS, NEAR_MIN, FAR_MAX_MIN, WALK_MAX_METERS, PAGE_SIZE, toParams, fromParams, makeQuery, plan, sigOf, findJourney, paginate, timelineNodes,
-    esc, dur, placeName, dateLabel, metaHtml, handoffPut, handoffTake };
+    esc, dur, placeName, dateLabel, metaHtml, handoffPut, handoffTake, listParams };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.RouteCommon = api;
 })(typeof window !== 'undefined' ? window : this);

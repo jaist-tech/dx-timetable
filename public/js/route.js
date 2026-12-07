@@ -17,6 +17,9 @@
   let nearMin = RouteCommon.NEAR_MIN;   // 今の検索の候補の停留所までの徒歩の上限（分）．遠い地点では RouteCommon.FAR_MAX_MIN
   let lastState = null;                 // 今の一覧の検索条件（route-common.js の形．詳細ページの URL に入れる）
   let endLabel = { from: null, to: null };   // 結果の「出発地」「目的地」の代わりに表示する名前
+  // 状態の文．言語を切り替えたときに引き直せるよう，訳語のキーと値を覚えておく（文が無ければ null）
+  let statusMsg = null;
+  function setStatus(key, params) { statusMsg = key ? [key, params] : null; $('rt-status').textContent = key ? t(key, params) : ''; }
   let cur = null;       // 今の一覧: { journeys, pages, date, q, head, page }（pages は 5 件ずつのページの [始め, 終わり]，page は 0 から数える）
 
   // ---- 日付・時刻 ----
@@ -103,7 +106,8 @@
 
   // ---- URL 引数（JAIST MAP などからの起動．読み取りは route-query.js，仕様は docs/map-integration.md）----
   // ?to=名前|緯度,経度 &toName=表示名 &from=名前|緯度,経度|here（省略時は JAIST）&fromName=… &date=YYYY-MM-DD
-  // &depart=HH:MM | &arrive=HH:MM &prio=time|transfers|wait|ride|fare &auto=0（自動で探さない）
+  // &depart=HH:MM | &arrive=HH:MM | &mode=first|last &prio=time|transfers|wait|ride|fare &auto=0（自動で探さない）
+  // &maxtr= &maxwait= &speed= &walkonly= &gain=0（詳細設定．一覧が検索のたびに書く URL と詳細ページの戻り先に入る）
   // 戻り値: 引数が無ければ null，あれば RouteQuery.parse の結果
   function applyUrlParams() {
     const u = RouteQuery.parse(location.search);
@@ -120,21 +124,28 @@
     const hm = s => s.replace(/^(\d):/, '0$1:');
     if (u.arrive) { $('rt-mode').value = 'arrive'; $('rt-jump').value = hm(u.arrive); }
     else if (u.depart) { $('rt-mode').value = 'depart'; $('rt-jump').value = hm(u.depart); }
+    else if (u.mode) { $('rt-mode').value = u.mode; $('rt-jump').value = ''; }
     if (u.prio && [...$('rt-prio').options].some(o => o.value === u.prio && !o.disabled)) $('rt-prio').value = u.prio;
+    for (const [id, key] of [['rt-maxtr', 'maxtr'], ['rt-speed', 'speed'], ['rt-maxwait', 'maxwait'], ['rt-walkonly', 'walkonly']]) {
+      if (u[key] && [...$(id).options].some(o => o.value === u[key])) $(id).value = u[key];
+    }
+    if (u.gain === false) $('rt-gain').checked = false;
     return u;
   }
 
   // ---- 現在地（探索は端末の中で完結し，座標は送らない・保存しない）----
-  function useHere() {
-    const st = $('rt-status');
-    if (!navigator.geolocation) { st.textContent = t('route.hereUnsupported'); return; }
-    st.textContent = t('route.hereWait');
+  // auto: 取れたら探す（URL の auto=0 では探さない）．位置を待つ間に出発欄を書き換えたら，その入力を優先して上書きしない
+  function useHere(auto) {
+    if (!navigator.geolocation) { setStatus('route.hereUnsupported'); return; }
+    setStatus('route.hereWait');
+    const before = $('rt-from').value;
     navigator.geolocation.getCurrentPosition(pos => {
+      if ($('rt-from').value !== before) { setStatus(null); return; }
       herePos = { lat: pos.coords.latitude, lon: pos.coords.longitude };
-      $('rt-from').value = t('route.hereLabel'); st.textContent = ''; saveMemory();
+      $('rt-from').value = t('route.hereLabel'); setStatus(null); saveMemory();
       updateFavStar();
-      if ($('rt-to').value) search();
-    }, () => { st.textContent = t('route.hereErr'); }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
+      if (auto !== false && $('rt-to').value) search();
+    }, () => { if ($('rt-from').value === before) setStatus('route.hereErr'); }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
   }
 
   // ---- 検索の実行 ----
@@ -150,19 +161,20 @@
     };
   }
 
+  const planMemo = {};   // 直前の探索（RouteCommon.plan が早・楽の切り替えで候補を使い回す）
   let searchSeq = 0;   // 検索の番号．await の後に新しい検索が始まっていれば，古い検索は一覧を書き換えない
   async function search() {
     const my = ++searchSeq;
-    const st = $('rt-status'), out = $('rt-results');
+    const out = $('rt-results');
     const from = resolveInput($('rt-from').value), to = resolveInput($('rt-to').value);
     out.innerHTML = '';
-    if (!from) { st.textContent = t('route.unknownPlace', { name: $('rt-from').value }); return; }
-    if (!to) { st.textContent = t('route.unknownPlace', { name: $('rt-to').value }); return; }
+    if (!from) { setStatus('route.unknownPlace', { name: $('rt-from').value }); return; }
+    if (!to) { setStatus('route.unknownPlace', { name: $('rt-to').value }); return; }
     $('rt-tabs').hidden = false;
     const date = $('rt-date').value;
-    nearMin = 15;
-    st.textContent = t('route.loading');
-    try { await net.ensureDate(date); } catch (e) { if (my === searchSeq) st.textContent = t('route.dayErr'); return; }
+    nearMin = RouteCommon.NEAR_MIN;
+    setStatus('route.loading');
+    try { await net.ensureDate(date); } catch (e) { if (my === searchSeq) setStatus('route.dayErr'); return; }
     if (my !== searchSeq) return;
     const o = options();
     // 探索の条件は route-common.js で組み立てる（詳細ページも同じ条件で探し直す）
@@ -176,12 +188,12 @@
     const woCard = wo ? '<div class="card rt-walkonly"><span class="rt-wo-title">' + esc(t('route.walkOnly', { n: wo.minutes })) + '</span><span class="rt-wo-sub">'
       + esc(t('route.basis.' + wo.basis, { m: Math.round(wo.meters / 10) * 10 })) + '</span></div>' : '';
     // 徒歩 15 分以内に停留所が無い地点（JAIST MAP の遠いピンなど）は，候補の停留所を徒歩 30 分まで広げる（RouteCommon.plan）
-    const pr = RouteCommon.plan(Planner, net, lastState, from, to);
+    const pr = RouteCommon.plan(Planner, net, lastState, from, to, planMemo);
     const q = pr.q, r = pr.r, far = pr.far, hasCoord = pr.hasCoord;
     nearMin = q.nearMaxMin;
     q.walkOnly = wo;
     if (r.error === 'unknown-place') {
-      st.textContent = hasCoord ? t('route.noNearbyFar') : t('route.unknownPlace', { name: $('rt-from').value + ' / ' + $('rt-to').value });
+      if (hasCoord) setStatus('route.noNearbyFar'); else setStatus('route.unknownPlace', { name: $('rt-from').value + ' / ' + $('rt-to').value });
       // 行き先が座標（現在地を除く）なら Google マップの経路を案内する．現在地の座標は外へ送らない
       if (hasCoord && typeof to === 'object' && to !== herePos) {
         out.innerHTML = '<p class="rt-note"><a href="' + esc(RouteQuery.googleTransitUrl(to)) + '" target="_blank" rel="noopener">' + esc(t('route.gmaps')) + '</a></p>';
@@ -195,13 +207,15 @@
     const ref = refStr ? Planner.parseTime(refStr) : null;
     if (!arriveAt) q.ref = ref;
     const remain = ref === null ? 0 : r.journeys.filter(j => j.dep >= ref).length;
-    st.textContent = !r.journeys.length ? '' : arriveAt ? t('route.count', { n: r.count, m: r.journeys.length })
-      : ref === null ? t('route.countDay', { n: r.journeys.length }) : t('route.countDayNow', { n: r.journeys.length, m: remain, t: refStr });
+    if (!r.journeys.length) setStatus(null);
+    else if (arriveAt) setStatus('route.count', { n: r.count, m: r.journeys.length });
+    else if (ref === null) setStatus('route.countDay', { n: r.journeys.length });
+    else setStatus('route.countDayNow', { n: r.journeys.length, m: remain, t: refStr });
     const farNote = woCard + (far ? '<p class="rt-note">' + esc(t('route.farStops')) + '</p>' : '');
     if (!r.journeys.length) {
       const msg = await noneMessage(r, date);
       if (my !== searchSeq) return;
-      out.innerHTML = farNote + '<p class="rt-note">' + esc(msg) + '</p>'; saveMemory(); return;
+      out.innerHTML = farNote + '<p class="rt-note">' + esc(msg) + '</p>'; saveMemory(); saveUrl(); return;
     }
     out.innerHTML = farNote;
     if (r.widened) out.innerHTML += '<p class="rt-note">' + esc(t('route.why.window', { t: Planner.fmtTime(r.edge) })) + '</p>';
@@ -216,6 +230,12 @@
     renderList();
     restoreScroll();
     saveMemory();
+    saveUrl();
+  }
+  // 一覧の条件を URL に書く（詳細ページから戻ったときにブラウザが一覧を保存していなくても，同じ条件で開き直すため）．
+  // 今日の一覧は日付を書かない（次の日に開き直すとその日の一覧になる）
+  function saveUrl() {
+    try { history.replaceState(null, '', '?' + RouteCommon.listParams(lastState, lastState.date === ymd(nowDate()))); } catch (e) { /* 書けなくても一覧はそのまま */ }
   }
 
   // 一覧の検索条件（route-common.js の形）．地点は保存と同じ形（停留所名・座標と表示名・現在地の here）
@@ -338,13 +358,13 @@
     $('fav-dropdown-btn').classList.toggle('saved', !!c && savedRouteFavs().some(f => f.query === c.query));
   }
   function saveFav() {
-    const st = $('rt-status'), c = currentFavQuery();
-    if (!c) { st.textContent = t('route.favNeed'); return; }
-    if (savedRouteFavs().some(f => f.query === c.query)) { st.textContent = t('route.favDup'); return; }
+    const c = currentFavQuery();
+    if (!c) { setStatus('route.favNeed'); return; }
+    if (savedRouteFavs().some(f => f.query === c.query)) { setStatus('route.favDup'); return; }
     const name = prompt(t('fav.namePrompt'), favText(c.from) + ' → ' + favText(c.to));
     if (name === null) return;
     try { RouteFav.add(localStorage, { query: c.query, from: favText(c.from), to: favText(c.to), name: name.trim() }); } catch (e) { return; }
-    st.textContent = t('route.favSaved');
+    setStatus('route.favSaved');
     renderFavs();
   }
   // 右上の星の一覧（トップと同じ形）．保存した条件を並べ，押すとその条件の URL で開き直す（URL 引数の読み取りと同じ処理で探す）
@@ -502,16 +522,24 @@
     const tab = $('rt-tab-fare'); tab.disabled = !hasFare;
     tab.querySelector('small').textContent = t(hasFare ? 'route.tab.fare' : 'route.tab.fareOff');   // 使えない理由はマウスを重ねなくても見えるようタブの中に出す
   }
+  let clockDay = null;
   function updateClock() {
     const n = nowDate();
     $('header-time').textContent = pad(n.getHours()) + ':' + pad(n.getMinutes());
+    // 開いたまま 0 時を過ぎたら，日付の選択肢（過去 7 日から 7 日先）と見出しの日付を新しい今日に合わせる．選んでいた日はそのまま
+    if (clockDay && clockDay !== ymd(n)) {
+      buildDateSelect($('rt-date').value); updateHeaderDate();
+      if (net) [...$('rt-date').options].forEach(o => net.ensureDate(o.value).then(() => addDay(o.value), () => { /* その日だけ飛ばす */ }));
+    }
+    clockDay = ymd(n);
     if ($('rt-when-text')) updateWhen();
   }
   function setPlaceholders() { $('rt-from').placeholder = $('rt-to').placeholder = t('route.placeholder'); }
   // 言語切替の再描画（i18n.js の refreshUI を上書き）
+  // 固定の文の訳（applyStaticTranslations）は setLang が先に行う
   window.refreshUI = function () {
-    applyStaticTranslations();
     setPlaceholders();
+    if (statusMsg) setStatus(...statusMsg);
     ['rt-from', 'rt-to'].forEach(id => { if (herePos && isHereText($(id).value)) $(id).value = t('route.hereLabel'); });   // 「現在地」の印を新しい言語の表示名にする
     const keep = $('rt-date').value; buildDateSelect(keep);
     updateFareOption(!!(net && net.fares));
@@ -520,12 +548,22 @@
     if ($('rt-results').children.length) search();
   };
 
+  // 停留所の選択肢は，日付の選択肢の全部の日（過去 7 日から 7 日先）の和集合（日により走らない路線があるため）
+  // 停留所ごとの種類（駅・バス停）も同じ日の範囲の路線から集める
+  const placeSet = new Set();
+  function addDay(d) {
+    Planner.listPlaces(net, d).forEach(x => placeSet.add(x));
+    StopIcons.kindsByStop(Planner.listLines(net, d), stopKinds);
+    places = [...placeSet].sort((a, b) => a.localeCompare(b, 'ja'));
+  }
+
   async function init() {
     initSettingsDropdown();
     buildDateSelect();
     applyStaticTranslations(); setPlaceholders();
     updateClock(); setInterval(updateClock, 10000);
-    $('rt-status').textContent = t('route.loading');
+    updateFareOption(false);   // 運賃の表は読み込んだ後に確かめる（タブと選択肢の文はこの関数だけが書く）
+    setStatus('route.loading');
     // 読み込み中に Enter・検索を押してもページを送信し直さない（URL の引数が消えるため）．準備ができるまでは何もしない
     $('rt-form').addEventListener('submit', e => { e.preventDefault(); if (net && places.length) search(); });
     // JAIST MAP の地点は時刻表と並行して取得し，待たない（失敗しても停留所だけで動く）
@@ -533,20 +571,12 @@
     try {
       net = await Planner.load('data/');
       await net.ensureDate($('rt-date').value);
-    } catch (e) { $('rt-status').textContent = t('route.dayErr'); return; }
-    // 停留所の選択肢は，日付の選択肢の全部の日（過去 7 日から 7 日先）の和集合（日により走らない路線があるため）
-    // 停留所ごとの種類（駅・バス停）も同じ日の範囲の路線から集める．
+    } catch (e) { setStatus('route.dayErr'); return; }
     // 最初の検索は今日と選んだ日だけで始め，残りの日は並行して読み込んで後から足す（2026-12-08．全部の日を順に読み終えるまで検索を待たせていたため）
-    const placeSet = new Set();
-    const addDay = d => {
-      Planner.listPlaces(net, d).forEach(x => placeSet.add(x));
-      StopIcons.kindsByStop(Planner.listLines(net, d), stopKinds);
-      places = [...placeSet].sort((a, b) => a.localeCompare(b, 'ja'));
-    };
     addDay($('rt-date').value);
     updateFareOption(!!net.fares);
     ['rt-from', 'rt-to'].forEach(id => StopSuggest.attach($(id), stopItems));
-    $('rt-status').textContent = '';
+    setStatus(null);
     const u = applyUrlParams();
     if (!u) restoreMemory();
     try { await net.ensureDate($('rt-date').value); addDay($('rt-date').value); } catch (e) { /* 検索の中で知らせる */ }
@@ -566,10 +596,13 @@
         mapPins.forEach(p => { if (!labeled.has(p.title)) labeled.set(p.title, { lat: p.lat, lon: p.lon }); });
       } catch (e) { mapPins = []; }
     });
-    $('rt-swap').addEventListener('click', () => { const a = $('rt-from').value; $('rt-from').value = $('rt-to').value; $('rt-to').value = a; });
-    document.querySelectorAll('#rt-form select, #rt-form input').forEach(el => el.addEventListener('change', saveMemory));
-    $('rt-jump').addEventListener('change', () => { if ($('rt-from').value && $('rt-to').value) search(); });
-    $('rt-here').addEventListener('click', useHere);
+    $('rt-swap').addEventListener('click', () => {
+      const a = $('rt-from').value; $('rt-from').value = $('rt-to').value; $('rt-to').value = a;
+      saveMemory(); updateFavStar();
+    });
+    // 隠した欄（日時・表示順・詳細設定）はプログラムだけが変え，変えた所で記憶する．ここでは出発・到着の入力欄だけを記憶する
+    ['rt-from', 'rt-to'].forEach(id => $(id).addEventListener('change', saveMemory));
+    $('rt-here').addEventListener('click', () => useHere(true));
     $('fav-dropdown-btn').addEventListener('click', () => openFavs(!$('fav-dropdown').classList.contains('open')));
     $('fav-dropdown-backdrop').addEventListener('click', () => openFavs(false));
     $('fav-dropdown-save').addEventListener('click', saveFav);
@@ -602,10 +635,11 @@
     document.querySelectorAll('#rt-tabs .rt-tab[data-prio]').forEach(b => b.addEventListener('click', () => { if (!b.disabled) setPrio(b.dataset.prio); }));
     $('rt-prio-more').addEventListener('change', e => { if (e.target.value) setPrio(e.target.value); });
     updateWhen(); updateTabs(); updateAdvSum();
-    ['rt-from', 'rt-to', 'rt-prio'].forEach(id => $(id).addEventListener('input', updateFavStar));
+    ['rt-from', 'rt-to'].forEach(id => $(id).addEventListener('input', updateFavStar));
     renderFavs();
-    if (u && u.from && u.from.kind === 'here') useHere();   // from=here: 位置情報の許可を求め，取れたら探す
+    if (u && u.from && u.from.kind === 'here') useHere(u.auto);   // from=here: 位置情報の許可を求め，取れたら探す
     else if (u ? u.auto : $('rt-from').value && $('rt-to').value) search();
+    // 準備ができた印．ブラウザのコンソールでの確認と tools/ui/flows.py の待ち合わせに使う
     window.JaistRoute = { plan: q => Planner.plan(net, q), net, Planner };
   }
   init();

@@ -105,7 +105,7 @@
         <select id="rt-prio">
           <option value="time" data-i18n="route.prio.time">早：到着時刻順</option>
           <option value="transfers" data-i18n="route.prio.transfers">楽：乗換回数順</option>
-          <option value="fare" data-i18n="route.prio.fare" id="rt-prio-fare" disabled>安：安い順（運賃表の準備中）</option>
+          <option value="fare" id="rt-prio-fare" disabled>安：安い順（運賃表の準備中）</option>
           <option value="wait" data-i18n="route.prio.wait">待ち時間順</option>
           <option value="ride" data-i18n="route.prio.ride">乗車時間順</option>
         </select>
@@ -133,7 +133,7 @@
     <!-- 表示順のタブ（早・安・楽と，その他の並べ方の選択）．押すとその順で探し直す -->
     <div id="rt-tabs" class="rt-tabs" role="tablist" hidden>
       <button type="button" role="tab" class="rt-tab" data-prio="time"><b data-i18n="route.tab.fast">早</b><small data-i18n="route.tab.time">到着時刻順</small></button>
-      <button type="button" role="tab" class="rt-tab" data-prio="fare" id="rt-tab-fare"><b data-i18n="route.tab.cheap">安</b><small data-i18n="route.tab.fare">運賃順</small></button>
+      <button type="button" role="tab" class="rt-tab" data-prio="fare" id="rt-tab-fare"><b data-i18n="route.tab.cheap">安</b><small>運賃順</small></button>
       <button type="button" role="tab" class="rt-tab" data-prio="transfers"><b data-i18n="route.tab.easy">楽</b><small data-i18n="route.tab.transfers">乗換回数順</small></button>
       <label class="rt-tab rt-tab-more"><select id="rt-prio-more" data-i18n-aria="route.tab.more" aria-label="その他の順">
         <option value="" disabled data-i18n="route.tab.more">その他の順</option>
