@@ -2,7 +2,7 @@
 # requires-python = ">=3.10"
 # dependencies = ["playwright", "pillow"]
 # ///
-"""経路検索のページ（public/route.html）の部品の上下の位置のずれを，画面の画素で測る検査．
+"""経路検索のページ（public/route.html）の部品と，全ページの見出しの上下の位置のずれを，画面の画素で測る検査．
 
 部品（ボタン・入力欄・行）ごとに，中の文字や記号を 1 つずつ残して他を見えなくし，描かれた画素（インク）の上端と下端から
 中心の高さを求める．文字は一時的に基準の文字「0日」に置き換えて測る（括弧・斜線・英字の下に出る部分で中心が動かないように）．比べ方は 3 通り．
@@ -26,9 +26,13 @@ CSS = """.ua-m *{visibility:hidden!important}
 *:focus,*:focus-visible{outline:none!important}"""
 
 # (名前, 部品の選択子, 部分の一覧, 比べ方)．部分は選択子か，'TEXT'（部品の直下の文字だけ）か，'ALL'（中身の全部）
-FORM = [
-    ('見出し', 'header', ['.back-btn svg', '#header-time', '#settings-dropdown-btn'], 'center'),
+# 見出しは全ページで共通の形のため，経路検索のほかトップ・時刻表・アプリについてのページでも測る
+HEADER = [
+    ('見出し', 'header', ['.header-left svg', '#header-time', '#settings-dropdown-btn'], 'center'),
     ('見出しの日付と時刻', 'header .header-center', ['#header-time', '#header-date', '#header-dow'], 'baseline'),
+]
+HEADER_PAGES = ['index.html', 'timetable.html', 'about.html']
+FORM = HEADER + [
     ('設定のボタン', '#settings-dropdown-btn', ['svg.settings-icon-lang', '.settings-sep', 'svg.settings-icon-sun'], 'center'),
     ('出発の欄', '#rt-from', ['ALL'], 'center'),
     ('到着の欄', '#rt-to', ['ALL'], 'center'),
@@ -183,7 +187,7 @@ async def main():
         br = await pw.chromium.launch(executable_path=a.exe) if a.exe else await pw.chromium.launch()
         dev = dict(pw.devices['Pixel 7'], device_scale_factor=3)
         c = await br.new_context(**dev, locale='ja-JP')
-        await c.add_init_script("localStorage.setItem('favorites', JSON.stringify([{kind:'route', query:'from=JAIST&to=' + encodeURIComponent('金沢駅')}]))")
+        await c.add_init_script("localStorage.setItem('favorites', JSON.stringify([{kind:'route', query:'from=JAIST&to=' + encodeURIComponent('金沢駅')}])); localStorage.setItem('tutorialDone', '1')")
         p = await c.new_page()
         if a.no_webfont:   # 字体を読み込めない端末を再現する（端末の字体で表示される）
             await p.route(lambda u: 'fonts.googleapis.com' in u or 'fonts.gstatic.com' in u, lambda r: r.abort())
@@ -205,6 +209,12 @@ async def main():
         await run_checks(p, WHEN_POP, a.tol, out, '日時')
         await p.click('#rt-pop-cancel'); await p.click('#rt-adv'); await p.wait_for_timeout(300)
         await run_checks(p, ADV_POP, a.tol, out, '詳細設定')
+        for pg in HEADER_PAGES:
+            await p.goto(base + pg)
+            await p.add_style_tag(content=CSS + a.css)
+            await p.wait_for_timeout(800)
+            await p.evaluate('document.fonts.ready.then(() => 0)')
+            await run_checks(p, HEADER, a.tol, out, pg)
         await br.close()
     srv.shutdown()
     bad = [o for o in out if o[3] is not None and abs(o[3]) > a.tol]
