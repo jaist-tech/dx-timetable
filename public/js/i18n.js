@@ -5,7 +5,6 @@ const TRANSLATIONS = {
     // Header
     'app.title': 'JAISTのりかえ',
     'header.about': 'このサービスについて',
-    'header.themeToggle': 'テーマ切替',
     'header.back': '戻る',
     'settings.language': '言語',
     'settings.theme': 'テーマ',
@@ -61,8 +60,6 @@ const TRANSLATIONS = {
     'status.arrived': '到着済',
     'status.boarding': '乗車',
     'status.alighting': '降車',
-    'status.train': '電車',
-    'status.bus': 'バス',
     'status.midStops': '途中${n}駅',
     'status.midProgress': '（${passed}/${total}駅通過）',
     'status.walkTransfer': '徒歩（乗換${n}分）',
@@ -207,7 +204,6 @@ const TRANSLATIONS = {
     // Header
     'app.title': 'JAIST Norikae',
     'header.about': 'About this service',
-    'header.themeToggle': 'Toggle theme',
     'header.back': 'Back',
     'settings.language': 'Language',
     'settings.theme': 'Theme',
@@ -262,8 +258,6 @@ const TRANSLATIONS = {
     'status.arrived': 'Arrived',
     'status.boarding': 'Board',
     'status.alighting': 'Alight',
-    'status.train': 'Train',
-    'status.bus': 'Bus',
     'status.midStops': '${n} stops',
     'status.midProgress': '(${passed}/${total} passed)',
     'status.walkTransfer': 'Walk (${n} min transfer)',
