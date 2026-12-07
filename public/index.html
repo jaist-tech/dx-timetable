@@ -48,6 +48,7 @@
             <div class="settings-group-label" data-i18n="settings.theme">テーマ</div>
             <button class="settings-option" data-setting="theme" data-value="light"><span class="settings-check">✓</span><span data-i18n="settings.light">ライト</span></button>
             <button class="settings-option" data-setting="theme" data-value="dark"><span class="settings-check">✓</span><span data-i18n="settings.dark">ダーク</span></button>
+            <button class="settings-option" data-setting="theme" data-value="system"><span class="settings-check">✓</span><span data-i18n="settings.system">端末に合わせる</span></button>
           </div>
         </div>
       </div>
@@ -266,7 +267,9 @@
 <script>
 // Theme: load saved preference
 (function(){
-  const saved = localStorage.getItem('theme');
+  let saved = localStorage.getItem('theme');
+  // 端末に合わせる設定は，端末の明暗に置き換える（途中の切り替えは i18n.js の applyTheme）
+  if (saved === 'system') saved = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
   if (saved) {
     document.documentElement.setAttribute('data-theme', saved);
   }
