@@ -1,0 +1,221 @@
+# /// script
+# requires-python = ">=3.10"
+# dependencies = ["playwright", "pillow"]
+# ///
+"""経路検索のページ（public/route.html）の部品の上下の位置のずれを，画面の画素で測る検査．
+
+部品（ボタン・入力欄・行）ごとに，中の文字や記号を 1 つずつ残して他を見えなくし，描かれた画素（インク）の上端と下端から
+中心の高さを求める．文字は一時的に基準の文字「0日」に置き換えて測る（括弧・斜線・英字の下に出る部分で中心が動かないように）．比べ方は 3 通り．
+  center:   各部分の中心が，部品の箱（枠線の内側）の中心から何 px ずれるか（1 行の部品の文字と記号）
+  same:     部分どうしの中心の差（同じ行に並ぶ記号と文字）
+  baseline: 部分どうしの文字の基準線の差（大きさの違う文字を並べた行．画素でなく配置から求める）
+差が TOL（既定 1.0 CSS px）を超えたものを「ずれ」として表に出し，1 つでもあれば終了コード 1 を返す．
+字体の上下の余白は文字の形で違うため，要素の箱の位置でなく画素で比べる（2026-12-08，日時の欄の文字が下にずれていた指摘から）．
+
+使い方（public/ を自分で配信し，Pixel 7 の画面・明るい表示で測る．字体は Google Fonts から読み込む）:
+  uv run tools/ui/align.py [--exe ブラウザのパス] [--tol 1.0] [--all] [--no-webfont]
+"""
+import argparse, asyncio, functools, http.server, io, os, socketserver, sys, threading, urllib.parse
+from PIL import Image
+from playwright.async_api import async_playwright
+
+PUB_DEFAULT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'public')
+CSS = """.ua-m *{visibility:hidden!important}
+.ua-m .ua-on,.ua-m .ua-on *{visibility:visible!important}
+*{caret-color:transparent!important;transition:none!important;animation:none!important}
+*:focus,*:focus-visible{outline:none!important}"""
+
+# (名前, 部品の選択子, 部分の一覧, 比べ方)．部分は選択子か，'TEXT'（部品の直下の文字だけ）か，'ALL'（中身の全部）
+FORM = [
+    ('見出し', 'header', ['.back-btn svg', '#header-time', '#settings-dropdown-btn'], 'center'),
+    ('見出しの日付と時刻', 'header .header-center', ['#header-time', '#header-date', '#header-dow'], 'baseline'),
+    ('設定のボタン', '#settings-dropdown-btn', ['svg.settings-icon-lang', '.settings-sep', 'svg.settings-icon-sun'], 'center'),
+    ('出発の欄', '#rt-from', ['ALL'], 'center'),
+    ('到着の欄', '#rt-to', ['ALL'], 'center'),
+    ('現在地のボタン', '#rt-here', ['svg'], 'center'),
+    ('入れ替えのボタン', '#rt-swap', ['svg'], 'center'),
+    ('日時の欄', '#rt-when', ['#rt-when-date', '#rt-when-time', 'svg'], 'center'),
+    ('詳細設定', '#rt-adv', ['svg:first-child', 'span[data-i18n]', '#rt-adv-sum', 'svg:last-child'], 'center'),
+    ('検索', '#rt-go', ['span'], 'center'),
+    ('お気に入りに保存', '#rt-favsave', ['svg'], 'center'),
+    ('お気に入りの項目', '.rt-fav', ['ALL'], 'center'),
+]
+RESULT = [
+    ('タブ', '.rt-tab[data-prio]', ['ALL'], 'center'),
+    ('タブ（その他）', '.rt-tab-more', ['ALL'], 'center'),
+    ('経路の時刻', '.rt-j.expanded .trip-times', ['.trip-dep', '.trip-arrow', '.trip-arr'], 'same'),
+    ('経路の要約', '.rt-j.expanded .trip-meta', ['span:nth-child(1)', 'span:nth-child(2)', 'span:nth-child(3)'], 'baseline'),
+    ('停留所の行', '.rt-j.expanded .seg-stop-row', ['.seg-stop-name', '.seg-stop-time:first-of-type'], 'baseline'),
+    ('後の便のボタン', '.rt-j.expanded .rt-alt-btn', ['svg', 'TEXT'], 'center'),
+    ('地図で見るのボタン', '.rt-j.expanded .rt-mapbtn', ['svg'], 'center'),
+]
+SUGGEST = [('停留所の一覧の行', '#rt-to-suggest .stop-suggest-item:nth-child(-n+4)', ['TEXT'], 'center'),
+           ('停留所の一覧の行の添え字', '#rt-to-suggest .stop-suggest-item:nth-child(-n+2)', ['TEXT', 'small'], 'baseline')]
+SETTINGS = [('設定の一覧の行', '.settings-option', ['TEXT', 'span[data-i18n]', '.settings-option-sub'], 'baseline'),
+            ('設定の一覧の印', '.settings-option', ['TEXT', 'span[data-i18n]', '.settings-check'], 'same')]
+WHEN_POP = [
+    ('日時の種類', '#rt-pop .rt-pop-modes button', ['ALL'], 'center'),
+    ('日時の回す列', '#rt-pop .rt-wheels', ['.rt-wheel-band', '#rt-pop-hour .wheel-item.on', '.rt-wheel-sep', '#rt-pop-min .wheel-item.on'], 'same'),
+    ('日時の回す列の文字', '#rt-pop .rt-wheels', ['#rt-pop-hour .wheel-item.on', '#rt-pop-date .wheel-item.on', '#rt-pop-min .wheel-item.on'], 'baseline'),
+    ('日時の操作', '#rt-pop .rt-pop-actions button', ['ALL'], 'center'),
+]
+ADV_POP = [
+    ('詳細設定の選択肢', '#rt-adv-pop .rt-seg button', ['ALL'], 'center'),
+    ('詳細設定の切替', '#rt-adv-pop .rt-opt-toggle', ['.rt-opt-head b', 'input'], 'same'),
+    ('詳細設定の操作', '#rt-adv-pop .rt-pop-actions button', ['ALL'], 'center'),
+]
+
+
+def serve(pub):
+    class Quiet(http.server.SimpleHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+    h = functools.partial(Quiet, directory=pub)
+    srv = socketserver.TCPServer(('127.0.0.1', 0), h)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv
+
+
+async def ink(page, box, part):
+    """部分の画素の上端・下端（CSS px）と，箱の上端・下端．画素が無ければ None"""
+    await box.evaluate("b => b.scrollIntoView({ block: 'center' })")
+    r = await box.evaluate("""(b, part) => {
+      document.querySelectorAll('.ua-m,.ua-on').forEach(e => e.classList.remove('ua-m', 'ua-on'));
+      if (part !== 'ALL') { b.classList.add('ua-m'); if (part !== 'TEXT') { const t = b.querySelector(part); if (!t) return null; t.classList.add('ua-on'); } }
+      // 文字は基準の文字（数字と漢字）に一時的に置き換えて測る．括弧・斜線・英字の下に出る部分で中心が動かないようにする
+      const root = part === 'ALL' || part === 'TEXT' ? b : b.querySelector(part);
+      window.__uaSaved = [];
+      if (root.tagName === 'INPUT') { window.__uaSaved.push([root, 'value', root.value]); root.value = '0日'; }
+      else {
+        const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: n =>
+          (part !== 'TEXT' || n.parentNode === b) && /[\\p{L}\\p{N}]/u.test(n.textContent) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP });   // 記号（✓ や :）はそのまま測る
+        let n, first = true;
+        while ((n = w.nextNode())) { window.__uaSaved.push([n, 'textContent', n.textContent]); n.textContent = first ? '0日' : ''; first = false; }
+      }
+      const r = b.getBoundingClientRect(), s = getComputedStyle(b);
+      // 角の丸みの線が全部の行に掛からないよう，左右は角の半径の分も内側にする
+      const rad = Math.max(parseFloat(s.borderTopLeftRadius) || 0, parseFloat(s.borderBottomLeftRadius) || 0, parseFloat(s.borderTopRightRadius) || 0, parseFloat(s.borderBottomRightRadius) || 0);
+      const bt = parseFloat(s.borderTopWidth) + 1, bb = parseFloat(s.borderBottomWidth) + 1;
+      // 親の枠の丸みに接する部品（並んだ選択肢の両端）もあるため，左右は最低 9 px 内側にする
+      const side = Math.min(Math.max(rad, 8) + 1, r.width / 4);
+      const bl = Math.max(parseFloat(s.borderLeftWidth) + 1, side), br = Math.max(parseFloat(s.borderRightWidth) + 1, side);
+      return { x: r.left + bl, y: r.top + bt, w: r.width - bl - br, h: r.height - bt - bb, top: r.top + bt - 1, bottom: r.bottom - bb + 1 };
+    }""", part)
+    if not r or r['w'] < 2 or r['h'] < 2:
+        return None
+    png = await page.screenshot(clip={'x': r['x'], 'y': r['y'], 'width': r['w'], 'height': r['h']}, scale='device')
+    await box.evaluate("b => { (window.__uaSaved || []).forEach(([n, k, v]) => { n[k] = v; }); window.__uaSaved = []; b.classList.remove('ua-m'); b.querySelectorAll('.ua-on').forEach(e => e.classList.remove('ua-on')); }")
+    im = Image.open(io.BytesIO(png)).convert('RGB')
+    W, H = im.size
+    px = im.load()
+    cnt = {}
+    for y in range(0, H, 2):
+        for x in range(0, W, 2):
+            cnt[px[x, y]] = cnt.get(px[x, y], 0) + 1
+    bg = max(cnt, key=cnt.get)
+    rows = [y for y in range(H) if any(sum(abs(a - b) for a, b in zip(px[x, y], bg)) > 90 for x in range(W))]
+    if not rows:
+        return None
+    k = r['h'] / H
+    return {'top': r['y'] + rows[0] * k, 'bottom': r['y'] + (rows[-1] + 1) * k, 'box': (r['top'] + r['bottom']) / 2}
+
+
+async def baseline(box, part):
+    """部分の最初の文字の行の基準線（CSS px）．文字を仮の span で包み，高さ 0 の印を基準線に置いて位置を読む"""
+    await box.evaluate("b => b.scrollIntoView({ block: 'center' })")
+    return await box.evaluate("""(b, part) => {
+      const el = part === 'TEXT' ? b : b.querySelector(part);
+      if (!el) return null;
+      const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, { acceptNode: n =>
+        (part !== 'TEXT' || n.parentNode === b) && n.textContent.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP });
+      const t = w.nextNode();
+      if (!t) return null;
+      const wrap = document.createElement('span'), probe = document.createElement('span');
+      probe.style.cssText = 'display:inline-block;width:0;height:0;vertical-align:baseline';
+      t.parentNode.insertBefore(wrap, t); wrap.appendChild(probe); wrap.appendChild(t);
+      const y = probe.getBoundingClientRect().bottom;
+      wrap.parentNode.insertBefore(t, wrap); wrap.remove();
+      return y;
+    }""", part)
+
+
+async def run_checks(page, checks, tol, out, scene):
+    for name, sel, parts, how in checks:
+        boxes = await page.query_selector_all(sel)
+        boxes = [b for b in boxes if await b.is_visible()]
+        if not boxes:
+            out.append((scene, name, '-', None, '部品が無い'))
+            continue
+        for bi, box in enumerate(boxes):
+            got = []
+            for part in parts:
+                if how == 'baseline':
+                    y = await baseline(box, part)
+                    if y is not None:
+                        got.append((part, y, None))
+                    continue
+                m = await ink(page, box, part)
+                if m:
+                    got.append((part, (m['top'] + m['bottom']) / 2, m['box']))
+            label = name if len(boxes) == 1 else f'{name} {bi + 1}'
+            if how == 'center':
+                for part, c, bc in got:
+                    out.append((scene, label, part, c - bc, ''))
+            elif len(got) >= 2:
+                base = got[0][1]
+                for part, c, bc in got[1:]:
+                    out.append((scene, label, f'{part} と {got[0][0]}', c - base, ''))
+
+
+async def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--exe', default=os.environ.get('PLAYWRIGHT_CHROMIUM_EXE'))
+    ap.add_argument('--tol', type=float, default=1.0)
+    ap.add_argument('--pub', default=PUB_DEFAULT, help='配信する public/ のパス')
+    ap.add_argument('--all', action='store_true', help='ずれていない箇所も出す')
+    ap.add_argument('--no-webfont', action='store_true', help='Google Fonts を読み込まずに測る')
+    ap.add_argument('--css', default='', help='試しに足す CSS（例 ":root{--lift:.1em}"）')
+    a = ap.parse_args()
+    srv = serve(a.pub)
+    base = f'http://127.0.0.1:{srv.server_address[1]}/'
+    out = []
+    async with async_playwright() as pw:
+        br = await pw.chromium.launch(executable_path=a.exe) if a.exe else await pw.chromium.launch()
+        dev = dict(pw.devices['Pixel 7'], device_scale_factor=3)
+        c = await br.new_context(**dev, locale='ja-JP')
+        await c.add_init_script("localStorage.setItem('favorites', JSON.stringify([{kind:'route', query:'from=JAIST&to=' + encodeURIComponent('金沢駅')}]))")
+        p = await c.new_page()
+        if a.no_webfont:   # 字体を読み込めない端末を再現する（端末の字体で表示される）
+            await p.route(lambda u: 'fonts.googleapis.com' in u or 'fonts.gstatic.com' in u, lambda r: r.abort())
+        await p.goto(base + 'route.html?from=JAIST&to=' + urllib.parse.quote('金沢駅'))
+        await p.add_style_tag(content=CSS + a.css)
+        await p.wait_for_selector('.rt-j', timeout=30000)
+        await p.evaluate('document.fonts.ready.then(() => 0)')
+        print('字体:', await p.evaluate("[...document.fonts].filter(f => f.status === 'loaded').map(f => f.family + ' ' + f.weight).slice(0, 4).join(', ') || '読み込み無し（端末の字体）'"))
+        await p.locator('.rt-j .trip-header').nth(1).click(); await p.wait_for_timeout(400)
+        await run_checks(p, FORM, a.tol, out, '入力')
+        await run_checks(p, RESULT, a.tol, out, '結果')
+        await p.click('#settings-dropdown-btn'); await p.wait_for_timeout(200)
+        await run_checks(p, SETTINGS, a.tol, out, '設定')
+        await p.click('#settings-backdrop'); await p.wait_for_timeout(100)
+        await p.click('#rt-to'); await p.wait_for_timeout(200)
+        await run_checks(p, SUGGEST[:1], a.tol, out, '一覧')
+        await p.keyboard.press('Escape'); await p.click('header'); await p.wait_for_timeout(100)
+        await p.click('#rt-when'); await p.wait_for_timeout(400)
+        await run_checks(p, WHEN_POP, a.tol, out, '日時')
+        await p.click('#rt-pop-cancel'); await p.click('#rt-adv'); await p.wait_for_timeout(300)
+        await run_checks(p, ADV_POP, a.tol, out, '詳細設定')
+        await br.close()
+    srv.shutdown()
+    bad = [o for o in out if o[3] is not None and abs(o[3]) > a.tol]
+    for scene, name, part, d, note in out:
+        if d is None:
+            print(f'{scene}\t{name}\t{part}\t-\t{note}')
+        elif abs(d) > a.tol or a.all:
+            print(f'{scene}\t{name}\t{part}\t{d:+.2f}px\t{"ずれ" if abs(d) > a.tol else ""}')
+    print(f'測った箇所 {sum(1 for o in out if o[3] is not None)}，ずれ {len(bad)}（許容 ±{a.tol}px，+ は下）')
+    sys.exit(1 if bad else 0)
+
+
+if __name__ == '__main__':
+    asyncio.run(main())

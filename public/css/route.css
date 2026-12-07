@@ -2,6 +2,11 @@
 /* 主色（--primary）の背景に置く文字の色．暗い表示の主色は明るい水色のため，白では明暗の差が足りない（tests/contrast.test.js で検査） */
 :root{--on-primary:#fff}
 [data-theme="dark"]{--on-primary:#0b1b2e}
+/* Noto Sans JP の文字は，行の箱の中心より約 0.09em 下に描かれる（字体の上の余白が下より大きい）．
+   1 行の部品の文字は --lift だけ上げて，箱の中心と横の記号（svg）にそろえる．記号は動かさない．
+   位置は tools/ui/align.py で画素を測って確かめる（2026-12-08，日時の欄の文字が下にずれていた指摘から） */
+:root{--lift:.09em}
+.rt-lift{position:relative;top:calc(-1 * var(--lift))}
 .route-main{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch}
 .rt-wrap{max-width:640px;margin:0 auto;padding:12px 16px 40px}
 .rt-card{display:flex;flex-direction:column;gap:10px;margin-bottom:0}
@@ -9,7 +14,8 @@
 .rt-row>.rt-field:only-child{grid-column:1/-1}
 .rt-row.rt-datetime{grid-template-columns:minmax(0,5fr) minmax(0,6fr)}
 .rt-field{display:flex;flex-direction:column;gap:3px;flex:1;min-width:0;font-size:.74rem;color:var(--text-secondary)}
-.rt-field span:first-child{font-size:.85rem;font-weight:600;color:var(--text-secondary)}
+/* 欄の見出し（直下の最初の span だけ．欄の中の span に効かせない） */
+.rt-field>span:first-child{font-size:.85rem;font-weight:600;color:var(--text-secondary)}
 .rt-field input[type=time]{padding-right:8px}
 .rt-field input,.rt-field select{font-size:.95rem;height:44px;padding:0 12px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--card);color:var(--text);width:100%;min-width:0;box-sizing:border-box}
 .rt-field select{appearance:none;padding-right:30px;text-overflow:ellipsis;background-repeat:no-repeat;background-position:right 12px center;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%235F6368' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E")}
@@ -23,7 +29,7 @@
 .rt-opt-head b{display:block;font-size:.9rem}
 /* 選択肢は同じ幅に並べ，文字の長い選択肢（表示しない・無制限）だけは文字の幅まで広げる */
 .rt-seg{display:flex;border:1px solid var(--border);border-radius:var(--radius-sm);overflow:hidden}
-.rt-seg button{flex:1 1 0;min-width:max-content;border:none;background:none;color:var(--text);padding:9px 6px;font-size:.85rem;cursor:pointer;white-space:nowrap}
+.rt-seg button{flex:1 1 0;min-width:max-content;border:none;background:none;color:var(--text);padding:calc(9px - var(--lift)) 6px calc(9px + var(--lift));font-size:.85rem;cursor:pointer;white-space:nowrap}
 .rt-seg button+button{border-left:1px solid var(--border)}
 .rt-seg button[aria-pressed=true]{background:var(--primary);color:var(--on-primary);font-weight:700}
 .rt-opt-toggle{flex-direction:row;align-items:center;justify-content:space-between;gap:12px;cursor:pointer}
@@ -73,7 +79,7 @@
 /* 結果の一覧（検索タブの trip-item を流用．詳細は押すと開く） */
 .rt-list{padding:8px 12px;margin-bottom:0}
 .rt-j .trip-header{display:flex;align-items:flex-start;gap:4px;cursor:pointer}
-.rt-j .trip-meta{display:flex;align-items:center;flex-wrap:wrap;gap:2px 10px}
+.rt-j .trip-meta{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 10px}
 .rt-j .seg-stop-name{white-space:normal;min-width:4.5em;max-width:55%}
 .rt-j .rt-detail{position:relative}
 .rt-j .rt-ride{color:var(--text-secondary)}
@@ -84,7 +90,7 @@
 .rt-jumprow{grid-template-columns:minmax(0,1fr)}
 .rt-jumprow .rt-field{max-width:12rem}
 .rt-walkmeta{font-size:.78rem;color:var(--text-secondary)}
-.rt-alt-btn{border:1px solid var(--border);background:none;color:var(--text-secondary);border-radius:8px;padding:2px 8px;font-size:.74rem;cursor:pointer;display:inline-flex;align-items:center;gap:4px;margin-top:4px}
+.rt-alt-btn{border:1px solid var(--border);background:none;color:var(--text-secondary);border-radius:8px;padding:calc(2px - var(--lift)) 8px calc(2px + var(--lift));font-size:.74rem;cursor:pointer;display:inline-flex;align-items:center;gap:4px;margin-top:4px}
 .rt-alt-btn[aria-expanded=true]{color:var(--primary);border-color:currentColor}
 .rt-alts{margin:6px 0 2px;border:1px solid var(--border);border-radius:8px;overflow:hidden}
 .rt-alt{display:flex;width:100%;gap:10px;align-items:center;border:none;border-bottom:1px solid var(--border);background:none;color:var(--text);padding:8px 10px;font-size:.88rem;cursor:pointer;text-align:left}
@@ -103,7 +109,7 @@
 .rt-favs{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .rt-favs-label{font-size:.78rem;font-weight:600;color:var(--text-secondary);margin-right:2px}
 .rt-fav{display:inline-flex;align-items:center;border:1px solid var(--border);border-radius:16px;background:var(--card);overflow:hidden;max-width:100%}
-.rt-fav a{padding:5px 4px 5px 12px;font-size:.82rem;color:var(--text);text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rt-fav a{padding:calc(5px - var(--lift)) 4px calc(5px + var(--lift)) 12px;font-size:.82rem;color:var(--text);text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rt-fav button{border:none;background:none;color:var(--text-secondary);padding:5px 9px 5px 6px;cursor:pointer;font-size:.9rem;line-height:1}
 /* 日時のボタン（押すとポップアップ）*/
 .rt-whenfield{display:flex;flex-direction:column;gap:3px}
@@ -118,7 +124,7 @@
 .rt-pop-card{position:relative;background:var(--card);color:var(--text);border-radius:14px;padding:18px 16px 14px;width:min(360px,calc(100% - 32px));display:flex;flex-direction:column;gap:12px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
 .rt-pop-card h3{margin:0;font-size:1rem}
 .rt-pop-modes{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--border);border-radius:var(--radius-sm);overflow:hidden}
-.rt-pop-modes button{border:none;background:none;color:var(--text);padding:9px 0;font-size:.9rem;cursor:pointer}
+.rt-pop-modes button{border:none;background:none;color:var(--text);padding:calc(9px - var(--lift)) 0 calc(9px + var(--lift));font-size:.9rem;cursor:pointer}
 .rt-pop-modes button+button{border-left:1px solid var(--border)}
 .rt-pop-modes button.active{background:var(--primary);color:var(--on-primary);font-weight:700}
 /* 回して選ぶ日付・時・分（wheel-picker.js．1 項目 40px，5 項目分の高さで中央が選択）*/
@@ -135,7 +141,7 @@
 .wheel-item.on{color:var(--text);font-weight:700}
 .wheel.disabled{opacity:.3;pointer-events:none}
 .rt-pop-actions{display:flex;gap:8px}
-.rt-pop-actions button{flex:1;height:42px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--card);color:var(--text);font-size:.9rem;cursor:pointer}
+.rt-pop-actions button{flex:1;height:42px;padding:0 4px calc(2 * var(--lift));border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--card);color:var(--text);font-size:.9rem;cursor:pointer}
 .rt-pop-actions .rt-pop-now{color:var(--primary);font-weight:600}
 .rt-pop-actions .rt-pop-ok{background:var(--primary);border-color:var(--primary);color:var(--on-primary);font-weight:700}
 /* 表示順のタブ */
@@ -147,3 +153,13 @@
 .rt-tab.active{color:var(--primary);border-bottom-color:var(--primary)}
 .rt-tab:disabled{opacity:.4;cursor:default}
 .rt-tab-more select{border:none;background:none;color:inherit;font-size:.8rem;font-weight:600;text-align:center;text-align-last:center;width:100%;cursor:pointer;padding:6px 0;appearance:none}
+/* 文字を上げる（--lift）．中身が文字だけの部品は余白で，記号と並ぶ部品は文字の要素を動かす */
+#rt-from,#rt-to{padding-bottom:calc(2 * var(--lift))}
+#rt-when-text,.rt-adv>span,.rt-submit>span,.rt-opt-toggle b{position:relative;top:calc(-1 * var(--lift))}
+/* 回す列の項目は箱を動かすと吸着の位置も動くため，箱の高さ（40px）はそのままで行の高さと余白で文字だけを上げる */
+.wheel-item{--lift:.06em;box-sizing:border-box;line-height:calc(40px - 2 * var(--lift));padding-bottom:calc(2 * var(--lift))}
+/* 文字の位置は 1 px 単位に丸められるため，上げる量は部品ごとに tools/ui/align.py の測定で決めた値にする */
+.rt-pop-modes button{--lift:.12em}
+.rt-wheel-sep{position:relative;top:-.2em}   /* 「:」は数字の中心より下に描かれるため，数字の中心へ上げる */
+.stop-suggest-item{padding-top:calc(10px - var(--lift));padding-bottom:calc(10px + var(--lift))}
+.rt-alt-btn svg{position:relative;top:var(--lift)}
