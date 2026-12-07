@@ -13,7 +13,8 @@
       .replace(/\s+/g, '');
   }
 
-  // items: [{ value, label?, en? }]．q が空なら全部をそのままの順で返す
+  // items: [{ value, label?, en?, top? }]．q が空なら全部をそのままの順で返す
+  // 絞り込んだ結果は，top の付いた項目（JAIST MAP の地点）を先にし，その中と残りの中をそれぞれ前方一致・部分一致の順にする
   function filter(items, q) {
     const k = norm(q);
     if (!k) return items.slice();
@@ -23,7 +24,8 @@
       if (keys.some(x => x.startsWith(k))) pre.push(it);
       else if (keys.some(x => x.includes(k))) mid.push(it);
     }
-    return pre.concat(mid);
+    const all = pre.concat(mid);
+    return all.filter(it => it.top).concat(all.filter(it => !it.top));
   }
 
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

@@ -135,15 +135,16 @@
 
   // ---- 停留所の入力 ----
   // 入力欄を押すと開く停留所の一覧（stop-suggest.js）の候補．英語名でも絞り込めるようにし，英語の表示では英語名を主に出す
-  // JAIST MAP の地点は停留所と同じ並び（日本語の名前順）に混ぜ，地点だと分かる小さな印を添える．選ぶと座標で探す（labeled）
+  // JAIST MAP の地点を先頭にまとめ（名前順），その後に停留所を名前順に並べる．地点には小さな印を添え，選ぶと座標で探す（labeled）
+  // 絞り込んだときも地点を先にする（stop-suggest.js の top）
   function stopItems() {
     const stops = places.map(n => {
       const en = STOP_NAMES_EN[n] || null, tn = tStop(n);
       return tn !== n ? { value: n, label: tn, sub: n, en } : { value: n, en };
     });
-    if (!mapPins.length) return stops;
-    return stops.concat(mapPins.map(p => ({ value: p.title, sub: t('route.pinSub') })))
+    const pins = mapPins.map(p => ({ value: p.title, sub: t('route.pinSub'), top: true }))
       .sort((a, b) => a.value.localeCompare(b.value, 'ja'));
+    return pins.concat(stops);
   }
   // 入力を停留所名（または座標）に解決する．曖昧なときは null
   function resolveInput(text) {
