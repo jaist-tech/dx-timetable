@@ -26,6 +26,7 @@ PINS_FIXTURE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'pins-fi
 CSS = """.ua-m *{visibility:hidden!important}
 .ua-m .ua-on,.ua-m .ua-on *{visibility:visible!important}
 *{caret-color:transparent!important;transition:none!important;animation:none!important}
+.ua-m::before,.ua-m::after{visibility:hidden!important}
 *:focus,*:focus-visible{outline:none!important}"""
 
 # (名前, 部品の選択子, 部分の一覧, 比べ方)．部分は選択子か，'TEXT'（部品の直下の文字だけ）か，'ALL'（中身の全部）
@@ -59,11 +60,18 @@ RESULT = [
 DETAIL = [
     ('詳細の時刻', '.rd-head .trip-times', ['.trip-dep', '.trip-arrow', '.trip-arr'], 'same'),
     ('詳細の要約', '.rd-head .trip-meta', ['span:nth-child(1)', 'span:nth-child(2)', 'span:nth-child(3)'], 'baseline'),
-    ('停留所の行', '.rt-detail .seg-stop-row', ['.seg-stop-name', '.seg-stop-time:first-of-type'], 'baseline'),
+    ('時刻の並びの点', '.rd-node', ['.rd-node-text', '.rd-dot'], 'same'),
+    ('時刻の並びの記号', '.rd-node .rd-node-name', ['.rd-node-text', '.si-set'], 'same'),
+    ('時刻の並びの時刻', '.rd-node .rd-node-head', ['.rd-node-text', '.rd-node-time'], 'baseline'),
+    ('乗車・降車の印', '.rd-node .rd-node-name:has(.rd-tag)', ['.rd-node-text', '.rd-tag'], 'baseline'),
+    ('途中の停留所のボタン', '.rd-mid-btn', ['span', 'svg'], 'same'),
+    ('途中の停留所の点', '.rd-mid', ['.rd-mid-stop:first-child .rd-mid-name', '.rd-mid-stop:first-child .rd-mid-dot'], 'same'),
     ('後の便のボタン', '.rt-detail .rt-alt-btn', ['svg', 'TEXT'], 'center'),
     ('地図で見るのボタン', '.rt-detail .rt-mapbtn', ['svg'], 'center'),
 ]
 SUGGEST = [('停留所の一覧の行', '#rt-to-suggest .stop-suggest-item:nth-child(-n+10)', ['TEXT'], 'center'),
+           # 記号は 1 行の名前の行だけで測る（3 行目は 2 行に折り返す名前で，文字を「0日」に置き換えると行の数が変わり比べられない）
+           ('停留所の一覧の記号', '#rt-to-suggest .stop-suggest-item:nth-child(-n+2)', ['TEXT', '.si-set'], 'same'),
            ('停留所の一覧の行の添え字', '#rt-to-suggest .stop-suggest-item:nth-child(-n+2)', ['TEXT', 'small'], 'baseline')]
 SETTINGS = [('設定の一覧の行', '.settings-option', ['TEXT', 'span[data-i18n]', '.settings-option-sub'], 'baseline'),
             ('設定の一覧の印', '.settings-option', ['TEXT', 'span[data-i18n]', '.settings-check'], 'same')]
@@ -236,7 +244,7 @@ async def main():
         await run_checks(p, SETTINGS, a.tol, out, '設定')
         await p.click('#settings-backdrop'); await p.wait_for_timeout(100)
         await p.click('#rt-to'); await p.wait_for_selector('#rt-to-suggest .stop-suggest-item small', timeout=10000)
-        await run_checks(p, SUGGEST[:1], a.tol, out, '一覧')
+        await run_checks(p, SUGGEST[:2], a.tol, out, '一覧')
         await p.keyboard.press('Escape'); await p.click('header'); await p.wait_for_timeout(100)
         await p.click('#rt-when'); await p.wait_for_timeout(400)
         await run_checks(p, WHEN_POP, a.tol, out, '日時')
@@ -247,6 +255,10 @@ async def main():
         await p.wait_for_selector('.rd-head', timeout=30000)
         await p.add_style_tag(content=CSS + a.css)
         await p.evaluate('document.fonts.ready.then(() => 0)')
+        for b in await p.query_selector_all('.rd-mid-btn'):   # 途中の停留所を開いて測る
+            await b.click()
+        # 点の間の線（前の点から次の点の上端まで伸びる）は測る部分に重なるため，詳細では見えなくして測る
+        await p.add_style_tag(content='.rd-node::before,.rd-mid::before{visibility:hidden!important}')
         await run_checks(p, DETAIL, a.tol, out, '詳細')
         # 折り返しの検査（経路検索のページ．地点の一覧・日時・詳細設定・設定の一覧を開いた状態で）
         for w in (412, 320):

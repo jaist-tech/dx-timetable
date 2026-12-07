@@ -9,6 +9,7 @@
   const MEMORY_TTL_MIN = 30;
   let net = null, places = [];
   let mapPins = [];   // JAIST MAP の地点 [{ title, lat, lon }]（map-pins.js．取得できなければ空のまま）
+  const stopKinds = new Map();   // 停留所名 → 種類の集合（bus・train）．停留所の一覧の記号に使う
   let herePos = null;   // 「現在地」ボタンで取った座標（保存せず，入力欄には「現在地」の印だけを置く）
   const labeled = new Map();   // 表示名 → 座標（URL の toName・fromName．入力欄には表示名を置く）
   let nearMin = RouteCommon.NEAR_MIN;   // 今の検索の候補の停留所までの徒歩の上限（分）．遠い地点では RouteCommon.FAR_MAX_MIN
@@ -42,11 +43,13 @@
   // JAIST MAP の地点を先頭にまとめ（名前順），その後に停留所を名前順に並べる．地点には小さな印を添え，選ぶと座標で探す（labeled）
   // 絞り込んだときも地点を先にする（stop-suggest.js の top）
   function stopItems() {
+    // 名前の前に駅・バス停・施設の記号を付ける（stop-icons.js．駅とバス停の両方がある名前は 2 つ）
     const stops = places.map(n => {
-      const en = STOP_NAMES_EN[n] || null, tn = tStop(n);
-      return tn !== n ? { value: n, label: tn, sub: n, en } : { value: n, en };
+      const en = STOP_NAMES_EN[n] || null, tn = tStop(n), icon = StopIcons.html([...(stopKinds.get(n) || [])]);
+      return tn !== n ? { value: n, label: tn, sub: n, en, icon } : { value: n, en, icon };
     });
-    const pins = mapPins.map(p => ({ value: p.title, sub: t('route.pinSub'), top: true }))
+    const pinIcon = StopIcons.html(['place']);
+    const pins = mapPins.map(p => ({ value: p.title, sub: t('route.pinSub'), top: true, icon: pinIcon }))
       .sort((a, b) => a.value.localeCompare(b.value, 'ja'));
     return pins.concat(stops);
   }
@@ -510,9 +513,13 @@
       await net.ensureDate($('rt-date').value);
     } catch (e) { $('rt-status').textContent = t('route.dayErr'); return; }
     // 停留所の選択肢は，日付の選択肢の全部の日（過去 7 日から 7 日先）の和集合（日により走らない路線があるため）
+    // 停留所ごとの種類（駅・バス停）も同じ日の範囲の路線から集める
     const set = new Set();
     for (const o of $('rt-date').options) {
-      try { await net.ensureDate(o.value); Planner.listPlaces(net, o.value).forEach(x => set.add(x)); } catch (e) { /* その日だけ飛ばす */ }
+      try {
+        await net.ensureDate(o.value); Planner.listPlaces(net, o.value).forEach(x => set.add(x));
+        StopIcons.kindsByStop(Planner.listLines(net, o.value), stopKinds);
+      } catch (e) { /* その日だけ飛ばす */ }
     }
     places = [...set].sort((a, b) => a.localeCompare(b, 'ja'));
     updateFareOption(!!net.fares);

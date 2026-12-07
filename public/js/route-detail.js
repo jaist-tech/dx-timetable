@@ -11,6 +11,7 @@
   const nowDate = () => (typeof _getDebugDatetimeNow === 'function' && _getDebugDatetimeNow()) || new Date();
   let net = null, state = null, q = null, journey = null, mapHandle = null;
   let endLabel = { from: null, to: null };
+  let stopKinds = new Map();   // 停留所名 → 種類（bus・train）の集合．徒歩で始まる・終わる停留所の記号に使う
   const placeName = n => RouteCommon.placeName(n, endLabel);
 
   function updateClock() {
@@ -47,33 +48,47 @@
   const MAP_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.106 5.553a2 2 0 0 0 1.788 0l3.659-1.83A1 1 0 0 1 21 4.619v12.764a1 1 0 0 1-.553.894l-4.553 2.277a2 2 0 0 1-1.788 0l-4.212-2.106a2 2 0 0 0-1.788 0l-3.659 1.83A1 1 0 0 1 3 19.381V6.618a1 1 0 0 1 .553-.894l4.553-2.277a2 2 0 0 1 1.788 0z"/><path d="M15 5.764v15"/><path d="M9 3.236v15"/></svg>';
   const CLOCK_SVG = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
 
-  // 区間ごとの詳細（停留所の行・乗る路線・待ち・徒歩・乗換の後の便のボタン）
+  // ---- 経路の時刻の並び（トップの「詳細」の時刻の並びと同じ形．経路検索の画面だけ線の種類を分ける）----
+  // 停留所ごとに点を置き，点の間の線を区間の種類で描き分ける（電車は線路，バスは道路，徒歩は点線，同じ停留所での待ちは破線）．
+  // 停留所の名前の横には駅・バス停・施設などの記号（stop-icons.js）を付ける．乗る停留所は「乗車」，最後に降りる停留所は「降車」．
+  // 途中の停留所は「途中 n 駅」のボタンで開く．乗換の停留所から乗る行には「後の便」のボタンを置く．
+  const CHEV_SVG = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
+  // 出発地・目的地（座標）の記号: 現在地，名前の付いた地点（JAIST MAP の施設など），名前の無い座標
+  function endKind(side) {
+    const v = state[side];
+    if (v === 'here') return 'here';
+    return RouteQuery.parseCoord(v) ? (state[side + 'Name'] ? 'place' : 'point') : null;
+  }
+  // 点の列は route-common.js の timelineNodes が作る（試験は tests/route-common.test.js）．ここでは添え書きを HTML にする
+  function subHtml(sub) {
+    if (sub.type === 'wait') {
+      const tight = sub.tight ? ' <span class="rt-warn">' + esc(t('route.tight')) + '</span>' : '';
+      return esc(sub.transfer ? t('status.waitTransfer', { n: sub.min }) : t('route.waitMin', { n: sub.min })) + tight;
+    }
+    if (sub.type === 'walk') return esc(t('route.walkLeg')) + ' ' + sub.leg.minutes + esc(t('route.min')) + walkBasis(sub.leg);
+    if (sub.type === 'alt') return `<button type="button" class="rt-alt-btn" data-leg="${sub.leg}" aria-expanded="false" title="${esc(t('route.altBtn'))}">${CLOCK_SVG}${esc(t('route.altBtn'))}</button>`;
+    const l = sub.leg;
+    const rname = currentLang === 'ja' ? (l.routeName || l.routeId) : (typeof SEG_ROUTE_NAMES_EN !== 'undefined' && SEG_ROUTE_NAMES_EN[l.routeName]) || l.routeName;
+    return esc(rname) + (l.base === 'shuttle_komatsu' ? ' ' + t('status.reserveLink') : '');   // 小松線は予約制（トップの詳細と同じ案内）
+  }
   function renderDetail(j, noWalk) {
     const f = Planner.fmtTime;
-    const row = (name, times) => `<div class="seg-stop-row${times.length > 1 ? ' seg-stop-transfer' : ''}"><span class="seg-stop-name">${esc(placeName(name))}</span><div class="seg-stop-times-col">${times.join('')}</div></div>`;
-    const tm = (x, key) => `<span class="seg-stop-time">${f(x)} ${esc(t(key))}</span>`;
-    let h = '<div class="trip-segments">';
-    j.legs.forEach((l, k) => {
-      const prev = j.legs[k - 1], next = j.legs[k + 1];
-      if (!prev) h += row(l.from, [tm(l.dep, 'trip.dep')]);
-      if (l.type === 'walk') {
-        h += `<div class="seg-transfer walk">${esc(t('route.walkLeg'))} ${l.minutes}${esc(t('route.min'))}${walkBasis(l)}</div>`;
-      } else {
-        const rname = currentLang === 'ja' ? (l.routeName || l.routeId) : (typeof SEG_ROUTE_NAMES_EN !== 'undefined' && SEG_ROUTE_NAMES_EN[l.routeName]) || l.routeName;
-        const via = l.stops.length > 2 ? ' · ' + l.stops.length + ' ' + (currentLang === 'ja' ? '停車' : 'stops') : '';
-        h += `<div class="seg-transfer rt-ride">${esc(rname)}${via}</div>`;
+    let h = '<div class="rd-tl">';
+    const nodes = RouteCommon.timelineNodes(j.legs, { from: endKind('from'), to: endKind('to') }, stopKinds);
+    for (const n of nodes) {
+      const tag = n.tag ? `<span class="rd-tag">${esc(t(n.tag))}</span>` : '';
+      h += `<div class="rd-node${n.line ? ' rd-ln-' + n.line : ''}"><span class="rd-dot"></span>`
+        + `<div class="rd-node-head"><span class="rd-node-name">${StopIcons.html(n.kinds)}<span class="rd-node-text">${esc(placeName(n.name))}</span>${tag}</span>`
+        + `<span class="rd-node-time">${f(n.time)}<small>${esc(t(n.lab))}</small></span></div>`
+        + n.subs.map(x => `<div class="rd-node-sub rd-sub-${x.type}">${subHtml(x)}</div>`).join('') + '</div>';
+      if (n.mid) {
+        const mids = n.mid.stops.slice(1, -1);
+        const label = t(n.mid.kind === 'train' ? 'route.midTrain' : 'route.midBus', { n: mids.length });
+        h += `<div class="rd-mid rd-ln-${n.line}"><button type="button" class="rd-mid-btn" aria-expanded="false">${CHEV_SVG}<span>${esc(label)}</span></button>`
+          + `<div class="rd-mid-list" hidden>${mids.map(s => `<div class="rd-mid-stop"><span class="rd-mid-dot"></span><span class="rd-mid-name">${esc(tStop(s.name))}</span><span class="rd-mid-time">${f(s.time)}</span></div>`).join('')}</div></div>`;
       }
-      if (!next) { h += row(l.to, [tm(l.arr, 'trip.arr')]); return; }
-      const w = next.dep - l.arr;
-      const tight = w <= 3 && l.type === 'trip' && next.type === 'trip' ? ' <span class="rt-warn">' + esc(t('route.tight')) + '</span>' : '';
-      const parts = [tm(l.arr, 'trip.arr')];
-      if (w > 0) parts.push(`<div class="seg-transfer walk">${esc(t('route.waitMin', { n: w }))}${tight}</div>`);
-      parts.push(tm(next.dep, 'trip.dep'));
-      if (l.type === 'trip' && (next.type === 'trip' || (next.type === 'walk' && k + 2 < j.legs.length))) {
-        parts.push(`<button type="button" class="rt-alt-btn" data-leg="${k}" aria-expanded="false" title="${esc(t('route.altBtn'))}">${CLOCK_SVG}${esc(t('route.altBtn'))}</button>`);
-      }
-      h += row(l.to, parts);
-    });
+    }
+    h += '</div>';
     const sum = [];
     if (j.wait) sum.push([t('route.wait'), j.wait]);
     sum.push([t('route.ride'), j.ride]);
@@ -83,8 +98,14 @@
       const d = noWalk.arr - j.arr;
       h += `<div class="rt-sum">${esc(d > 0 ? t('route.walkFaster', { n: d }) : t('route.walkSame'))}</div>`;
     }
-    h += `<button type="button" class="rt-mapbtn" aria-expanded="false" title="${esc(t('route.map'))}">${MAP_SVG}</button></div>`;
+    h += `<button type="button" class="rt-mapbtn" aria-expanded="false" title="${esc(t('route.map'))}">${MAP_SVG}</button>`;
     return h;
+  }
+  // 途中の停留所の開閉
+  function toggleMid(b) {
+    const list = b.nextElementSibling, open = list.hidden;
+    list.hidden = !open;
+    b.setAttribute('aria-expanded', String(open));
   }
 
   // 乗換の徒歩を使う経路は，同じ時刻以降に出る徒歩なしの最良と到着を比べる
@@ -104,6 +125,7 @@
       + `<div class="trip-meta">${RouteCommon.metaHtml(j, q, endLabel)}</div></div>`
       + `<div class="card rt-detail">${renderDetail(j, noWalkBest(j))}</div>`;
     $('rd-body').querySelectorAll('.rt-alt-btn').forEach(b => b.addEventListener('click', () => toggleAlts(b)));
+    $('rd-body').querySelectorAll('.rd-mid-btn').forEach(b => b.addEventListener('click', () => toggleMid(b)));
     bindMap();
   }
 
@@ -173,6 +195,7 @@
     try {
       net = await Planner.load('data/');
       await net.ensureDate(state.date);
+      stopKinds = StopIcons.kindsByStop(Planner.listLines(net, state.date));
     } catch (e) { fail('route.dayErr'); return; }
     if (state.from === 'here') $('rd-status').textContent = t('route.hereWait');
     const [from, to] = await Promise.all([resolvePlace(state.from), resolvePlace(state.to)]);
