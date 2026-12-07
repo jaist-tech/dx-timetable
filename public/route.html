@@ -155,20 +155,20 @@
   </div>
 </div>
 
-<!-- 詳細設定のポップアップ．各項目の選択肢は隠した欄（rt-maxtr など）の option から作る（route.js の openAdv）-->
+<!-- 詳細設定のポップアップ（項目名と選択肢だけで，説明文は置かない）．各項目の選択肢は隠した欄（rt-maxtr など）の option から作る（route.js の openAdv）-->
 <div id="rt-adv-pop" class="rt-pop" hidden>
   <div class="rt-pop-backdrop" id="rt-adv-backdrop"></div>
   <div class="rt-pop-card rt-adv-card" role="dialog" aria-modal="true" aria-labelledby="rt-adv-title">
     <h3 id="rt-adv-title" data-i18n="route.advanced">詳細設定</h3>
-    <div class="rt-opt"><div class="rt-opt-head"><b data-i18n="route.maxTransfers">乗換回数の上限</b><small data-i18n="route.maxTransfers.help">これより多く乗り換える経路は出さない</small></div>
+    <div class="rt-opt"><div class="rt-opt-head"><b data-i18n="route.maxTransfers">乗換回数の上限</b></div>
       <div class="rt-seg" data-for="rt-maxtr" role="group" data-i18n-aria="route.maxTransfers" aria-label="乗換回数の上限"></div></div>
-    <div class="rt-opt"><div class="rt-opt-head"><b data-i18n="route.maxWait">待ちの上限</b><small data-i18n="route.maxWait.help">乗換の待ちがこれより長い経路は出さない</small></div>
-      <div class="rt-seg" data-for="rt-maxwait" role="group" data-i18n-aria="route.maxWait" aria-label="待ちの上限"></div></div>
-    <div class="rt-opt"><div class="rt-opt-head"><b data-i18n="route.speed">歩く速さ</b><small data-i18n="route.speed.help">徒歩の時間の計算に使う（1 分に ゆっくり 60 m・普通 80 m・速い 100 m）</small></div>
+    <div class="rt-opt"><div class="rt-opt-head"><b data-i18n="route.maxWait">乗換待ち時間の上限</b></div>
+      <div class="rt-seg" data-for="rt-maxwait" role="group" data-i18n-aria="route.maxWait" aria-label="乗換待ち時間の上限"></div></div>
+    <div class="rt-opt"><div class="rt-opt-head"><b data-i18n="route.speed">歩く速さ</b></div>
       <div class="rt-seg" data-for="rt-speed" role="group" data-i18n-aria="route.speed" aria-label="歩く速さ"></div></div>
-    <div class="rt-opt"><div class="rt-opt-head"><b data-i18n="route.walkOnlyMax">歩くだけの経路</b><small data-i18n="route.walkOnlyMax.help">歩くだけで着く時間がこれ以下なら，歩くだけの経路も出す</small></div>
-      <div class="rt-seg" data-for="rt-walkonly" role="group" data-i18n-aria="route.walkOnlyMax" aria-label="歩くだけの経路"></div></div>
-    <label class="rt-opt rt-opt-toggle"><span class="rt-opt-head"><b data-i18n="route.gain">時間がほとんど縮まない乗換を除く</b><small data-i18n="route.gain.help">乗換を 1 回増やしても 3 分以上早く着かない経路は出さない</small></span>
+    <div class="rt-opt"><div class="rt-opt-head"><b data-i18n="route.walkOnlyMax">表示する徒歩のみ経路の時間上限</b></div>
+      <div class="rt-seg" data-for="rt-walkonly" role="group" data-i18n-aria="route.walkOnlyMax" aria-label="表示する徒歩のみ経路の時間上限"></div></div>
+    <label class="rt-opt rt-opt-toggle"><span class="rt-opt-head"><b data-i18n="route.gain">時間がほとんど縮まない乗換を除く</b></span>
       <input type="checkbox" id="rt-adv-gain" class="rt-switch"></label>
     <div class="rt-pop-actions">
       <button type="button" id="rt-adv-reset" class="rt-pop-now" data-i18n="route.advReset">既定に戻す</button>
