@@ -230,6 +230,38 @@ function getDirectRouteDirection(routeId) {
   return 'outbound';
 }
 
+// ===== 地図の準備（2026-12-08）=====
+// Leaflet（unpkg）と線・停留所のデータ（data/geo）は，便の一覧の表示を待たせないよう後から読み込む（以前は両方を読み終えるまで画面を作らなかった）．
+// 地図は両方がそろってから作る．失敗したら 10 秒おいて，地図のタブで次に更新するときに取り直す
+const LEAFLET_FILES = {
+  css: ['https://unpkg.com/leaflet@1.9.4/dist/leaflet.css', 'sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY='],
+  js: ['https://unpkg.com/leaflet@1.9.4/dist/leaflet.js', 'sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo='],
+};
+let geoDataP = null;   // loadGeoData の Promise（app.js の loadData が始める）
+let _leafletP = null, _mapPrepP = null, _mapReady = false, _mapPrepFailAt = 0;
+function loadLeaflet() {
+  if (typeof L !== 'undefined') return Promise.resolve();
+  if (!_leafletP) {
+    const add = (tag, [url, sri]) => new Promise((res, rej) => {
+      const el = document.createElement(tag);
+      if (tag === 'link') { el.rel = 'stylesheet'; el.href = url; } else el.src = url;
+      el.integrity = sri; el.crossOrigin = ''; el.onload = res; el.onerror = () => { el.remove(); rej(new Error(url)); };
+      document.head.appendChild(el);
+    });
+    _leafletP = Promise.all([add('link', LEAFLET_FILES.css), add('script', LEAFLET_FILES.js)]).catch(e => { _leafletP = null; throw e; });
+  }
+  return _leafletP;
+}
+function prepareMap() {
+  if (!_mapPrepP && Date.now() - _mapPrepFailAt > 10000) {
+    _mapPrepP = Promise.all([loadLeaflet(), geoDataP || (geoDataP = loadGeoData())]).then(() => {
+      _mapReady = true;
+      if (currentTab === 'map') updateMap();
+    }, e => { console.warn('Failed to prepare map:', e); _mapPrepP = null; _mapPrepFailAt = Date.now(); });
+  }
+  return _mapPrepP;
+}
+
 // ===== Map Init =====
 
 function initMap() {
@@ -556,6 +588,7 @@ function getMultiBusProgress(routeId, tripIdx) {
 
 function updateMap() {
   if (!map) {
+    if (!_mapReady) { prepareMap(); return; }   // Leaflet と地図のデータがそろうまで作らない
     initMap();
     setTimeout(() => {
       map.invalidateSize();
