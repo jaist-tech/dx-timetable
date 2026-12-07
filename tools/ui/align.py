@@ -12,6 +12,7 @@
 差が TOL（既定 1.0 CSS px）を超えたものを「ずれ」として表に出し，1 つでもあれば終了コード 1 を返す．
 1 行で出す部品（ONE_LINE）が狭い画面（320 px）と Pixel 7 の幅で折り返していないかも調べ，折り返したものを「ずれ」に含める．
 字体の上下の余白は文字の形で違うため，要素の箱の位置でなく画素で比べる（2026-12-08，日時の欄の文字が下にずれていた指摘から）．
+JAIST MAP の地点（pins.json）は公開版でなく tools/ui/pins-fixture.json を返し，地点の追加・改名で結果が変わらないようにする．
 
 使い方（public/ を自分で配信し，Pixel 7 の画面・明るい表示で測る．字体は Google Fonts から読み込む）:
   uv run tools/ui/align.py [--exe ブラウザのパス] [--tol 1.0] [--all] [--no-webfont]
@@ -21,6 +22,7 @@ from PIL import Image
 from playwright.async_api import async_playwright
 
 PUB_DEFAULT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'public')
+PINS_FIXTURE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'pins-fixture.json')
 CSS = """.ua-m *{visibility:hidden!important}
 .ua-m .ua-on,.ua-m .ua-on *{visibility:visible!important}
 *{caret-color:transparent!important;transition:none!important;animation:none!important}
@@ -42,19 +44,24 @@ FORM = HEADER + [
     ('日時の欄', '#rt-when', ['#rt-when-date', '#rt-when-time', 'svg'], 'center'),
     ('詳細設定', '#rt-adv', ['svg:first-child', 'span[data-i18n]', '#rt-adv-sum', 'svg:last-child'], 'center'),
     ('検索', '#rt-go', ['span'], 'center'),
-    ('お気に入りに保存', '#rt-favsave', ['svg'], 'center'),
-    ('お気に入りの項目', '.rt-fav', ['ALL'], 'center'),
+    ('お気に入りの星', '#fav-dropdown-btn', ['svg'], 'center'),
 ]
 RESULT = [
     ('タブ', '.rt-tab[data-prio]', ['ALL'], 'center'),
     ('タブ（その他）', '.rt-tab-more', ['ALL'], 'center'),
-    ('経路の時刻', '.rt-j.expanded .trip-times', ['.trip-dep', '.trip-arrow', '.trip-arr'], 'same'),
-    ('経路の要約', '.rt-j.expanded .trip-meta', ['span:nth-child(1)', 'span:nth-child(2)', 'span:nth-child(3)'], 'baseline'),
-    ('停留所の行', '.rt-j.expanded .seg-stop-row', ['.seg-stop-name', '.seg-stop-time:first-of-type'], 'baseline'),
-    ('後の便のボタン', '.rt-j.expanded .rt-alt-btn', ['svg', 'TEXT'], 'center'),
-    ('地図で見るのボタン', '.rt-j.expanded .rt-mapbtn', ['svg'], 'center'),
+    ('一覧の行の矢印', '.rt-j:nth-child(-n+3) .trip-header', ['.trip-expand-btn svg'], 'center'),
+    ('経路の時刻', '.rt-j:nth-child(2) .trip-times', ['.trip-dep', '.trip-arrow', '.trip-arr'], 'same'),
+    ('経路の要約', '.rt-j:nth-child(2) .trip-meta', ['span:nth-child(1)', 'span:nth-child(2)', 'span:nth-child(3)'], 'baseline'),
 ]
-SUGGEST = [('停留所の一覧の行', '#rt-to-suggest .stop-suggest-item:nth-child(-n+4)', ['TEXT'], 'center'),
+# 経路の詳細ページ（route-detail.html．一覧の 2 行目を押して開く）
+DETAIL = [
+    ('詳細の時刻', '.rd-head .trip-times', ['.trip-dep', '.trip-arrow', '.trip-arr'], 'same'),
+    ('詳細の要約', '.rd-head .trip-meta', ['span:nth-child(1)', 'span:nth-child(2)', 'span:nth-child(3)'], 'baseline'),
+    ('停留所の行', '.rt-detail .seg-stop-row', ['.seg-stop-name', '.seg-stop-time:first-of-type'], 'baseline'),
+    ('後の便のボタン', '.rt-detail .rt-alt-btn', ['svg', 'TEXT'], 'center'),
+    ('地図で見るのボタン', '.rt-detail .rt-mapbtn', ['svg'], 'center'),
+]
+SUGGEST = [('停留所の一覧の行', '#rt-to-suggest .stop-suggest-item:nth-child(-n+10)', ['TEXT'], 'center'),
            ('停留所の一覧の行の添え字', '#rt-to-suggest .stop-suggest-item:nth-child(-n+2)', ['TEXT', 'small'], 'baseline')]
 SETTINGS = [('設定の一覧の行', '.settings-option', ['TEXT', 'span[data-i18n]', '.settings-option-sub'], 'baseline'),
             ('設定の一覧の印', '.settings-option', ['TEXT', 'span[data-i18n]', '.settings-check'], 'same')]
@@ -211,6 +218,8 @@ async def main():
         dev = dict(pw.devices['Pixel 7'], device_scale_factor=3)
         c = await br.new_context(**dev, locale='ja-JP')
         await c.add_init_script("localStorage.setItem('favorites', JSON.stringify([{kind:'route', query:'from=JAIST&to=' + encodeURIComponent('金沢駅')}])); localStorage.setItem('tutorialDone', '1')")
+        await c.route('**/jaist-map/pins.json', lambda r: r.fulfill(path=PINS_FIXTURE, content_type='application/json',
+                                                                    headers={'Access-Control-Allow-Origin': '*'}))
         p = await c.new_page()
         if a.no_webfont:   # 字体を読み込めない端末を再現する（端末の字体で表示される）
             await p.route(lambda u: 'fonts.googleapis.com' in u or 'fonts.gstatic.com' in u, lambda r: r.abort())
@@ -219,19 +228,24 @@ async def main():
         await p.wait_for_selector('.rt-j', timeout=30000)
         await p.evaluate('document.fonts.ready.then(() => 0)')
         print('字体:', await p.evaluate("[...document.fonts].filter(f => f.status === 'loaded').map(f => f.family + ' ' + f.weight).slice(0, 4).join(', ') || '読み込み無し（端末の字体）'"))
-        await p.locator('.rt-j .trip-header').nth(1).click(); await p.wait_for_timeout(400)
         await run_checks(p, FORM, a.tol, out, '入力')
         await run_checks(p, RESULT, a.tol, out, '結果')
         await p.click('#settings-dropdown-btn'); await p.wait_for_timeout(200)
         await run_checks(p, SETTINGS, a.tol, out, '設定')
         await p.click('#settings-backdrop'); await p.wait_for_timeout(100)
-        await p.click('#rt-to'); await p.wait_for_timeout(200)
+        await p.click('#rt-to'); await p.wait_for_selector('#rt-to-suggest .stop-suggest-item small', timeout=10000)
         await run_checks(p, SUGGEST[:1], a.tol, out, '一覧')
         await p.keyboard.press('Escape'); await p.click('header'); await p.wait_for_timeout(100)
         await p.click('#rt-when'); await p.wait_for_timeout(400)
         await run_checks(p, WHEN_POP, a.tol, out, '日時')
         await p.click('#rt-pop-cancel'); await p.click('#rt-adv'); await p.wait_for_timeout(300)
         await run_checks(p, ADV_POP, a.tol, out, '詳細設定')
+        await p.click('#rt-adv-cancel')
+        await p.locator('.rt-j a.rt-jlink').nth(1).click()
+        await p.wait_for_selector('.rd-head', timeout=30000)
+        await p.add_style_tag(content=CSS + a.css)
+        await p.evaluate('document.fonts.ready.then(() => 0)')
+        await run_checks(p, DETAIL, a.tol, out, '詳細')
         # 折り返しの検査（経路検索のページ．地点の一覧・日時・詳細設定・設定の一覧を開いた状態で）
         for w in (412, 320):
             await p.set_viewport_size({'width': w, 'height': 800})

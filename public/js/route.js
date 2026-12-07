@@ -1,116 +1,20 @@
 // ===== route.html: 経路検索ページの画面処理 =====
-// 探索は planner.js（画面に依存しない）．この画面は入力・表示・記憶・URL 引数だけを扱う．
+// 探索は planner.js（画面に依存しない），訳語・探索の条件・経路の要約の行は route-common.js．
+// この画面は入力・一覧・記憶・URL 引数だけを扱い，一覧の行を押すと経路の詳細ページ（route-detail.html）を開く．
 (function () {
   'use strict';
-
-  // ---- 翻訳（既存の辞書に，このページ用のキーだけを足す．既存ページは影響を受けない）----
-  Object.assign(TRANSLATIONS.ja, {
-    'route.title': '経路検索（試験公開）',
-    'route.from': '出発', 'route.to': '到着', 'route.date': '日付',
-    'route.priority': '表示順',
-    'route.prio.time': '早：到着時刻順', 'route.prio.transfers': '楽：乗換回数順', 'route.prio.wait': '待ち時間順',
-    'route.prio.ride': '乗車時間順', 'route.prio.fare': '安：安い順', 'route.prio.fareOff': '安：安い順（運賃表の準備中）',
-    'route.advanced': '詳細設定', 'route.maxTransfers': '乗換回数の上限', 'route.unlimited': '無制限',
-    'route.speed': '歩く速さ',
-    'route.speed.slow': 'ゆっくり', 'route.speed.normal': '普通', 'route.speed.fast': '速い',
-    'route.maxWait': '乗換待ち時間の上限',
-    'route.search': '検索', 'route.placeholder': '駅、バス停',
-    'route.note': '時刻表のデータに基づく静的な案内です．遅延・運休は反映されません．小松空港連絡バスの 6 停留所は座標が無く，徒歩の乗換と座標指定の出発地には使えません．',
-    'route.unknownPlace': '停留所が見つかりません: ${name}', 'route.loading': '時刻表を読み込み中…',
-    'route.none': '条件に合う経路がありません．時刻・日付・乗換回数の上限を変えてみてください．',
-    'route.why.limit': '乗換${n}回以上にすると経路があります（今の上限では出ません）．詳細設定の乗換回数の上限か乗換待ち時間の上限を上げてください．',
-    'route.why.afterLast': 'この日は ${t} 発が最終で，指定の時刻以降に出る便がありません．',
-    'route.why.beforeFirst': 'この日は ${t} 着が最も早く，指定の時刻までに着く便がありません．',
-    'route.why.unconnected': 'この日のダイヤでは，この 2 地点を結ぶ路線の組み合わせがありません（徒歩の乗換の範囲も含む）．',
-    'route.why.nextDay': '翌日（${d}）の始発は ${t} 発 → ${a} 着です．日付を翌日にして探してください．',
-    'route.why.window': '指定の時刻から 3 時間以内に便が無いため，範囲を広げて表示しています（最も近い便は ${t}）．',
-    'route.count': '${n} 件の候補のうち上位 ${m} 件', 'route.countDay': 'この日の経路 ${n} 件', 'route.countDayNow': 'この日の経路 ${n} 件（${t} 以降は ${m} 件）', 'route.transfers': '乗換${n}回', 'route.direct': '直通',
-    'route.total': '合計', 'route.wait': '待ち', 'route.ride': '乗車', 'route.walkMin': '徒歩', 'route.fare': '運賃',
-    'route.basis.road': '道のり約 ${m} m（OSM の歩行者の道）', 'route.basis.approx': '直線距離からの概算 約 ${m} m', 'route.basis.fixed': '個別に決めた値',
-    'route.walkLeg': '徒歩', 'route.waitMin': '待ち${n}分', 'route.tight': '乗り遅れに注意',
-    'route.walkFaster': '徒歩なしの最良より ${n} 分速い', 'route.walkSame': '徒歩なしの最良と同じ時間',
-    'route.best': '最上位', 'route.today': '本日', 'route.min': '分', 'route.yen': '円', 'route.fareUnknown': '運賃は未収集の区間を含みます',
-    'route.dayErr': 'この日のダイヤを読み込めませんでした',
-    'route.jump': '時刻へ移動', 'route.here': '現在地', 'route.hereLabel': '現在地', 'route.pinSub': 'J-MAP', 'route.hereWait': '現在地を取得中…',
-    'route.hereErr': '現在地を取得できませんでした（位置情報の許可を確認してください）', 'route.hereUnsupported': 'この端末では現在地を取得できません',
-    'route.noNearby': '近くに停留所がありません（徒歩 15 分以内）',
-    'route.farStops': '徒歩 15 分以内に停留所が無いため，徒歩 30 分以内の停留所から探しました．',
-    'route.noNearbyFar': '徒歩 30 分以内に停留所がありません．', 'route.gmaps': 'Google マップで経路を見る',
-    'route.walkOnlyMax': '表示する徒歩のみ経路の時間上限', 'route.walkOnlyOff': '表示しない', 'route.walkOnly': '歩くだけ 約 ${n} 分',
-    'route.slowerThanWalk': '歩く方が早い',
-    'route.when': '日時', 'route.whenTitle': '日時を指定', 'route.now': '現在時刻', 'route.cancel': 'キャンセル', 'route.ok': '決定',
-    'route.hour': '時', 'route.minute': '分', 'route.nowLabel': '現在時刻',
-    'route.mode.depart': '出発', 'route.mode.arrive': '到着', 'route.mode.first': '始発', 'route.mode.last': '終電',
-    'route.tab.fast': '早', 'route.tab.cheap': '安', 'route.tab.easy': '楽', 'route.tab.time': '到着時刻順', 'route.tab.fare': '運賃順',
-    'route.tab.transfers': '乗換回数順', 'route.tab.more': 'その他の順', 'route.fareOff': '運賃表の準備中', 'route.tab.fareOff': '準備中',
-    'route.favs': 'お気に入り', 'route.favSave': 'お気に入りに保存', 'route.favDup': 'この条件は保存済みです．',
-    'route.favSaved': 'お気に入りに保存しました．メイン画面の星の一覧にも表示されます．', 'route.favNeed': '出発と到着を入力してから保存してください．',
-    'route.walkBoard': '徒歩${n}分・${s}から乗車', 'route.walkAlight': '${s}で降りて徒歩${n}分',
-    'route.altBtn': '後の便', 'route.altNone': '乗換の時刻以降に選べる便がありません', 'route.altArr': '着',
-    'route.gain': '時間がほとんど縮まない乗換を除く',
-    'route.advReset': '既定に戻す', 'route.advDefault': '既定', 'route.advSumTr': '乗換 ${v} 回まで', 'route.advSumWait': '乗換待ち ${v}まで',
-    'route.advSumSpeed': '歩く速さ ${v}', 'route.advSumWalk': '徒歩のみ ${v}まで', 'route.advSumWalkOff': '徒歩のみ経路なし', 'route.advSumGain': '乗換の絞り込みなし',
-  });
-  Object.assign(TRANSLATIONS.en, {
-    'route.title': 'Route search (trial)',
-    'route.from': 'From', 'route.to': 'To', 'route.date': 'Date',
-    'route.priority': 'Sort by',
-    'route.prio.time': 'Fast: by arrival time', 'route.prio.transfers': 'Easy: by transfers', 'route.prio.wait': 'By waiting time',
-    'route.prio.ride': 'By riding time', 'route.prio.fare': 'Cheap: by fare', 'route.prio.fareOff': 'Cheap: by fare (fare table pending)',
-    'route.advanced': 'Advanced', 'route.maxTransfers': 'Max transfers', 'route.unlimited': 'Unlimited',
-    'route.speed': 'Walking speed',
-    'route.speed.slow': 'Slow', 'route.speed.normal': 'Normal', 'route.speed.fast': 'Fast',
-    'route.maxWait': 'Max transfer wait',
-    'route.search': 'Search', 'route.placeholder': 'Station, bus stop',
-    'route.note': 'Static guidance from timetable data. Delays and cancellations are not reflected. The 6 Komatsu Airport bus stops have no coordinates, so they cannot be used for walking transfers or coordinate-based origins.',
-    'route.unknownPlace': 'Stop not found: ${name}', 'route.loading': 'Loading timetables…',
-    'route.none': 'No route found. Try changing the time, date or transfer limit.',
-    'route.why.limit': 'A route exists with ${n}+ transfer(s). Raise the transfer or waiting limit.',
-    'route.why.afterLast': 'The last departure that day is ${t}; nothing runs at or after your time.',
-    'route.why.beforeFirst': 'The earliest arrival that day is ${t}; nothing arrives by your time.',
-    'route.why.unconnected': 'No combination of routes (including walking transfers) connects these two places on this date.',
-    'route.why.nextDay': 'Next day (${d}): first departure ${t}, arriving ${a}. Change the date to search it.',
-    'route.why.window': 'No service within 3 hours of your time, so the search range was widened (nearest: ${t}).',
-    'route.count': 'Top ${m} of ${n} candidates', 'route.countDay': '${n} routes on this day', 'route.countDayNow': '${n} routes on this day (${m} from ${t})', 'route.transfers': '${n} transfer(s)', 'route.direct': 'Direct',
-    'route.total': 'Total', 'route.wait': 'Waiting', 'route.ride': 'Riding', 'route.walkMin': 'Walking', 'route.fare': 'Fare',
-    'route.basis.road': 'about ${m} m on OSM walking paths', 'route.basis.approx': 'estimated from straight-line distance, about ${m} m', 'route.basis.fixed': 'set individually',
-    'route.walkLeg': 'Walk', 'route.waitMin': 'Wait ${n} min', 'route.tight': 'Tight connection',
-    'route.walkFaster': '${n} min faster than the best without walking', 'route.walkSame': 'Same time as the best without walking',
-    'route.best': 'Top', 'route.today': 'Today', 'route.min': 'min', 'route.yen': 'JPY', 'route.fareUnknown': 'Fare is unknown for some sections',
-    'route.dayErr': 'Could not load the timetable for this day',
-    'route.jump': 'Jump to time', 'route.here': 'My location', 'route.hereLabel': 'My location', 'route.pinSub': 'J-MAP', 'route.hereWait': 'Getting your location…',
-    'route.hereErr': 'Could not get your location (check the location permission)', 'route.hereUnsupported': 'Location is not available on this device',
-    'route.noNearby': 'No stop within a 15-minute walk',
-    'route.farStops': 'No stop within a 15-minute walk, so routes from stops within a 30-minute walk are shown.',
-    'route.noNearbyFar': 'No stop within a 30-minute walk.', 'route.gmaps': 'Open directions in Google Maps',
-    'route.walkOnlyMax': 'Max time for walk-only routes', 'route.walkOnlyOff': 'Hide', 'route.walkOnly': 'Walk only: about ${n} min',
-    'route.slowerThanWalk': 'Walking is faster',
-    'route.when': 'Date & time', 'route.whenTitle': 'Choose date and time', 'route.now': 'Now', 'route.cancel': 'Cancel', 'route.ok': 'OK',
-    'route.hour': 'Hour', 'route.minute': 'Minute', 'route.nowLabel': 'now',
-    'route.mode.depart': 'Depart', 'route.mode.arrive': 'Arrive', 'route.mode.first': 'First', 'route.mode.last': 'Last',
-    'route.tab.fast': 'Fast', 'route.tab.cheap': 'Cheap', 'route.tab.easy': 'Easy', 'route.tab.time': 'by arrival', 'route.tab.fare': 'by fare',
-    'route.tab.transfers': 'by transfers', 'route.tab.more': 'Other order', 'route.fareOff': 'fare table pending', 'route.tab.fareOff': 'pending',
-    'route.favs': 'Favorites', 'route.favSave': 'Save to favorites', 'route.favDup': 'This search is already saved.',
-    'route.favSaved': 'Saved to favorites. It also appears in the star list on the main screen.', 'route.favNeed': 'Enter the origin and destination before saving.',
-    'route.walkBoard': 'Walk ${n} min, board at ${s}', 'route.walkAlight': 'Get off at ${s}, walk ${n} min',
-    'route.altBtn': 'Later trips', 'route.altNone': 'No later trips from this transfer', 'route.altArr': 'arr.',
-    'route.gain': 'Skip transfers that barely save time',
-    'route.advReset': 'Reset', 'route.advDefault': 'Default', 'route.advSumTr': 'up to ${v} transfers', 'route.advSumWait': 'transfer wait up to ${v}',
-    'route.advSumSpeed': 'walking ${v}', 'route.advSumWalk': 'walk-only up to ${v}', 'route.advSumWalkOff': 'no walk-only route', 'route.advSumGain': 'all transfers',
-  });
 
   const $ = id => document.getElementById(id);
   const MEMORY_KEY = 'routeLastSelection';
   const MEMORY_TTL_MIN = 30;
-  const WALK_MAX_METERS = 400;   // 歩く距離の上限（画面からは変えない）
   let net = null, places = [];
   let mapPins = [];   // JAIST MAP の地点 [{ title, lat, lon }]（map-pins.js．取得できなければ空のまま）
   let herePos = null;   // 「現在地」ボタンで取った座標（保存せず，入力欄には「現在地」の印だけを置く）
   const labeled = new Map();   // 表示名 → 座標（URL の toName・fromName．入力欄には表示名を置く）
-  const FAR_MAX_MIN = 30;       // 徒歩 15 分以内に停留所が無い地点だけ，候補の停留所をこの分まで広げる
-  let nearMin = 15;             // 今の検索の候補の停留所までの徒歩の上限（分）
+  let nearMin = RouteCommon.NEAR_MIN;   // 今の検索の候補の停留所までの徒歩の上限（分）．遠い地点では RouteCommon.FAR_MAX_MIN
+  let lastState = null;                 // 今の一覧の検索条件（route-common.js の形．詳細ページの URL に入れる）
   let endLabel = { from: null, to: null };   // 結果の「出発地」「目的地」の代わりに表示する名前
-  let cur = null;       // 今の一覧: { journeys, date, q, noWalk }   // URL 引数の時刻（最初の検索だけに使う）
+  let cur = null;       // 今の一覧: { journeys, date, q, head }
 
   // ---- 日付・時刻 ----
   const pad = n => String(n).padStart(2, '0');
@@ -236,7 +140,7 @@
       maxTransfers: mt === 'unlimited' ? null : +mt,
       maxWaitMin: +$('rt-maxwait').value,
       minGainPerTransfer: $('rt-gain').checked ? 3 : 0,
-      walk: { enabled: true, maxMeters: WALK_MAX_METERS, speed: +$('rt-speed').value },
+      walk: { enabled: true, maxMeters: RouteCommon.WALK_MAX_METERS, speed: +$('rt-speed').value },
       nearMaxMin: nearMin,
     };
   }
@@ -244,7 +148,6 @@
   async function search() {
     const st = $('rt-status'), out = $('rt-results');
     const from = resolveInput($('rt-from').value), to = resolveInput($('rt-to').value);
-    openMaps.forEach(m => m.destroy()); openMaps = [];
     out.innerHTML = '';
     if (!from) { st.textContent = t('route.unknownPlace', { name: $('rt-from').value }); return; }
     if (!to) { st.textContent = t('route.unknownPlace', { name: $('rt-to').value }); return; }
@@ -254,26 +157,21 @@
     st.textContent = t('route.loading');
     try { await net.ensureDate(date); } catch (e) { st.textContent = t('route.dayErr'); return; }
     const o = options();
-    const q = Object.assign({ date, from, to }, o);
-    // 時刻は指定させず，選んだ日の全出発を一覧にする（到着指定の URL 引数だけは最初の 1 回その時刻で探す）
+    // 探索の条件は route-common.js で組み立てる（詳細ページも同じ条件で探し直す）
     // 到着は指定の時刻までに着く上位の候補，出発・始発・終電はその日の全出発の一覧（出発は指定の時刻へ，終電は最後の便へ移る）
     const mode = $('rt-mode').value, tm = $('rt-jump').value;
     const arriveAt = mode === 'arrive' && tm ? tm : null;
-    q.mode = mode;
-    if (arriveAt) q.arrive = arriveAt; else Object.assign(q, { depart: '00:00', window: 2000, results: 1000 });
+    lastState = listState();
     endLabel = { from: labeled.has($('rt-from').value.trim()) ? $('rt-from').value.trim() : null, to: labeled.has($('rt-to').value.trim()) ? $('rt-to').value.trim() : null };
     // 歩くだけ（上限の分以内なら一覧の先頭に表示し，それより時間のかかる経路に「歩く方が早い」と添える）
     const wo = Planner.walkOnly(net, { date, from, to, walk: o.walk, walkOnlyMaxMin: +$('rt-walkonly').value });
     const woCard = wo ? '<div class="card rt-walkonly"><span class="rt-wo-title">' + esc(t('route.walkOnly', { n: wo.minutes })) + '</span><span class="rt-wo-sub">'
       + esc(t('route.basis.' + wo.basis, { m: Math.round(wo.meters / 10) * 10 })) + '</span></div>' : '';
+    // 徒歩 15 分以内に停留所が無い地点（JAIST MAP の遠いピンなど）は，候補の停留所を徒歩 30 分まで広げる（RouteCommon.plan）
+    const pr = RouteCommon.plan(Planner, net, lastState, from, to);
+    const q = pr.q, r = pr.r, far = pr.far, hasCoord = pr.hasCoord;
+    nearMin = q.nearMaxMin;
     q.walkOnly = wo;
-    let r = Planner.plan(net, q), far = false;
-    const hasCoord = typeof from === 'object' || typeof to === 'object';
-    if (r.error === 'unknown-place' && hasCoord) {
-      // 徒歩 15 分以内に停留所が無い地点（JAIST MAP の遠いピンなど）は，候補の停留所を徒歩 30 分まで広げる
-      nearMin = q.nearMaxMin = FAR_MAX_MIN;
-      r = Planner.plan(net, q); far = r.error !== 'unknown-place';
-    }
     if (r.error === 'unknown-place') {
       st.textContent = hasCoord ? t('route.noNearbyFar') : t('route.unknownPlace', { name: $('rt-from').value + ' / ' + $('rt-to').value });
       // 行き先が座標（現在地を除く）なら Google マップの経路を案内する．現在地の座標は外へ送らない
@@ -295,15 +193,9 @@
     if (!r.journeys.length) { out.innerHTML = farNote + '<p class="rt-note">' + esc(await noneMessage(r, date)) + '</p>'; saveMemory(); return; }
     out.innerHTML = farNote;
     if (r.widened) out.innerHTML += '<p class="rt-note">' + esc(t('route.why.window', { t: Planner.fmtTime(r.edge) })) + '</p>';
-    // 徒歩を使う候補には，徒歩なしの最良との差を添える
-    let noWalk = null;
-    if (o.walk.enabled && r.journeys.some(j => j.legs.some(l => l.type === 'walk' && l.from !== '出発地' && l.to !== '目的地'))) {
-      const r2 = Planner.plan(net, Object.assign({}, q, { walk: Object.assign({}, o.walk, { enabled: false }), results: 1 }));
-      noWalk = r2.journeys[0] || null;
-    }
     updateFavStar();
     q.nextIdx = ref === null ? -1 : r.journeys.findIndex(j => j.dep >= ref);
-    cur = { journeys: r.journeys.slice(), date, q, noWalk, head: out.innerHTML, picked: false };
+    cur = { journeys: r.journeys.slice(), date, q, head: out.innerHTML };
     renderList();
     if (mode === 'last') {
       const last = out.querySelector('.rt-j.rt-lastdep');
@@ -312,49 +204,41 @@
       const first = out.querySelector('.rt-j:not(.rt-past)');
       if (first && first !== out.querySelector('.rt-j')) first.scrollIntoView({ block: 'start' });
     }
+    restoreScroll();
     saveMemory();
   }
 
-  // 一覧の描画（乗換の選び直しで経路が変わったときも，開いている行を保ったまま描き直す）
-  function renderList(open) {
-    const out = $('rt-results');
-    openMaps.forEach(m => m.destroy()); openMaps = [];
-    const keep = open || new Set();
-    const deps = cur.journeys.map(j => j.dep);
-    cur.q.edgeIdx = !deps.length ? -1 : deps.indexOf(cur.q.mode === 'last' ? Math.max(...deps) : Math.min(...deps));
-    out.innerHTML = cur.head + '<div class="card rt-list">' + cur.journeys.map((j, i) => renderJourney(j, i, cur.noWalk, cur.q)).join('') + '</div>';
-    out.querySelectorAll('.rt-j').forEach(row => {
-      const hd = row.querySelector('.trip-header');
-      if (keep.has(+row.dataset.idx)) { row.classList.add('expanded'); hd.setAttribute('aria-expanded', 'true'); }
-      const toggle = () => { const on = row.classList.toggle('expanded'); hd.setAttribute('aria-expanded', on); };
-      hd.addEventListener('click', toggle);
-      hd.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } });
-    });
-    out.querySelectorAll('.rt-alt-btn').forEach(b => b.addEventListener('click', () => toggleAlts(b)));
-    bindMaps(out, cur.journeys, cur.date, cur.q);
+  // 一覧の検索条件（route-common.js の形）．地点は保存と同じ形（停留所名・座標と表示名・現在地の here）
+  function listState() {
+    const f = favSide('rt-from'), to = favSide('rt-to');
+    return {
+      from: f ? f.value : '', fromName: f ? f.label : null, to: to ? to.value : '', toName: to ? to.label : null,
+      date: $('rt-date').value, mode: $('rt-mode').value, time: $('rt-jump').value, prio: $('rt-prio').value,
+      maxtr: $('rt-maxtr').value, maxwait: $('rt-maxwait').value, speed: $('rt-speed').value,
+      gain: $('rt-gain').checked, walkonly: $('rt-walkonly').value,
+    };
+  }
+  // 詳細ページから戻ったとき（ブラウザが一覧を保存していなかったとき）に，同じ一覧なら押した行の位置へ戻す
+  const SCROLL_KEY = 'routeListScroll';
+  const scroller = () => document.querySelector('.route-main');
+  function saveScroll() {
+    try { sessionStorage.setItem(SCROLL_KEY, JSON.stringify({ key: RouteCommon.toParams(lastState), top: scroller().scrollTop })); } catch (e) { /* 保存できなくても移る */ }
+  }
+  function restoreScroll() {
+    try {
+      const v = JSON.parse(sessionStorage.getItem(SCROLL_KEY) || 'null');
+      sessionStorage.removeItem(SCROLL_KEY);
+      if (v && v.key === RouteCommon.toParams(lastState)) scroller().scrollTop = v.top;
+    } catch (e) { /* 戻せなければ今の位置のまま */ }
   }
 
-  // 乗換の停留所から先の後の便（降りる区間の番号 data-leg）を 3〜5 件出し，選ぶと詳細の後半が入れ替わる
-  function toggleAlts(b) {
-    const row = b.closest('.rt-j'), i = +row.dataset.idx, k = +b.dataset.leg;
-    const box = b.nextElementSibling;
-    if (box && box.classList.contains('rt-alts')) { box.remove(); b.setAttribute('aria-expanded', 'false'); return; }
-    const alts = Planner.alternatives(net, cur.q, cur.journeys[i], k, 5);
-    const el = document.createElement('div'); el.className = 'rt-alts';
-    el.innerHTML = alts.length ? alts.map((a, n) => `<button type="button" class="rt-alt" data-n="${n}"${a.same ? ' aria-current="true"' : ''}><span>${Planner.fmtTime(a.legs[k + 1].dep)}</span><span>${a.arrStr} ${esc(t('route.altArr'))}</span><small>${esc(dur(a.total))}${a.transfers ? ' · ' + esc(t('route.transfers', { n: a.transfers })) : ''}</small></button>`).join('')
-      : `<div class="rt-alt-empty">${esc(t('route.altNone'))}</div>`;
-    b.after(el); b.setAttribute('aria-expanded', 'true');
-    el.querySelectorAll('.rt-alt').forEach(btn => btn.addEventListener('click', () => {
-      // 選んだ経路を入れて表示順の条件で並べ直し，開いていた行は経路の同一性で引き継ぐ
-      const openJ = [...document.querySelectorAll('.rt-j.expanded')].map(x => cur.journeys[+x.dataset.idx]);
-      const picked = alts[+btn.dataset.n];
-      openJ.push(picked);
-      cur.journeys[i] = picked; cur.picked = true;
-      Planner.sortJourneys(cur.journeys, cur.q.priority, false);
-      const ref = cur.q.ref;
-      cur.q.nextIdx = ref == null ? -1 : cur.journeys.findIndex(j => j.dep >= ref);
-      renderList(new Set(openJ.map(j => cur.journeys.indexOf(j)).filter(x => x >= 0)));
-    }));
+  // 一覧の描画．各行は経路の詳細ページ（route-detail.html）へのリンクで，押すと移る（行の中では開かない）
+  function renderList() {
+    const out = $('rt-results');
+    const deps = cur.journeys.map(j => j.dep);
+    cur.q.edgeIdx = !deps.length ? -1 : deps.indexOf(cur.q.mode === 'last' ? Math.max(...deps) : Math.min(...deps));
+    out.innerHTML = cur.head + '<div class="card rt-list">' + cur.journeys.map((j, i) => renderJourney(j, i, cur.q)).join('') + '</div>';
+    out.querySelectorAll('a.rt-jlink').forEach(a => a.addEventListener('click', saveScroll));
   }
 
   // 経路が 0 件のときの理由の文（planner.js の reason）．終発後は翌日の始発も添える
@@ -378,80 +262,11 @@
     return msg;
   }
 
-  // 候補ごとの地図（押すと開き，もう一度押すと閉じる．開いている間だけ動かす）
-  let openMaps = [];
-  function bindMaps(out, journeys, date, q) {
-    openMaps.forEach(m => m.destroy()); openMaps = [];
-    if (typeof L === 'undefined' || typeof JourneyMap === 'undefined') { out.querySelectorAll('.rt-mapbtn').forEach(b => b.remove()); return; }
-    out.querySelectorAll('.rt-mapbtn').forEach(b => b.addEventListener('click', () => {
-      const card = b.closest('.rt-detail'), ex = card.querySelector('.jm-wrap');
-      if (ex) {
-        const k = openMaps.findIndex(m => m.box === ex); if (k >= 0) { openMaps[k].destroy(); openMaps.splice(k, 1); }
-        ex.remove(); b.setAttribute('aria-expanded', 'false'); return;
-      }
-      const box = document.createElement('div'); box.className = 'jm-wrap';
-      card.appendChild(box); b.setAttribute('aria-expanded', 'true');
-      const h = JourneyMap.attach(box, journeys[+b.dataset.map], net, date, q, () => { box.remove(); b.setAttribute('aria-expanded', 'false'); });
-      h.box = box; openMaps.push(h);
-    }));
-  }
+  const esc = RouteCommon.esc, dur = RouteCommon.dur;
+  const placeName = n => RouteCommon.placeName(n, endLabel);
+  const CHEVRON_RIGHT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M9 6l6 6-6 6"/></svg>';
 
-  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const dur = m => (m >= 60 ? Math.floor(m / 60) + (currentLang === 'ja' ? '時間' : 'h ') : '') + (m % 60) + t('route.min');
-  const placeName = n => (n === '出発地' ? endLabel.from || (currentLang === 'ja' ? '出発地' : 'Origin') : n === '目的地' ? endLabel.to || (currentLang === 'ja' ? '目的地' : 'Destination') : tStop(n));
-
-  // 徒歩の根拠: road=OSM の歩行者の道のり，approx=直線距離からの概算，fixed=個別に決めた値
-  function walkBasis(l) {
-    if (!l.basis) return '';
-    const key = 'route.basis.' + l.basis;
-    return ' · ' + esc(t(key, { m: l.meters == null ? '' : Math.round(l.meters / 10) * 10 }));
-  }
-
-  // 検索タブ（search.js）の trip-item と同じ見た目: 1 行の要約を押すと区間ごとの詳細が開く
-  const MAP_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.106 5.553a2 2 0 0 0 1.788 0l3.659-1.83A1 1 0 0 1 21 4.619v12.764a1 1 0 0 1-.553.894l-4.553 2.277a2 2 0 0 1-1.788 0l-4.212-2.106a2 2 0 0 0-1.788 0l-3.659 1.83A1 1 0 0 1 3 19.381V6.618a1 1 0 0 1 .553-.894l4.553-2.277a2 2 0 0 1 1.788 0z"/><path d="M15 5.764v15"/><path d="M9 3.236v15"/></svg>';
-  const CHEVRON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M6 9l6 6 6-6"/></svg>';
-
-  function renderDetail(j, i, noWalk) {
-    const hasWalk = j.legs.some(l => l.type === 'walk');
-    const f = Planner.fmtTime;
-    const row = (name, times) => `<div class="seg-stop-row${times.length > 1 ? ' seg-stop-transfer' : ''}"><span class="seg-stop-name">${esc(placeName(name))}</span><div class="seg-stop-times-col">${times.join('')}</div></div>`;
-    const tm = (x, key) => `<span class="seg-stop-time">${f(x)} ${esc(t(key))}</span>`;
-    let h = '<div class="trip-segments">';
-    j.legs.forEach((l, k) => {
-      const prev = j.legs[k - 1], next = j.legs[k + 1];
-      if (!prev) h += row(l.from, [tm(l.dep, 'trip.dep')]);
-      if (l.type === 'walk') {
-        h += `<div class="seg-transfer walk">${esc(t('route.walkLeg'))} ${l.minutes}${esc(t('route.min'))}${walkBasis(l)}</div>`;
-      } else {
-        const rname = currentLang === 'ja' ? (l.routeName || l.routeId) : (typeof SEG_ROUTE_NAMES_EN !== 'undefined' && SEG_ROUTE_NAMES_EN[l.routeName]) || l.routeName;
-        const via = l.stops.length > 2 ? ' · ' + l.stops.length + ' ' + (currentLang === 'ja' ? '停車' : 'stops') : '';
-        h += `<div class="seg-transfer rt-ride">${esc(rname)}${via}</div>`;
-      }
-      if (!next) { h += row(l.to, [tm(l.arr, 'trip.arr')]); return; }
-      const w = next.dep - l.arr;
-      const tight = w <= 3 && l.type === 'trip' && next.type === 'trip' ? ' <span class="rt-warn">' + esc(t('route.tight')) + '</span>' : '';
-      const parts = [tm(l.arr, 'trip.arr')];
-      if (w > 0) parts.push(`<div class="seg-transfer walk">${esc(t('route.waitMin', { n: w }))}${tight}</div>`);
-      parts.push(tm(next.dep, 'trip.dep'));
-      if (l.type === 'trip' && (next.type === 'trip' || (next.type === 'walk' && k + 2 < j.legs.length))) {
-        parts.push(`<button type="button" class="rt-alt-btn" data-leg="${k}" aria-expanded="false" title="${esc(t('route.altBtn'))}"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>${esc(t('route.altBtn'))}</button>`);
-      }
-      h += row(l.to, parts);
-    });
-    const sum = [];
-    if (j.wait) sum.push([t('route.wait'), j.wait]);
-    sum.push([t('route.ride'), j.ride]);
-    if (j.walk) sum.push([t('route.walkMin'), j.walk]);
-    h += `<div class="rt-sum">${sum.map(([k, v]) => esc(k) + ' ' + esc(dur(v))).join(' · ')}</div>`;
-    if (noWalk && hasWalk && i === 0) {
-      const d = noWalk.arr - j.arr;
-      h += `<div class="rt-sum">${esc(d > 0 ? t('route.walkFaster', { n: d }) : t('route.walkSame'))}</div>`;
-    }
-    h += `<button type="button" class="rt-mapbtn" data-map="${i}" aria-expanded="false" title="${esc(t('route.map'))}">${MAP_SVG}</button></div>`;
-    return h;
-  }
-
-  function renderJourney(j, i, noWalk, q) {
+  function renderJourney(j, i, q) {
     const past = q.ref != null && j.dep < q.ref;
     const isNext = q.ref != null && !past && q.priority === 'time' && i === q.nextIdx;
     const cls = 'trip-item rt-j' + (past ? ' past rt-past' : '') + (isNext ? ' next-dep' : '') + (q.mode === 'last' && i === q.edgeIdx ? ' rt-lastdep' : '');
@@ -459,16 +274,8 @@
     const edge = (q.mode === 'first' || q.mode === 'last') && i === q.edgeIdx;
     const badge = edge ? `<span class="next-dep-badge">${esc(t('route.mode.' + q.mode))}</span>`
       : isNext ? `<span class="next-dep-badge">${esc(t('trip.nextDep'))}</span>` : (i === 0 && q.ref == null && q.mode !== 'first' && q.mode !== 'last' ? `<span class="next-dep-badge">${esc(t('route.best'))}</span>` : '');
-    const meta = [`<span class="trip-duration">${esc(dur(j.total))}</span>`];
-    // 出発・到着の端の徒歩（停留所名の出発地・到着地の隣の停留所，座標の出発地）
-    const L = j.legs, aw = L[0].type === 'walk' ? L[0] : null, ew = L.length > 1 && L[L.length - 1].type === 'walk' ? L[L.length - 1] : null;
-    if (j.transfers > 0) meta.push(`<span class="trip-transfers">${esc(t('route.transfers', { n: j.transfers }))}</span>`);
-    else if (!aw && !ew) meta.push(`<span class="trip-duration">${esc(t('route.direct'))}</span>`);
-    if (aw) meta.push(`<span class="rt-walkmeta">${esc(t('route.walkBoard', { n: aw.minutes, s: placeName(L[1].from) }))}</span>`);
-    if (ew) meta.push(`<span class="rt-walkmeta">${esc(t('route.walkAlight', { n: ew.minutes, s: placeName(ew.from) }))}</span>`);
-    if (j.fare !== null) meta.push(`<span class="trip-duration">${j.fare}${esc(t('route.yen'))}</span>`);
-    if (q.walkOnly && j.total > q.walkOnly.minutes) meta.push(`<span class="rt-warn">${esc(t('route.slowerThanWalk'))}</span>`);
-    return `<div class="${cls}" data-idx="${i}"><div class="trip-header" role="button" tabindex="0" aria-expanded="false"><div class="trip-header-content"><div class="trip-times"><span class="trip-dep">${j.depStr}</span><span class="trip-arrow">&rarr;</span><span class="trip-arr">${j.arrStr}</span>${badge}</div><div class="trip-meta">${meta.join('')}</div></div><span class="trip-expand-btn">${CHEVRON}</span></div><div class="trip-segments-wrapper"><div class="trip-segments-inner rt-detail">${renderDetail(j, i, noWalk)}</div></div></div>`;
+    const href = 'route-detail.html?' + RouteCommon.toParams(lastState, RouteCommon.sigOf(j.legs));
+    return `<div class="${cls}" data-idx="${i}"><a class="trip-header rt-jlink" href="${esc(href)}"><div class="trip-header-content"><div class="trip-times"><span class="trip-dep">${j.depStr}</span><span class="trip-arrow">&rarr;</span><span class="trip-arr">${j.arrStr}</span>${badge}</div><div class="trip-meta">${RouteCommon.metaHtml(j, q, endLabel)}</div></div><span class="trip-expand-btn">${CHEVRON_RIGHT}</span></a></div>`;
   }
 
   // ---- お気に入り（route-favorites.js．保存先はメイン画面と同じ localStorage の favorites）----
@@ -489,10 +296,10 @@
     return from && to ? { from, to, query: RouteFav.makeQuery(from, to, $('rt-prio').value) } : null;
   }
   const savedRouteFavs = () => RouteFav.load(localStorage).filter(RouteFav.isRoute);
-  // 今の条件が保存済みなら星を塗る
+  // 今の条件が保存済みなら右上の星を塗る
   function updateFavStar() {
     const c = currentFavQuery();
-    $('rt-favsave').classList.toggle('saved', !!c && savedRouteFavs().some(f => f.query === c.query));
+    $('fav-dropdown-btn').classList.toggle('saved', !!c && savedRouteFavs().some(f => f.query === c.query));
   }
   function saveFav() {
     const st = $('rt-status'), c = currentFavQuery();
@@ -504,17 +311,26 @@
     st.textContent = t('route.favSaved');
     renderFavs();
   }
-  // 保存した条件の一覧．押すとその条件の URL で開き直す（URL 引数の読み取りと同じ処理で探す）
+  // 右上の星の一覧（トップと同じ形）．保存した条件を並べ，押すとその条件の URL で開き直す（URL 引数の読み取りと同じ処理で探す）
+  const X_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>';
   function renderFavs() {
-    const box = $('rt-favs'), favs = savedRouteFavs();
-    box.hidden = !favs.length;
-    box.innerHTML = !favs.length ? '' : '<span class="rt-favs-label">' + esc(t('route.favs')) + '</span>' + favs.map((f, i) =>
-      `<span class="rt-fav"><a href="${esc(RouteFav.url(f))}">${esc(favName(f))}</a><button type="button" data-i="${i}" aria-label="${esc(t('fav.delete'))}"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg></button></span>`).join('');
-    box.querySelectorAll('button[data-i]').forEach(b => b.addEventListener('click', () => {
-      const f = favs[+b.dataset.i];
+    const list = $('fav-dropdown-list'), favs = savedRouteFavs();
+    list.innerHTML = !favs.length ? `<div class="fav-dropdown-empty">${esc(t('fav.empty'))}</div>` : favs.map((f, i) =>
+      `<div class="fav-dropdown-item" data-i="${i}"><span class="fav-dropdown-item-name">${esc(favName(f))}</span><button class="fav-delete-btn" data-del="${i}" aria-label="${esc(t('fav.delete'))}">${X_SVG}</button></div>`).join('');
+    list.querySelectorAll('.fav-dropdown-item').forEach(item => item.addEventListener('click', e => {
+      if (e.target.closest('.fav-delete-btn')) return;
+      const f = favs[+item.dataset.i]; if (f) location.href = RouteFav.url(f);
+    }));
+    list.querySelectorAll('.fav-delete-btn').forEach(b => b.addEventListener('click', e => {
+      e.stopPropagation();
+      const f = favs[+b.dataset.del];
       if (f && confirm(t('fav.deleteConfirm', { name: favName(f) }))) { RouteFav.remove(localStorage, f.query); renderFavs(); }
     }));
     updateFavStar();
+  }
+  function openFavs(on) {
+    $('fav-dropdown').classList.toggle('open', on);
+    if (on) { closeSettingsDropdown(); renderFavs(); }
   }
 
   // ---- 日時（押すと開くポップアップ）----
@@ -614,7 +430,32 @@
   }
   function setPrio(v) {
     $('rt-prio').value = v; updateTabs(); saveMemory(); updateFavStar();
-    if ($('rt-from').value && $('rt-to').value) search();
+    if ($('rt-from').value && $('rt-to').value) return search();
+    return Promise.resolve();
+  }
+  // 結果の一覧（とタブ）を横に滑らせると，早・安・楽のタブを切り替える（左へ滑らせると右隣．使えないタブは飛ばす）
+  // 縦の動きより十分に大きい横の動き（60 px 以上，縦の 1.5 倍以上）だけを切り替えとみなし，縦のスクロールを妨げない
+  function bindSwipe() {
+    let sx = 0, sy = 0, on = false;
+    const start = e => { on = e.touches.length === 1; if (on) { sx = e.touches[0].clientX; sy = e.touches[0].clientY; } };
+    const end = e => {
+      if (!on || $('rt-tabs').hidden) return;
+      on = false;
+      const p = e.changedTouches[0], dx = p.clientX - sx, dy = p.clientY - sy;
+      if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+      const order = [...document.querySelectorAll('#rt-tabs .rt-tab[data-prio]')].filter(b => !b.disabled).map(b => b.dataset.prio);
+      const i = order.indexOf($('rt-prio').value), k = i < 0 ? 0 : i + (dx < 0 ? 1 : -1);
+      if (k < 0 || k >= order.length || k === i) return;
+      const area = $('rt-results');
+      setPrio(order[k]).then(() => {
+        area.classList.remove('rt-slide-l', 'rt-slide-r'); void area.offsetWidth;
+        area.classList.add(dx < 0 ? 'rt-slide-l' : 'rt-slide-r');
+      });
+    };
+    for (const el of [$('rt-tabs'), $('rt-results')]) {
+      el.addEventListener('touchstart', start, { passive: true });
+      el.addEventListener('touchend', end, { passive: true });
+    }
   }
 
   // ---- 起動 ----
@@ -637,10 +478,8 @@
     setPlaceholders();
     const keep = $('rt-date').value; buildDateSelect(keep);
     updateFareOption(!!(net && net.fares));
-    // 乗換の選び直しをした一覧は再検索せず，今の経路のまま描き直す（言語だけが変わる）
     renderFavs(); updateWhen(); updateTabs(); updateAdvSum();
     if (!$('rt-adv-pop').hidden) renderAdv();
-    if (cur && cur.picked) { renderList(new Set([...document.querySelectorAll('.rt-j.expanded')].map(x => +x.dataset.idx))); return; }
     if ($('rt-results').children.length) search();
   };
 
@@ -679,7 +518,10 @@
     document.querySelectorAll('#rt-form select, #rt-form input').forEach(el => el.addEventListener('change', saveMemory));
     $('rt-jump').addEventListener('change', () => { if ($('rt-from').value && $('rt-to').value) search(); });
     $('rt-here').addEventListener('click', useHere);
-    $('rt-favsave').addEventListener('click', saveFav);
+    $('fav-dropdown-btn').addEventListener('click', () => openFavs(!$('fav-dropdown').classList.contains('open')));
+    $('fav-dropdown-backdrop').addEventListener('click', () => openFavs(false));
+    $('fav-dropdown-save').addEventListener('click', saveFav);
+    bindSwipe();
     $('rt-when').addEventListener('click', openWhen);
     $('rt-pop-backdrop').addEventListener('click', closeWhen);
     $('rt-pop-cancel').addEventListener('click', closeWhen);

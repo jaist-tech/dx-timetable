@@ -11,8 +11,6 @@
 <link rel="stylesheet" href="css/base.css">
 <link rel="stylesheet" href="css/search.css">
 <link rel="stylesheet" href="css/route.css">
-<link rel="stylesheet" href="css/map-icons.css">
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
 <script>
 (function(){
   try {
@@ -62,6 +60,20 @@
         </div>
       </div>
     </div>
+    <!-- お気に入り（トップと同じ右上の星．経路検索で保存した条件の一覧．押すとその条件で開き直す）-->
+    <div class="fav-dropdown" id="fav-dropdown">
+      <div class="fav-dropdown-backdrop" id="fav-dropdown-backdrop"></div>
+      <button class="fav-dropdown-btn" id="fav-dropdown-btn" aria-label="お気に入り">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
+      </button>
+      <div class="fav-dropdown-menu" id="fav-dropdown-menu">
+        <button class="fav-dropdown-save" id="fav-dropdown-save">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 5v14M5 12h14"/></svg>
+          <span data-i18n="route.favSave">お気に入りに保存</span>
+        </button>
+        <div class="fav-dropdown-list" id="fav-dropdown-list"></div>
+      </div>
+    </div>
   </div>
 </header>
 
@@ -69,8 +81,6 @@
   <div class="rt-wrap">
 
     <form id="rt-form" class="card search-controls rt-card" autocomplete="off">
-      <!-- お気に入り（route-favorites.js．押すとその条件で開き直す）-->
-      <div id="rt-favs" class="rt-favs" hidden></div>
       <div class="search-stops-row rt-places">
         <label class="search-field-half rt-field"><span data-i18n="route.from">出発</span>
           <span class="rt-inp"><input id="rt-from" type="text" inputmode="search" placeholder="駅、バス停" required>
@@ -114,7 +124,6 @@
 
       <div class="rt-actions">
         <button type="submit" class="rt-submit" id="rt-go"><span data-i18n="route.search">検索</span></button>
-        <button type="button" class="rt-favsave" id="rt-favsave" data-i18n-aria="route.favSave" aria-label="お気に入りに保存"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg></button>
       </div>
     </form>
 
@@ -193,9 +202,7 @@
 <script src="js/wheel-picker.js"></script>
 <script src="js/stop-suggest.js"></script>
 <script src="js/map-pins.js"></script>
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-<script src="js/map-icons.js"></script>
-<script src="js/journey-map.js"></script>
+<script src="js/route-common.js"></script>
 <script src="js/route.js"></script>
 </body>
 </html>

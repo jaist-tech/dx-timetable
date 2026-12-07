@@ -1,0 +1,250 @@
+// ===== 経路検索の一覧（route.html）と経路の詳細（route-detail.html）の共通部分 =====
+// 訳語，検索条件と URL の変換，探索の条件の組み立て，経路の要約の行，経路の作り直しを持つ．
+// 一覧の行を押すと，検索条件と経路の同一性（乗る便の並び）を URL に入れて詳細ページを開く．
+// 詳細ページは同じ条件で探し直して同じ経路を取り出す（URL だけで開けるため，共有・再読み込みでも同じ経路になる）．
+// 画面に依存しない部分は tests/route-common.test.js で試験する．ブラウザは window.RouteCommon，Node は require で使う．
+(function (root) {
+  'use strict';
+
+  if (typeof TRANSLATIONS !== 'undefined') {
+    // ---- 翻訳（既存の辞書に，経路検索のページ用のキーだけを足す．既存ページは影響を受けない）----
+    Object.assign(TRANSLATIONS.ja, {
+      'route.title': '経路検索（試験公開）',
+      'route.from': '出発', 'route.to': '到着', 'route.date': '日付',
+      'route.priority': '表示順',
+      'route.prio.time': '早：到着時刻順', 'route.prio.transfers': '楽：乗換回数順', 'route.prio.wait': '待ち時間順',
+      'route.prio.ride': '乗車時間順', 'route.prio.fare': '安：安い順', 'route.prio.fareOff': '安：安い順（運賃表の準備中）',
+      'route.advanced': '詳細設定', 'route.maxTransfers': '乗換回数の上限', 'route.unlimited': '無制限',
+      'route.speed': '歩く速さ',
+      'route.speed.slow': 'ゆっくり', 'route.speed.normal': '普通', 'route.speed.fast': '速い',
+      'route.maxWait': '乗換待ち時間の上限',
+      'route.search': '検索', 'route.placeholder': '駅、バス停',
+      'route.note': '時刻表のデータに基づく静的な案内です．遅延・運休は反映されません．小松空港連絡バスの 6 停留所は座標が無く，徒歩の乗換と座標指定の出発地には使えません．',
+      'route.unknownPlace': '停留所が見つかりません: ${name}', 'route.loading': '時刻表を読み込み中…',
+      'route.none': '条件に合う経路がありません．時刻・日付・乗換回数の上限を変えてみてください．',
+      'route.why.limit': '乗換${n}回以上にすると経路があります（今の上限では出ません）．詳細設定の乗換回数の上限か乗換待ち時間の上限を上げてください．',
+      'route.why.afterLast': 'この日は ${t} 発が最終で，指定の時刻以降に出る便がありません．',
+      'route.why.beforeFirst': 'この日は ${t} 着が最も早く，指定の時刻までに着く便がありません．',
+      'route.why.unconnected': 'この日のダイヤでは，この 2 地点を結ぶ路線の組み合わせがありません（徒歩の乗換の範囲も含む）．',
+      'route.why.nextDay': '翌日（${d}）の始発は ${t} 発 → ${a} 着です．日付を翌日にして探してください．',
+      'route.why.window': '指定の時刻から 3 時間以内に便が無いため，範囲を広げて表示しています（最も近い便は ${t}）．',
+      'route.count': '${n} 件の候補のうち上位 ${m} 件', 'route.countDay': 'この日の経路 ${n} 件', 'route.countDayNow': 'この日の経路 ${n} 件（${t} 以降は ${m} 件）', 'route.transfers': '乗換${n}回', 'route.direct': '直通',
+      'route.total': '合計', 'route.wait': '待ち', 'route.ride': '乗車', 'route.walkMin': '徒歩', 'route.fare': '運賃',
+      'route.basis.road': '道のり約 ${m} m（OSM の歩行者の道）', 'route.basis.approx': '直線距離からの概算 約 ${m} m', 'route.basis.fixed': '個別に決めた値',
+      'route.walkLeg': '徒歩', 'route.waitMin': '待ち${n}分', 'route.tight': '乗り遅れに注意',
+      'route.walkFaster': '徒歩なしの最良より ${n} 分速い', 'route.walkSame': '徒歩なしの最良と同じ時間',
+      'route.best': '最上位', 'route.today': '本日', 'route.min': '分', 'route.yen': '円', 'route.fareUnknown': '運賃は未収集の区間を含みます',
+      'route.dayErr': 'この日のダイヤを読み込めませんでした',
+      'route.jump': '時刻へ移動', 'route.here': '現在地', 'route.hereLabel': '現在地', 'route.pinSub': 'J-MAP', 'route.hereWait': '現在地を取得中…',
+      'route.hereErr': '現在地を取得できませんでした（位置情報の許可を確認してください）', 'route.hereUnsupported': 'この端末では現在地を取得できません',
+      'route.noNearby': '近くに停留所がありません（徒歩 15 分以内）',
+      'route.farStops': '徒歩 15 分以内に停留所が無いため，徒歩 30 分以内の停留所から探しました．',
+      'route.noNearbyFar': '徒歩 30 分以内に停留所がありません．', 'route.gmaps': 'Google マップで経路を見る',
+      'route.walkOnlyMax': '表示する徒歩のみ経路の時間上限', 'route.walkOnlyOff': '表示しない', 'route.walkOnly': '歩くだけ 約 ${n} 分',
+      'route.slowerThanWalk': '歩く方が早い',
+      'route.when': '日時', 'route.whenTitle': '日時を指定', 'route.now': '現在時刻', 'route.cancel': 'キャンセル', 'route.ok': '決定',
+      'route.hour': '時', 'route.minute': '分', 'route.nowLabel': '現在時刻',
+      'route.mode.depart': '出発', 'route.mode.arrive': '到着', 'route.mode.first': '始発', 'route.mode.last': '終電',
+      'route.tab.fast': '早', 'route.tab.cheap': '安', 'route.tab.easy': '楽', 'route.tab.time': '到着時刻順', 'route.tab.fare': '運賃順',
+      'route.tab.transfers': '乗換回数順', 'route.tab.more': 'その他の順', 'route.fareOff': '運賃表の準備中', 'route.tab.fareOff': '準備中',
+      'route.favs': 'お気に入り', 'route.favSave': 'お気に入りに保存', 'route.favDup': 'この条件は保存済みです．',
+      'route.favSaved': 'お気に入りに保存しました．メイン画面の星の一覧にも表示されます．', 'route.favNeed': '出発と到着を入力してから保存してください．',
+      'route.walkBoard': '徒歩${n}分・${s}から乗車', 'route.walkAlight': '${s}で降りて徒歩${n}分',
+      'route.altBtn': '後の便', 'route.altNone': '乗換の時刻以降に選べる便がありません', 'route.altArr': '着',
+      'route.gain': '時間がほとんど縮まない乗換を除く',
+      'route.advReset': '既定に戻す', 'route.advDefault': '既定', 'route.advSumTr': '乗換 ${v} 回まで', 'route.advSumWait': '乗換待ち ${v}まで',
+      'route.advSumSpeed': '歩く速さ ${v}', 'route.advSumWalk': '徒歩のみ ${v}まで', 'route.advSumWalkOff': '徒歩のみ経路なし', 'route.advSumGain': '乗換の絞り込みなし',
+    });
+    Object.assign(TRANSLATIONS.en, {
+      'route.title': 'Route search (trial)',
+      'route.from': 'From', 'route.to': 'To', 'route.date': 'Date',
+      'route.priority': 'Sort by',
+      'route.prio.time': 'Fast: by arrival time', 'route.prio.transfers': 'Easy: by transfers', 'route.prio.wait': 'By waiting time',
+      'route.prio.ride': 'By riding time', 'route.prio.fare': 'Cheap: by fare', 'route.prio.fareOff': 'Cheap: by fare (fare table pending)',
+      'route.advanced': 'Advanced', 'route.maxTransfers': 'Max transfers', 'route.unlimited': 'Unlimited',
+      'route.speed': 'Walking speed',
+      'route.speed.slow': 'Slow', 'route.speed.normal': 'Normal', 'route.speed.fast': 'Fast',
+      'route.maxWait': 'Max transfer wait',
+      'route.search': 'Search', 'route.placeholder': 'Station, bus stop',
+      'route.note': 'Static guidance from timetable data. Delays and cancellations are not reflected. The 6 Komatsu Airport bus stops have no coordinates, so they cannot be used for walking transfers or coordinate-based origins.',
+      'route.unknownPlace': 'Stop not found: ${name}', 'route.loading': 'Loading timetables…',
+      'route.none': 'No route found. Try changing the time, date or transfer limit.',
+      'route.why.limit': 'A route exists with ${n}+ transfer(s). Raise the transfer or waiting limit.',
+      'route.why.afterLast': 'The last departure that day is ${t}; nothing runs at or after your time.',
+      'route.why.beforeFirst': 'The earliest arrival that day is ${t}; nothing arrives by your time.',
+      'route.why.unconnected': 'No combination of routes (including walking transfers) connects these two places on this date.',
+      'route.why.nextDay': 'Next day (${d}): first departure ${t}, arriving ${a}. Change the date to search it.',
+      'route.why.window': 'No service within 3 hours of your time, so the search range was widened (nearest: ${t}).',
+      'route.count': 'Top ${m} of ${n} candidates', 'route.countDay': '${n} routes on this day', 'route.countDayNow': '${n} routes on this day (${m} from ${t})', 'route.transfers': '${n} transfer(s)', 'route.direct': 'Direct',
+      'route.total': 'Total', 'route.wait': 'Waiting', 'route.ride': 'Riding', 'route.walkMin': 'Walking', 'route.fare': 'Fare',
+      'route.basis.road': 'about ${m} m on OSM walking paths', 'route.basis.approx': 'estimated from straight-line distance, about ${m} m', 'route.basis.fixed': 'set individually',
+      'route.walkLeg': 'Walk', 'route.waitMin': 'Wait ${n} min', 'route.tight': 'Tight connection',
+      'route.walkFaster': '${n} min faster than the best without walking', 'route.walkSame': 'Same time as the best without walking',
+      'route.best': 'Top', 'route.today': 'Today', 'route.min': 'min', 'route.yen': 'JPY', 'route.fareUnknown': 'Fare is unknown for some sections',
+      'route.dayErr': 'Could not load the timetable for this day',
+      'route.jump': 'Jump to time', 'route.here': 'My location', 'route.hereLabel': 'My location', 'route.pinSub': 'J-MAP', 'route.hereWait': 'Getting your location…',
+      'route.hereErr': 'Could not get your location (check the location permission)', 'route.hereUnsupported': 'Location is not available on this device',
+      'route.noNearby': 'No stop within a 15-minute walk',
+      'route.farStops': 'No stop within a 15-minute walk, so routes from stops within a 30-minute walk are shown.',
+      'route.noNearbyFar': 'No stop within a 30-minute walk.', 'route.gmaps': 'Open directions in Google Maps',
+      'route.walkOnlyMax': 'Max time for walk-only routes', 'route.walkOnlyOff': 'Hide', 'route.walkOnly': 'Walk only: about ${n} min',
+      'route.slowerThanWalk': 'Walking is faster',
+      'route.when': 'Date & time', 'route.whenTitle': 'Choose date and time', 'route.now': 'Now', 'route.cancel': 'Cancel', 'route.ok': 'OK',
+      'route.hour': 'Hour', 'route.minute': 'Minute', 'route.nowLabel': 'now',
+      'route.mode.depart': 'Depart', 'route.mode.arrive': 'Arrive', 'route.mode.first': 'First', 'route.mode.last': 'Last',
+      'route.tab.fast': 'Fast', 'route.tab.cheap': 'Cheap', 'route.tab.easy': 'Easy', 'route.tab.time': 'by arrival', 'route.tab.fare': 'by fare',
+      'route.tab.transfers': 'by transfers', 'route.tab.more': 'Other order', 'route.fareOff': 'fare table pending', 'route.tab.fareOff': 'pending',
+      'route.favs': 'Favorites', 'route.favSave': 'Save to favorites', 'route.favDup': 'This search is already saved.',
+      'route.favSaved': 'Saved to favorites. It also appears in the star list on the main screen.', 'route.favNeed': 'Enter the origin and destination before saving.',
+      'route.walkBoard': 'Walk ${n} min, board at ${s}', 'route.walkAlight': 'Get off at ${s}, walk ${n} min',
+      'route.altBtn': 'Later trips', 'route.altNone': 'No later trips from this transfer', 'route.altArr': 'arr.',
+      'route.gain': 'Skip transfers that barely save time',
+      'route.advReset': 'Reset', 'route.advDefault': 'Default', 'route.advSumTr': 'up to ${v} transfers', 'route.advSumWait': 'transfer wait up to ${v}',
+      'route.advSumSpeed': 'walking ${v}', 'route.advSumWalk': 'walk-only up to ${v}', 'route.advSumWalkOff': 'no walk-only route', 'route.advSumGain': 'all transfers',
+    });
+    Object.assign(TRANSLATIONS.ja, {
+      'route.detail.title': '経路の詳細', 'route.detail.loading': '経路を読み込み中…',
+      'route.detail.missing': 'この経路は見つかりませんでした．検索の画面から選び直してください．',
+      'route.detail.bad': '経路の条件が足りません．検索の画面から選んでください．',
+      'route.detail.back': '検索の結果へ戻る', 'route.detail.toList': '検索の画面へ',
+    });
+    Object.assign(TRANSLATIONS.en, {
+      'route.detail.title': 'Route details', 'route.detail.loading': 'Loading the route…',
+      'route.detail.missing': 'This route was not found. Please choose it again from the search page.',
+      'route.detail.bad': 'The route conditions are missing. Please choose a route from the search page.',
+      'route.detail.back': 'Back to results', 'route.detail.toList': 'Go to search',
+    });
+  }
+
+  const WALK_MAX_METERS = 400;   // 歩く距離の上限（画面からは変えない）
+  const NEAR_MIN = 15;           // 座標で指定した地点から候補にする停留所までの徒歩の上限（分）
+  const FAR_MAX_MIN = 30;        // 徒歩 15 分以内に停留所が無い地点だけ，候補の停留所をこの分まで広げる
+  const MODES = ['depart', 'arrive', 'first', 'last'];
+  const PRIOS = ['time', 'transfers', 'wait', 'ride', 'fare'];
+  // 検索条件．一覧の画面の入力と同じ項目で，詳細ページの URL に入れて渡す
+  //   from / to: 停留所名 | '緯度,経度' | 'here'（現在地．座標は URL に入れず，詳細ページで取り直す）
+  //   fromName / toName: 座標の地点の表示名，date: YYYY-MM-DD，mode: depart | arrive | first | last，time: 到着の指定の時刻
+  const DEFAULTS = { from: '', fromName: null, to: '', toName: null, date: '', mode: 'depart', time: '', prio: 'time',
+    maxtr: '3', maxwait: '120', speed: '80', gain: true, walkonly: '20' };
+
+  const clean = s => { const v = [...String(s || '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim()].slice(0, 60).join('').trim(); return v || null; };
+
+  // 検索条件と経路の同一性 sig を URL の引数の文字列にする（既定の値の項目は省く）
+  function toParams(st, sig) {
+    const p = new URLSearchParams();
+    p.set('from', st.from); if (st.fromName) p.set('fromName', st.fromName);
+    p.set('to', st.to); if (st.toName) p.set('toName', st.toName);
+    p.set('date', st.date);
+    if (st.mode !== DEFAULTS.mode) p.set('mode', st.mode);
+    if (st.mode === 'arrive' && st.time) p.set('time', st.time);
+    for (const k of ['prio', 'maxtr', 'maxwait', 'speed', 'walkonly']) if (String(st[k]) !== DEFAULTS[k]) p.set(k, st[k]);
+    if (!st.gain) p.set('gain', '0');
+    if (sig) p.set('j', sig);
+    return p.toString();
+  }
+  // URL の引数の文字列を { state, sig } にする．形の違う値は既定に戻す
+  function fromParams(search) {
+    const p = new URLSearchParams(search || '');
+    const g = k => (p.get(k) || '').trim();
+    const num = (k, re) => (re.test(g(k)) ? g(k) : DEFAULTS[k]);
+    const state = {
+      from: g('from'), fromName: clean(p.get('fromName')), to: g('to'), toName: clean(p.get('toName')),
+      date: /^\d{4}-\d{2}-\d{2}$/.test(g('date')) ? g('date') : '',
+      mode: MODES.includes(g('mode')) ? g('mode') : DEFAULTS.mode,
+      time: /^\d{1,2}:\d{2}$/.test(g('time')) ? g('time') : '',
+      prio: PRIOS.includes(g('prio')) ? g('prio') : DEFAULTS.prio,
+      maxtr: num('maxtr', /^(\d{1,2}|unlimited)$/), maxwait: num('maxwait', /^\d{1,4}$/), speed: num('speed', /^\d{2,3}$/),
+      walkonly: num('walkonly', /^\d{1,3}$/), gain: g('gain') !== '0',
+    };
+    return { state, sig: g('j') };
+  }
+
+  // 探索の条件（planner.js の plan に渡す q）．出発・始発・終電はその日の全出発，到着は指定の時刻までに着く上位の候補
+  function makeQuery(st, from, to, nearMaxMin) {
+    const q = {
+      date: st.date, from, to, mode: st.mode, priority: st.prio,
+      maxTransfers: st.maxtr === 'unlimited' ? null : +st.maxtr,
+      maxWaitMin: +st.maxwait,
+      minGainPerTransfer: st.gain ? 3 : 0,
+      walk: { enabled: true, maxMeters: WALK_MAX_METERS, speed: +st.speed },
+      nearMaxMin: nearMaxMin || NEAR_MIN,
+    };
+    if (st.mode === 'arrive' && st.time) q.arrive = st.time;
+    else Object.assign(q, { depart: '00:00', window: 2000, results: 1000 });
+    return q;
+  }
+  // 探す．座標の地点で徒歩 15 分以内に停留所が無ければ，候補の停留所を徒歩 30 分まで広げて探し直す
+  function plan(Planner, net, st, from, to) {
+    const hasCoord = typeof from === 'object' || typeof to === 'object';
+    let q = makeQuery(st, from, to, NEAR_MIN), r = Planner.plan(net, q), far = false;
+    if (r.error === 'unknown-place' && hasCoord) {
+      q = makeQuery(st, from, to, FAR_MAX_MIN); r = Planner.plan(net, q); far = r.error !== 'unknown-place';
+    }
+    return { q, r, far, hasCoord };
+  }
+
+  // 経路の同一性: 乗る便の並び（路線・乗る時刻・降りる停留所）．planner.js の sigOf と同じ形
+  const sigOf = legs => legs.filter(l => l.type === 'trip').map(l => l.routeId + '@' + l.dep + '>' + l.to).join('/');
+  // 探した結果 journeys から sig の経路を取り出す．無ければ（後の便で選び直した経路），一致する所までの経路から
+  // 次の乗車を後の便（Planner.alternatives）でたどって作る．見つからなければ null
+  function findJourney(Planner, net, q, journeys, sig) {
+    const target = sig ? sig.split('/') : [];
+    if (!target.length) return null;
+    const common = j => {
+      const a = sigOf(j.legs).split('/');
+      let n = 0;
+      while (n < a.length && n < target.length && a[n] === target[n]) n++;
+      return { n, full: n === target.length && a.length === target.length };
+    };
+    let best = null, bn = 0;
+    for (const j of journeys) {
+      const c = common(j);
+      if (c.full) return j;
+      if (c.n > bn) { bn = c.n; best = j; }
+    }
+    for (let step = 0; best && step < 10; step++) {
+      const tripLegs = best.legs.map((l, i) => (l.type === 'trip' ? i : -1)).filter(i => i >= 0);
+      const alts = Planner.alternatives(net, q, best, tripLegs[bn - 1], 30);
+      let next = null, nn = bn;
+      for (const a of alts) {
+        const c = common(a);
+        if (c.full) return a;
+        if (c.n > nn) { nn = c.n; next = a; }
+      }
+      if (!next) break;
+      best = next; bn = nn;
+    }
+    return null;
+  }
+
+  // ---- 表示の部品（ブラウザだけで使う）----
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const lang = () => (typeof currentLang !== 'undefined' ? currentLang : 'ja');
+  const dur = m => (m >= 60 ? Math.floor(m / 60) + (lang() === 'ja' ? '時間' : 'h ') : '') + (m % 60) + t('route.min');
+  // 端の地点の名前（出発地・目的地は表示名 endLabel があればそれ）．停留所名は言語に合わせる
+  const placeName = (n, endLabel) => (n === '出発地' ? (endLabel && endLabel.from) || (lang() === 'ja' ? '出発地' : 'Origin')
+    : n === '目的地' ? (endLabel && endLabel.to) || (lang() === 'ja' ? '目的地' : 'Destination') : tStop(n));
+  const pad = n => String(n).padStart(2, '0');
+  // 2026-12-08 → 2026/12/08(火)
+  function dateLabel(ymd) {
+    const [y, m, d] = ymd.split('-').map(Number), dt = new Date(y, m - 1, d);
+    return y + '/' + pad(m) + '/' + pad(d) + '(' + t('header.dow.' + dt.getDay()) + ')';
+  }
+  // 経路の要約の行（所要・乗換・端の徒歩・運賃・歩く方が早い）．一覧と詳細で同じ
+  function metaHtml(j, q, endLabel) {
+    const meta = [`<span class="trip-duration">${esc(dur(j.total))}</span>`];
+    const L = j.legs, aw = L[0].type === 'walk' ? L[0] : null, ew = L.length > 1 && L[L.length - 1].type === 'walk' ? L[L.length - 1] : null;
+    if (j.transfers > 0) meta.push(`<span class="trip-transfers">${esc(t('route.transfers', { n: j.transfers }))}</span>`);
+    else if (!aw && !ew) meta.push(`<span class="trip-duration">${esc(t('route.direct'))}</span>`);
+    if (aw) meta.push(`<span class="rt-walkmeta">${esc(t('route.walkBoard', { n: aw.minutes, s: placeName(L[1].from, endLabel) }))}</span>`);
+    if (ew) meta.push(`<span class="rt-walkmeta">${esc(t('route.walkAlight', { n: ew.minutes, s: placeName(ew.from, endLabel) }))}</span>`);
+    if (j.fare !== null) meta.push(`<span class="trip-duration">${j.fare}${esc(t('route.yen'))}</span>`);
+    if (q.walkOnly && j.total > q.walkOnly.minutes) meta.push(`<span class="rt-warn">${esc(t('route.slowerThanWalk'))}</span>`);
+    return meta.join('');
+  }
+
+  const api = { DEFAULTS, NEAR_MIN, FAR_MAX_MIN, WALK_MAX_METERS, toParams, fromParams, makeQuery, plan, sigOf, findJourney,
+    esc, dur, placeName, dateLabel, metaHtml };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.RouteCommon = api;
+})(typeof window !== 'undefined' ? window : this);
