@@ -101,7 +101,7 @@
 /* 日時のボタン（押すとポップアップ）*/
 .rt-whenfield{display:flex;flex-direction:column;gap:3px}
 .rt-whenfield>span{font-size:.85rem;font-weight:600;color:var(--text-secondary)}
-#rt-when-text{white-space:pre}
+#rt-when-text{display:flex;gap:1em}   /* 日付と時刻の間は空白の文字でなく間隔で空ける（字体で幅が変わらない） */
 .rt-when{display:flex;align-items:center;justify-content:space-between;gap:8px;height:44px;padding:0 12px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--card);color:var(--text);font-size:.95rem;cursor:pointer;text-align:left;width:100%}
 .rt-when svg{color:var(--text-secondary);flex-shrink:0}
 /* 日時のポップアップ */
