@@ -415,3 +415,17 @@ test('到着地の徒歩: 片方向だけの接続でも，隣の停留所→到
   Planner._addNeighbors(dst0, walks, true);
   assert.deepEqual(dst0.map(x => x.p), [0]);     // 1→0 の接続は無いため，到着地 0 には足さない
 });
+
+test('遠い地点: 徒歩 15 分以内に停留所が無い座標は nearMaxMin: 30 で候補が見つかり，50 分の地点は見つからない', async () => {
+  const net = await getNet(); await net.ensureDate(WK);
+  const q = to => ({ date: WK, from: 'JAIST', to, depart: '00:00', window: 2000, results: 1000 });
+  const uogashi = { lat: 36.5626256, lon: 136.6203741 };   // JAIST MAP のピン「魚がし食堂東力店」（西金沢駅まで直線 約 1050 m）
+  assert.equal(Planner.plan(net, q(uogashi)).error, 'unknown-place');
+  const r = Planner.plan(net, Object.assign(q(uogashi), { nearMaxMin: 30 }));
+  assert.ok(r.journeys.length > 0);
+  const last = r.journeys[0].legs[r.journeys[0].legs.length - 1];
+  assert.equal(last.type, 'walk'); assert.equal(last.to, '目的地');
+  assert.ok(last.minutes > 15 && last.minutes <= 30, 'minutes ' + last.minutes);
+  const gyunyu = { lat: 36.481909, lon: 136.577027 };   // JAIST MAP のピン「牛乳村夢番地」（三ツ口まで直線 約 3.1 km）
+  assert.equal(Planner.plan(net, Object.assign(q(gyunyu), { nearMaxMin: 30 })).error, 'unknown-place');
+});

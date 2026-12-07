@@ -34,6 +34,8 @@
     'route.jump': '時刻へ移動', 'route.here': '現在地', 'route.hereLabel': '現在地', 'route.hereWait': '現在地を取得中…',
     'route.hereErr': '現在地を取得できませんでした（位置情報の許可を確認してください）', 'route.hereUnsupported': 'この端末では現在地を取得できません',
     'route.noNearby': '近くに停留所がありません（徒歩 15 分以内）',
+    'route.farStops': '徒歩 15 分以内に停留所が無いため，徒歩 30 分以内の停留所から探しました．',
+    'route.noNearbyFar': '徒歩 30 分以内に停留所がありません．', 'route.gmaps': 'Google マップで経路を見る',
     'route.walkBoard': '徒歩${n}分・${s}から乗車', 'route.walkAlight': '${s}で降りて徒歩${n}分',
     'route.altBtn': '後の便', 'route.altNone': '乗換の時刻以降に選べる便がありません', 'route.altArr': '着',
   });
@@ -67,6 +69,8 @@
     'route.jump': 'Jump to time', 'route.here': 'My location', 'route.hereLabel': 'My location', 'route.hereWait': 'Getting your location…',
     'route.hereErr': 'Could not get your location (check the location permission)', 'route.hereUnsupported': 'Location is not available on this device',
     'route.noNearby': 'No stop within a 15-minute walk',
+    'route.farStops': 'No stop within a 15-minute walk, so routes from stops within a 30-minute walk are shown.',
+    'route.noNearbyFar': 'No stop within a 30-minute walk.', 'route.gmaps': 'Open directions in Google Maps',
     'route.walkBoard': 'Walk ${n} min, board at ${s}', 'route.walkAlight': 'Get off at ${s}, walk ${n} min',
     'route.altBtn': 'Later trips', 'route.altNone': 'No later trips from this transfer', 'route.altArr': 'arr.',
   });
@@ -78,6 +82,10 @@
   let net = null, places = [];
   let urlDepart = null, urlArrive = null;
   let herePos = null;   // 「現在地」ボタンで取った座標（保存せず，入力欄には「現在地」の印だけを置く）
+  const labeled = new Map();   // 表示名 → 座標（URL の toName・fromName．入力欄には表示名を置く）
+  const FAR_MAX_MIN = 30;       // 徒歩 15 分以内に停留所が無い地点だけ，候補の停留所をこの分まで広げる
+  let nearMin = 15;             // 今の検索の候補の停留所までの徒歩の上限（分）
+  let endLabel = { from: null, to: null };   // 結果の「出発地」「目的地」の代わりに表示する名前
   let cur = null;       // 今の一覧: { journeys, date, q, noWalk }   // URL 引数の時刻（最初の検索だけに使う）
 
   // ---- 日付・時刻 ----
@@ -113,6 +121,7 @@
     const s = text.trim();
     const m = /^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)$/.exec(s);
     if (m) return { lat: +m[1], lon: +m[2] };
+    if (labeled.has(s)) return labeled.get(s);
     if (herePos && s === t('route.hereLabel')) return herePos;
     if (places.includes(s)) return s;
     const low = s.toLowerCase();
@@ -128,6 +137,7 @@
     try {
       localStorage.setItem(MEMORY_KEY, JSON.stringify({
         from: $('rt-from').value, to: $('rt-to').value, dateOffset: $('rt-date').selectedIndex,
+        labeled: [$('rt-from').value, $('rt-to').value].filter(v => labeled.has(v)).map(v => [v, labeled.get(v)]),
         prio: $('rt-prio').value,
         maxtr: $('rt-maxtr').value, speed: $('rt-speed').value,
         maxwait: $('rt-maxwait').value, gain: $('rt-gain').checked,
@@ -139,6 +149,7 @@
     try {
       const v = JSON.parse(localStorage.getItem(MEMORY_KEY) || 'null');
       if (!v || Date.now() - v.savedAt > MEMORY_TTL_MIN * 60000 || v.savedDate !== ymd(nowDate())) return false;
+      (v.labeled || []).forEach(([k, c]) => labeled.set(k, c));
       $('rt-from').value = v.from === t('route.hereLabel') ? '' : (v.from || ''); $('rt-to').value = v.to || '';
       if (v.dateOffset >= 0 && v.dateOffset < $('rt-date').options.length) $('rt-date').selectedIndex = v.dateOffset;
       for (const [id, key] of [['rt-prio', 'prio'], ['rt-maxtr', 'maxtr'], ['rt-speed', 'speed'], ['rt-maxwait', 'maxwait']]) {
@@ -150,19 +161,24 @@
     } catch (e) { return false; }
   }
 
-  // ---- URL 引数（マップアプリなどからの起動）----
-  // ?from=名前|緯度,経度 &to=… &date=YYYY-MM-DD &depart=HH:MM | &arrive=HH:MM &prio=time|transfers|wait|ride|fare &auto=1
+  // ---- URL 引数（JAIST MAP などからの起動．読み取りは route-query.js，仕様は docs/map-integration.md）----
+  // ?to=名前|緯度,経度 &toName=表示名 &from=名前|緯度,経度|here（省略時は JAIST）&fromName=… &date=YYYY-MM-DD
+  // &depart=HH:MM | &arrive=HH:MM &prio=time|transfers|wait|ride|fare &auto=0（自動で探さない）
+  // 戻り値: 引数が無ければ null，あれば RouteQuery.parse の結果
   function applyUrlParams() {
-    const q = new URLSearchParams(location.search);
-    if (![...q.keys()].length) return false;
-    if (q.get('from')) $('rt-from').value = q.get('from');
-    if (q.get('to')) $('rt-to').value = q.get('to');
-    if (q.get('date') && [...$('rt-date').options].some(o => o.value === q.get('date'))) $('rt-date').value = q.get('date');
+    const u = RouteQuery.parse(location.search);
+    if (!u) return null;
+    const put = (id, p) => {
+      if (!p || p.kind === 'here') return;   // 現在地は起動の最後に取得する
+      if (p.kind === 'coord' && p.label) { labeled.set(p.label, p.value); $(id).value = p.label; return; }
+      $(id).value = p.kind === 'coord' ? p.value.lat + ',' + p.value.lon : p.value;
+    };
+    put('rt-from', u.from); put('rt-to', u.to);
+    if (u.date && [...$('rt-date').options].some(o => o.value === u.date)) $('rt-date').value = u.date;
     // 画面は選んだ日の経路の一覧．depart= はその時刻の位置まで移る目印，arrive= は最初の 1 回だけ到着指定で探す
-    urlDepart = /^\d{1,2}:\d{2}$/.test(q.get('depart') || '') ? q.get('depart') : null;
-    urlArrive = /^\d{1,2}:\d{2}$/.test(q.get('arrive') || '') ? q.get('arrive') : null;
-    if (q.get('prio') && [...$('rt-prio').options].some(o => o.value === q.get('prio') && !o.disabled)) $('rt-prio').value = q.get('prio');
-    return q.get('from') && q.get('to') && q.get('auto') !== '0';
+    urlDepart = u.depart; urlArrive = u.arrive;
+    if (u.prio && [...$('rt-prio').options].some(o => o.value === u.prio && !o.disabled)) $('rt-prio').value = u.prio;
+    return u;
   }
 
   // ---- 現在地（探索は端末の中で完結し，座標は送らない・保存しない）----
@@ -186,6 +202,7 @@
       maxWaitMin: +$('rt-maxwait').value,
       minGainPerTransfer: $('rt-gain').checked ? 3 : 0,
       walk: { enabled: true, maxMeters: WALK_MAX_METERS, speed: +$('rt-speed').value },
+      nearMaxMin: nearMin,
     };
   }
 
@@ -197,6 +214,7 @@
     if (!from) { st.textContent = t('route.unknownPlace', { name: $('rt-from').value }); return; }
     if (!to) { st.textContent = t('route.unknownPlace', { name: $('rt-to').value }); return; }
     const date = $('rt-date').value;
+    nearMin = 15;
     st.textContent = t('route.loading');
     try { await net.ensureDate(date); } catch (e) { st.textContent = t('route.dayErr'); return; }
     const o = options();
@@ -204,9 +222,20 @@
     // 時刻は指定させず，選んだ日の全出発を一覧にする（到着指定の URL 引数だけは最初の 1 回その時刻で探す）
     const arriveAt = urlArrive; urlArrive = null;
     if (arriveAt) q.arrive = arriveAt; else Object.assign(q, { depart: '00:00', window: 2000, results: 1000 });
-    const r = Planner.plan(net, q);
+    endLabel = { from: labeled.has($('rt-from').value.trim()) ? $('rt-from').value.trim() : null, to: labeled.has($('rt-to').value.trim()) ? $('rt-to').value.trim() : null };
+    let r = Planner.plan(net, q), far = false;
+    const hasCoord = typeof from === 'object' || typeof to === 'object';
+    if (r.error === 'unknown-place' && hasCoord) {
+      // 徒歩 15 分以内に停留所が無い地点（JAIST MAP の遠いピンなど）は，候補の停留所を徒歩 30 分まで広げる
+      nearMin = q.nearMaxMin = FAR_MAX_MIN;
+      r = Planner.plan(net, q); far = r.error !== 'unknown-place';
+    }
     if (r.error === 'unknown-place') {
-      st.textContent = (typeof from === 'object' || typeof to === 'object') ? t('route.noNearby') : t('route.unknownPlace', { name: $('rt-from').value + ' / ' + $('rt-to').value });
+      st.textContent = hasCoord ? t('route.noNearbyFar') : t('route.unknownPlace', { name: $('rt-from').value + ' / ' + $('rt-to').value });
+      // 行き先が座標（現在地を除く）なら Google マップの経路を案内する．現在地の座標は外へ送らない
+      if (hasCoord && typeof to === 'object' && to !== herePos) {
+        out.innerHTML = '<p class="rt-note"><a href="' + esc(RouteQuery.googleTransitUrl(to)) + '" target="_blank" rel="noopener">' + esc(t('route.gmaps')) + '</a></p>';
+      }
       return;
     }
     // 今日は今の時刻（depart= があればその時刻）より前の出発を薄くし，最初の候補へ移る
@@ -217,8 +246,10 @@
     const remain = ref === null ? 0 : r.journeys.filter(j => j.dep >= ref).length;
     st.textContent = !r.journeys.length ? '' : arriveAt ? t('route.count', { n: r.count, m: r.journeys.length })
       : ref === null ? t('route.countDay', { n: r.journeys.length }) : t('route.countDayNow', { n: r.journeys.length, m: remain, t: refStr });
-    if (!r.journeys.length) { out.innerHTML = '<p class="rt-note">' + esc(await noneMessage(r, date)) + '</p>'; saveMemory(); return; }
-    if (r.widened) out.innerHTML = '<p class="rt-note">' + esc(t('route.why.window', { t: Planner.fmtTime(r.edge) })) + '</p>';
+    const farNote = far ? '<p class="rt-note">' + esc(t('route.farStops')) + '</p>' : '';
+    if (!r.journeys.length) { out.innerHTML = farNote + '<p class="rt-note">' + esc(await noneMessage(r, date)) + '</p>'; saveMemory(); return; }
+    out.innerHTML = farNote;
+    if (r.widened) out.innerHTML += '<p class="rt-note">' + esc(t('route.why.window', { t: Planner.fmtTime(r.edge) })) + '</p>';
     // 徒歩を使う候補には，徒歩なしの最良との差を添える
     let noWalk = null;
     if (o.walk.enabled && r.journeys.some(j => j.legs.some(l => l.type === 'walk' && l.from !== '出発地' && l.to !== '目的地'))) {
@@ -316,7 +347,7 @@
 
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const dur = m => (m >= 60 ? Math.floor(m / 60) + (currentLang === 'ja' ? '時間' : 'h ') : '') + (m % 60) + t('route.min');
-  const placeName = n => (n === '出発地' ? (currentLang === 'ja' ? '出発地' : 'Origin') : n === '目的地' ? (currentLang === 'ja' ? '目的地' : 'Destination') : tStop(n));
+  const placeName = n => (n === '出発地' ? endLabel.from || (currentLang === 'ja' ? '出発地' : 'Origin') : n === '目的地' ? endLabel.to || (currentLang === 'ja' ? '目的地' : 'Destination') : tStop(n));
 
   // 徒歩の根拠: road=OSM の歩行者の道のり，approx=直線距離からの概算，fixed=個別に決めた値
   function walkBasis(l) {
@@ -425,8 +456,8 @@
     places = [...set].sort((a, b) => a.localeCompare(b, 'ja'));
     fillStops(); updateFareOption(!!net.fares);
     $('rt-status').textContent = '';
-    const fromUrl = applyUrlParams();
-    if (!fromUrl) restoreMemory();
+    const u = applyUrlParams();
+    if (!u) restoreMemory();
     RoutePicker.init({
       getNet: () => net, getDate: () => $('rt-date').value,
       apply: (which, name) => { const el = $(which === 'from' ? 'rt-from' : 'rt-to'); el.value = name; saveMemory(); },
@@ -436,8 +467,8 @@
     document.querySelectorAll('#rt-form select, #rt-form input').forEach(el => el.addEventListener('change', saveMemory));
     $('rt-jump').addEventListener('change', () => { if ($('rt-from').value && $('rt-to').value) search(); });
     $('rt-here').addEventListener('click', useHere);
-    const hasParams = [...new URLSearchParams(location.search).keys()].length > 0;
-    if (fromUrl || (!hasParams && $('rt-from').value && $('rt-to').value)) search();
+    if (u && u.from && u.from.kind === 'here') useHere();   // from=here: 位置情報の許可を求め，取れたら探す
+    else if (u ? u.auto : $('rt-from').value && $('rt-to').value) search();
     window.JaistRoute = { plan: q => Planner.plan(net, q), net, Planner };
   }
   init();

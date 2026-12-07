@@ -7,7 +7,7 @@
 | 項目 | 状態 |
 |---|---|
 | 探索 | RAPTOR（乗車回数ごとの最早到着）を出発時刻ごとに繰り返す．5 条件（早：到着時刻順・楽：乗換回数順・安：安い順・待ち時間順・乗車時間順．値は time・transfers・fare・wait・ride）の並べ替え，乗換上限（0〜5・無制限），徒歩の乗換，出発／到着指定 |
-| 試験 | `node --test tests/planner.test.js`（12 件）．全探索との突合 150 組一致．既存 6 経路の旧探索の結果は，新探索で全件説明できる（7 組） |
+| 試験 | `node --test tests/planner.test.js tests/route-query.test.js`（探索と URL 引数）．全探索との突合 150 組一致．既存 6 経路の旧探索の結果は，新探索で全件説明できる（7 組） |
 | 速度（Node） | 探索 1 回 約 6〜10 ms（スマホ実機は未計測） |
 | 金額の条件 | `data/fares.json`（`docs/fares.md`．大人・現金・片道）を読んで有効．のみバス同士の乗継は 2 本目を無料として計算．区間の運賃が未登録（空港バスの途中停留所どうし等）の経路は金額なし |
 | 地図の線 | 2026-10-09 点検．`route.html` の地図は停留所を直線で結んでいたため，道・線路に沿う形（`data/route/shapes.json`）に改めた．結果は下の「地図の線の点検」 |
@@ -39,7 +39,7 @@
 route.html?from=JAIST&to=金沢駅&date=2026-10-10&arrive=18:30&prio=time&auto=1
 ```
 
-`from`・`to` は停留所名か `緯度,経度`（座標は徒歩 15 分以内の近い 5 停留所を候補にする）．`depart=HH:MM` または `arrive=HH:MM`，`prio=time|transfers|wait|ride|fare`．
+`from`・`to` は停留所名か `緯度,経度`（座標は徒歩 15 分以内の近い 5 停留所を候補にする）．JAIST MAP からの起動の引数（`toName`・`from` の省略・`here`・遠い地点）は [map-integration.md](map-integration.md) の 3 章．`depart=HH:MM` または `arrive=HH:MM`，`prio=time|transfers|wait|ride|fare`．
 
 画面に時刻の入力欄は無く，選んだ日の全出発（`depart: '00:00'`・`window: 2000`・`results: 1000`）を表示順で一覧にする．今日は今の時刻より前の出発を薄くして最初の候補へ移る．`depart=` はその時刻を今の時刻の代わりに使い，`arrive=` は最初の 1 回だけ到着指定で探す（従来どおり上位 5 件）．2026-10-09 の測定（Node．1 日分の探索）: JAIST→金沢駅 22 件 77 ms，JAIST→小松空港（乗換無制限・待ち時間順）11 件 64 ms，金沢駅→加賀温泉駅（乗換無制限・乗車時間順）31 件 80 ms．
 

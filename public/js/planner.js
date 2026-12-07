@@ -18,6 +18,7 @@
     walk: { enabled: true, maxMeters: 400, speed: 80, margin: 2, detour: 1.3 },
     minGainPerTransfer: 3,  // 乗換 1 回増えるごとに，これ以上短縮しない候補は除く（0 で無効）
     priority: 'time',       // time | transfers | wait | ride | fare
+    nearMaxMin: 15,         // 座標で指定した地点から候補にする停留所までの徒歩の上限（分）
   };
   const UNLIMITED_ROUNDS = 8;
   const DAY = 1440;
@@ -424,13 +425,13 @@
 
   // ---------- 探索（公開）----------
   // q: { date, from, to, depart|arrive ('HH:MM'), priority, maxTransfers, walk:{...}, results, window, maxWaitMin }
-  //   from / to: 停留所名 | {lat, lon} | 配列（複数候補）．座標は徒歩 15 分以内の近い 5 つを候補にする
+  //   from / to: 停留所名 | {lat, lon} | 配列（複数候補）．座標は徒歩 nearMaxMin 分（既定 15）以内の近い 5 つを候補にする
   function plan(net, q) {
     const o = Object.assign({}, DEFAULTS, q);
     o.walk = Object.assign({}, DEFAULTS.walk, q.walk || {});
     const day = net.day(q.date);
     const walks = buildWalks(day, o.walk);
-    const src = resolvePlaces(day, q.from, o.walk), dst = resolvePlaces(day, q.to, o.walk);
+    const src = resolvePlaces(day, q.from, o.walk, o.nearMaxMin), dst = resolvePlaces(day, q.to, o.walk, o.nearMaxMin);
     if (!src.length || !dst.length) return { apiVersion: API_VERSION, date: q.date, journeys: [], error: 'unknown-place' };
     // 停留所名で指定した出発地・到着地は，徒歩の上限（既定 400 m）以内の隣の停留所も候補にする
     addNeighbors(src, walks, false); addNeighbors(dst, walks, true);
@@ -584,7 +585,7 @@
     list.push(...add);
   }
 
-  function resolvePlaces(day, spec, w) {
+  function resolvePlaces(day, spec, w, nearMaxMin) {
     const arr = Array.isArray(spec) ? spec : [spec];
     const out = new Map();
     for (const s of arr) {
@@ -597,7 +598,7 @@
           if (!c) return;
           const d = distM(s, c);
           const m = Math.max(1, Math.ceil((d * w.detour) / w.speed));
-          if (m <= 15) cand.push({ p: i, walk: m, d });
+          if (m <= nearMaxMin) cand.push({ p: i, walk: m, d });
         });
         cand.sort((a, b) => a.d - b.d).slice(0, 5).forEach(c => out.set(c.p, Math.min(c.walk, out.has(c.p) ? out.get(c.p) : Infinity)));
       }
