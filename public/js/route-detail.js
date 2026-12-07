@@ -20,8 +20,12 @@
     const n = nowDate();
     $('header-time').textContent = pad(n.getHours()) + ':' + pad(n.getMinutes());
   }
+  // 状態の文．言語を切り替えたときに引き直せるよう，訳語のキーを覚えておく（文が無ければ null）
+  let statusKey = null, failed = false;
+  function setStatus(key) { statusKey = key; $('rd-status').textContent = key ? t(key) : ''; }
   function fail(key) {
-    $('rd-status').textContent = t(key);
+    failed = true;
+    setStatus(key);
     $('rd-body').innerHTML = '<p class="rt-note"><a href="route.html">' + esc(t('route.detail.toList')) + '</a></p>';
   }
 
@@ -150,7 +154,7 @@
       try { await netReady; } catch (e) { /* 下で何もしない */ }
       b.removeAttribute('aria-busy');
       if (!b.isConnected) return;
-      if (!net) { $('rd-status').textContent = t('route.dayErr'); return; }
+      if (!net) { setStatus('route.dayErr'); return; }
     }
     const alts = Planner.alternatives(net, q, journey, k, 5);
     const el = document.createElement('div'); el.className = 'rt-alts';
@@ -196,7 +200,7 @@
       try { await Promise.all([loadLeaflet(), netReady]); } catch (e) { /* 下で判定する */ }
       b.removeAttribute('aria-busy');
       if (!b.isConnected || card.querySelector('.jm-wrap')) return;
-      if (!net) { $('rd-status').textContent = t('route.dayErr'); return; }
+      if (!net) { setStatus('route.dayErr'); return; }
       if (typeof L === 'undefined') { b.remove(); return; }   // 地図の部品を取得できない（通信の不調など）
       const box = document.createElement('div'); box.className = 'jm-wrap';
       card.appendChild(box); b.setAttribute('aria-expanded', 'true');
@@ -210,13 +214,7 @@
   // 戻る: 一覧から開いたときは履歴で戻り（一覧の位置もそのまま），共有などで直接開いたときは同じ条件の検索の画面を開く
   function bindBack() {
     const a = $('rd-back');
-    const p = new URLSearchParams();
-    p.set('from', state.from); if (state.fromName) p.set('fromName', state.fromName);
-    p.set('to', state.to); if (state.toName) p.set('toName', state.toName);
-    if (state.date) p.set('date', state.date);
-    if (state.mode === 'arrive' && state.time) p.set('arrive', state.time);
-    if (state.prio !== 'time') p.set('prio', state.prio);
-    a.href = 'route.html?' + p.toString();
+    a.href = 'route.html?' + RouteCommon.listParams(state);   // 始発・終電と詳細設定も同じ一覧に戻す
     a.addEventListener('click', e => {
       let fromList = false;
       try { const r = new URL(document.referrer); fromList = r.origin === location.origin && /\/route\.html$/.test(r.pathname); } catch (err) { /* 直接開いた */ }
@@ -225,16 +223,18 @@
   }
 
   // 言語切替の再描画（i18n.js の refreshUI を上書き）
+  // 固定の文の訳（applyStaticTranslations）は setLang が先に行う
   window.refreshUI = function () {
-    applyStaticTranslations();
-    if (journey) { $('rd-status').textContent = ''; render(); }
+    if (failed) { fail(statusKey); return; }
+    setStatus(statusKey);
+    if (journey) render();
   };
 
   async function init() {
     initSettingsDropdown();
     applyStaticTranslations();
     updateClock(); setInterval(updateClock, 10000);
-    $('rd-status').textContent = t('route.detail.loading');
+    setStatus('route.detail.loading');
     const p = RouteCommon.fromParams(location.search);
     state = p.state;
     if (!state.from || !state.to || !state.date || !p.sig) { fail('route.detail.bad'); return; }
@@ -250,7 +250,7 @@
     const pass = state.from === 'here' ? null : RouteCommon.handoffTake(sessionStorage, location.search.replace(/^\?/, ''), Date.now());
     if (pass && RouteCommon.sigOf(pass.journey.legs) === p.sig) {
       journey = pass.journey; q = pass.q; stopKinds = pass.kinds;
-      $('rd-status').textContent = '';
+      setStatus(null);
       render();
       netReady = loadNet().then(fillNoWalk);
       netReady.catch(() => { /* 後の便・地図を押したときに知らせる */ });
@@ -258,7 +258,7 @@
     }
     netReady = loadNet();
     try { await netReady; } catch (e) { fail('route.dayErr'); return; }
-    if (state.from === 'here') $('rd-status').textContent = t('route.hereWait');
+    if (state.from === 'here') setStatus('route.hereWait');
     const [from, to] = await Promise.all([resolvePlace(state.from), resolvePlace(state.to)]);
     if (!from || !to) { fail(state.from === 'here' && !from ? 'route.hereErr' : 'route.detail.missing'); return; }
     const pr = RouteCommon.plan(Planner, net, state, from, to);
@@ -267,7 +267,7 @@
     q.walkOnly = Planner.walkOnly(net, { date: state.date, from, to, walk: q.walk, walkOnlyMaxMin: +state.walkonly });
     journey = RouteCommon.findJourney(Planner, net, q, pr.r.journeys, p.sig);
     if (!journey) { fail('route.detail.missing'); return; }
-    $('rd-status').textContent = '';
+    setStatus(null);
     render();
   }
   init();

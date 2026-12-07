@@ -7,6 +7,12 @@
 1. 一覧から渡した経路で出した詳細ページと，受け渡しを消して探し直した詳細ページの HTML が同じ（5 つの検索 × 3 行）．
 2. 「現在地」で探した後に言語を切り替えても，一覧が消えない（入力欄の印は新しい言語の表示名になる）．
 3. 一覧のページで，最初の一覧が出た後に残りの日の組み立てが 1 つの長い処理（200 ms 以上）にならない．
+4. 一覧の条件（表示順）を変えると URL に残り，詳細ページの戻り先に始発・終電と詳細設定が入る．
+5. 運賃の表が無いとき，テーマを切り替えても運賃のタブの「準備中」が残る．
+6. 読み込み中に言語を切り替えると，状態の文が新しい言語になる．
+7. 開いたまま 0 時を過ぎると，日付の選択肢の今日と見出しの日付が新しい日になり，選んでいた日はそのまま．
+8. 入れ替えのボタンで，直近の選択の記憶も入れ替わる．
+9. 位置情報を待つ間に出発欄を書き換えると，その入力を「現在地」で上書きしない．URL の from=here&auto=0 では探さない．
 
 使い方: uv run tools/ui/flows.py --exe <chrome-headless-shell のパス> [public のパス]
 """
@@ -86,6 +92,111 @@ async def check_long_task(br, pw, base):
     return [] if not after else [f'一覧が出た後に長い処理 {after} ms']
 
 
+async def page(br, pw, **kw):
+    c = await br.new_context(**pw.devices['Pixel 7'], locale='ja-JP', **kw)
+    return c, await c.new_page()
+
+
+async def check_url_and_back(br, pw, base):
+    bad = []
+    c, p = await page(br, pw)
+    await p.goto(base + 'route.html?from=JAIST&to=' + urllib.parse.quote('金沢駅'))
+    await p.wait_for_selector('.rt-j', timeout=20000)
+    await p.click('#rt-tabs .rt-tab[data-prio="transfers"]')
+    await p.wait_for_timeout(500)
+    if 'prio=transfers' not in p.url:
+        bad.append('表示順を変えても URL に残らない: ' + p.url.split('?')[1])
+    await p.goto(base + 'route-detail.html?from=JAIST&to=' + urllib.parse.quote('金沢駅') + '&date=2026-12-08&mode=last&maxtr=1&gain=0&j=x')
+    await p.wait_for_selector('#rd-back[href*="route.html"]', state='attached', timeout=20000)
+    href = await p.get_attribute('#rd-back', 'href')
+    if not all(x in href for x in ('mode=last', 'maxtr=1', 'gain=0')):
+        bad.append('詳細ページの戻り先に条件が抜ける: ' + href)
+    await c.close()
+    return bad
+
+
+async def check_fare_theme(br, pw, base):
+    c, p = await page(br, pw)
+    await p.route('**/data/fares.json*', lambda r: r.fulfill(status=404, body=''))
+    await p.goto(base + 'route.html?from=JAIST&to=' + urllib.parse.quote('金沢駅'))
+    await p.wait_for_selector('.rt-j', timeout=20000)
+    before = await p.text_content('#rt-tab-fare small')
+    await p.click('#settings-dropdown-btn')
+    await p.click('.settings-option[data-setting="theme"][data-value="dark"]')
+    await p.wait_for_timeout(300)
+    after = await p.text_content('#rt-tab-fare small')
+    await c.close()
+    return [] if before == after == '準備中' else [f'運賃の表が無いときのタブの文が テーマ切替の前 {before}，後 {after}']
+
+
+async def check_loading_lang(br, pw, base):
+    c, p = await page(br, pw)
+
+    async def slow(r):
+        await asyncio.sleep(2)
+        await r.continue_()
+    await p.route('**/data/route/version.json*', slow)
+    await p.goto(base + 'route.html?from=JAIST&to=' + urllib.parse.quote('金沢駅'), wait_until='domcontentloaded')
+    await p.wait_for_function("() => typeof setLang === 'function' && document.getElementById('rt-status').textContent")
+    await p.evaluate("setLang('en')")
+    txt = await p.text_content('#rt-status')
+    await c.close()
+    return [] if txt == 'Loading timetables…' else [f'読み込み中に言語を切り替えた後の状態の文: {txt}']
+
+
+async def check_midnight(br, pw, base):
+    import datetime
+    c, p = await page(br, pw)
+    await p.clock.install(time=datetime.datetime(2026, 12, 8, 23, 59, 50))
+    await p.goto(base + 'route.html?from=JAIST&to=' + urllib.parse.quote('金沢駅'))
+    await p.wait_for_selector('.rt-j', timeout=20000)
+    sel0 = await p.input_value('#rt-date')
+    await p.clock.fast_forward('00:30')
+    await p.wait_for_timeout(500)
+    today = await p.evaluate("document.getElementById('rt-date').options[7].value")
+    sel1 = await p.input_value('#rt-date')
+    head = await p.text_content('#header-date')
+    await c.close()
+    ok = sel0 == sel1 == '2026-12-08' and today == '2026-12-09' and head.strip() == '12/9'
+    return [] if ok else [f'0 時を過ぎた後: 選んだ日 {sel0}→{sel1}，今日の選択肢 {today}，見出し {head}']
+
+
+async def check_swap(br, pw, base):
+    c, p = await page(br, pw)
+    await p.goto(base + 'route.html?from=JAIST&to=' + urllib.parse.quote('金沢駅'))
+    await p.wait_for_selector('.rt-j', timeout=20000)
+    await p.click('#rt-swap')
+    mem = await p.evaluate("JSON.parse(localStorage.getItem('routeLastSelection'))")
+    await c.close()
+    return [] if mem['from'] == '金沢駅' and mem['to'] == 'JAIST' else [f"入れ替えた後の記憶: {mem['from']} → {mem['to']}"]
+
+
+# 位置情報の応答を 1.5 秒遅らせる（待つ間の操作を確かめるため）
+SLOW_GEO = """navigator.geolocation.getCurrentPosition = (ok) => setTimeout(() => ok({ coords: { latitude: 36.4446, longitude: 136.5925 } }), 1500);"""
+
+
+async def check_here_wait(br, pw, base):
+    bad = []
+    c, p = await page(br, pw)
+    await c.add_init_script(SLOW_GEO)
+    await p.goto(base + 'route.html?to=' + urllib.parse.quote('金沢駅') + '&auto=0')
+    await p.wait_for_function('() => window.JaistRoute')
+    await p.click('#rt-here')
+    await p.fill('#rt-from', '小松駅')
+    await p.wait_for_timeout(2500)
+    v = await p.input_value('#rt-from')
+    if v != '小松駅':
+        bad.append(f'位置を待つ間に書いた出発欄が {v} になる')
+    await p.goto(base + 'route.html?from=here&to=' + urllib.parse.quote('金沢駅') + '&auto=0')
+    await p.wait_for_function('() => window.JaistRoute')
+    await p.wait_for_timeout(2500)
+    n = await p.locator('.rt-j').count()
+    if n:
+        bad.append(f'from=here&auto=0 で {n} 件を探した')
+    await c.close()
+    return bad
+
+
 async def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--exe', required=True)
@@ -98,6 +209,8 @@ async def main():
         n, bad = await check_handoff(br, pw, base)
         bad += await check_here_lang(br, pw, base)
         bad += await check_long_task(br, pw, base)
+        for f in (check_url_and_back, check_fare_theme, check_loading_lang, check_midnight, check_swap, check_here_wait):
+            bad += await f(br, pw, base)
         await br.close()
     for b in bad:
         print('NG', b)

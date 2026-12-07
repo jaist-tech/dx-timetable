@@ -51,7 +51,8 @@
 /* 停留所の一覧（stop-suggest.js）．入力欄の下に重ねて開き，指で送れる高さの行にする */
 .stop-suggest{position:absolute;top:calc(100% + 4px);left:0;right:0;z-index:1500;max-height:min(50vh,320px);overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;background:var(--card);border:1px solid var(--border);border-radius:var(--radius-sm);box-shadow:0 6px 18px rgba(0,0,0,.18)}
 .stop-suggest[hidden]{display:none}
-.stop-suggest-item{display:flex;align-items:baseline;gap:8px;min-height:44px;padding:10px 14px;box-sizing:border-box;font-size:.95rem;color:var(--text);cursor:pointer;border-bottom:1px solid var(--border)}
+/* 文字は上下の余白で --lift だけ上げる．行の高さは整数の px にし，下の行ほど文字の位置の丸め方が変わって上下にずれるのを防ぐ（本文の 1.7 倍のままでは 46.83 px になる） */
+.stop-suggest-item{display:flex;align-items:baseline;gap:8px;min-height:44px;padding:calc(10px - var(--lift)) 14px calc(10px + var(--lift));line-height:26px;box-sizing:border-box;font-size:.95rem;color:var(--text);cursor:pointer;border-bottom:1px solid var(--border)}
 .stop-suggest-item:last-child{border-bottom:none}
 .stop-suggest-item small{font-size:.75rem;color:var(--text-secondary);white-space:nowrap;flex-shrink:0}   /* 添え字（J-MAP・日本語名）は折り返さず，名前の側を折り返す */
 .stop-suggest-item.current{font-weight:700;color:var(--primary)}
@@ -59,7 +60,7 @@
 .rt-pick{flex:0 0 auto;border:1px solid var(--border);background:var(--bg);color:var(--primary);border-radius:var(--radius-sm);width:44px;height:44px;display:flex;align-items:center;justify-content:center;cursor:pointer}
 
 /* 経路の地図（journey-map.js） */
-.rt-mapbtn{margin-left:auto;border:1px solid var(--border);background:none;color:var(--text-secondary);border-radius:8px;padding:4px 8px;cursor:pointer;display:inline-flex;align-items:center}
+.rt-mapbtn{margin:8px 0 0;border:1px solid var(--border);background:none;color:var(--text-secondary);border-radius:8px;padding:4px 8px;cursor:pointer;display:inline-flex;align-items:center}
 .rt-mapbtn[aria-expanded=true]{color:var(--primary,#1565C0);border-color:currentColor}
 .jm-wrap{margin-top:8px}
 .jm-map{height:260px;border-radius:8px;overflow:hidden}
@@ -81,7 +82,6 @@
 .rt-detail{position:relative;padding:12px 16px}
 #rd-status:empty{display:none}
 .rt-sum{font-size:.78rem;color:var(--text-secondary);margin-top:8px}
-.rt-detail .rt-mapbtn{margin:8px 0 0}
 
 /* 徒歩の乗車・降車の添え書き */
 .rt-walkmeta{font-size:.78rem;color:var(--text-secondary)}
@@ -124,7 +124,8 @@
 .wheel::-webkit-scrollbar{display:none}
 .wheel:focus-visible{box-shadow:inset 0 0 0 2px var(--primary);border-radius:6px}
 .wheel-list{padding:80px 0}
-.wheel-item{height:40px;line-height:40px;text-align:center;scroll-snap-align:center;color:var(--text-secondary);font-size:1rem;white-space:nowrap;cursor:pointer;user-select:none}
+/* 回す列の項目は箱を動かすと吸着の位置も動くため，箱の高さ（40px）はそのままで行の高さと余白で文字だけを上げる（--lift） */
+.wheel-item{--lift:.06em;height:40px;box-sizing:border-box;line-height:calc(40px - 2 * var(--lift));padding-bottom:calc(2 * var(--lift));text-align:center;scroll-snap-align:center;color:var(--text-secondary);font-size:1rem;white-space:nowrap;cursor:pointer;user-select:none}
 .wheel-item.on{color:var(--text);font-weight:700}
 .wheel.disabled{opacity:.3;pointer-events:none}
 .rt-pop-actions{display:flex;gap:8px}
@@ -143,15 +144,10 @@
 /* 文字を上げる（--lift）．中身が文字だけの部品は余白で，記号と並ぶ部品は文字の要素を動かす */
 #rt-from,#rt-to{padding-bottom:calc(2 * var(--lift))}
 #rt-when-text,.rt-adv>span,.rt-submit>span,.rt-opt-toggle b{position:relative;top:calc(-1 * var(--lift))}
-/* 回す列の項目は箱を動かすと吸着の位置も動くため，箱の高さ（40px）はそのままで行の高さと余白で文字だけを上げる */
-.wheel-item{--lift:.06em;box-sizing:border-box;line-height:calc(40px - 2 * var(--lift));padding-bottom:calc(2 * var(--lift))}
 /* 文字の位置は 1 px 単位に丸められるため，上げる量は部品ごとに tools/ui/align.py の測定で決定した値にする */
 .rt-pop-modes button{--lift:.12em}
 .rt-alt-btn{--lift:.13em}
 .rt-wheel-sep{position:relative;top:-.2em}   /* 「:」は数字の中心より下に描かれるため，数字の中心へ上げる */
-.stop-suggest-item{padding-top:calc(10px - var(--lift));padding-bottom:calc(10px + var(--lift))}
-/* 行の高さを整数の px にし，下の行ほど文字の位置の丸め方が変わって上下にずれるのを防ぐ（本文の 1.7 倍のままでは 46.83 px になる） */
-.stop-suggest-item{line-height:26px}
 /* 時刻の間の矢印は文字の中心より少し上に描かれるため，時刻の数字の中心に下げる */
 .rt-j .trip-arrow,.rd-times .trip-arrow{position:relative;top:.04em}
 .rt-alt-btn svg{position:relative;top:var(--lift)}
