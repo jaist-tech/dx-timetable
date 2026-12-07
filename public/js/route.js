@@ -31,7 +31,7 @@
     'route.walkFaster': '徒歩なしの最良より ${n} 分速い', 'route.walkSame': '徒歩なしの最良と同じ時間',
     'route.best': '最上位', 'route.today': '本日', 'route.min': '分', 'route.yen': '円', 'route.fareUnknown': '運賃は未収集の区間を含みます',
     'route.dayErr': 'この日のダイヤを読み込めませんでした',
-    'route.jump': '時刻へ移動', 'route.here': '現在地', 'route.hereLabel': '現在地', 'route.hereWait': '現在地を取得中…',
+    'route.jump': '時刻へ移動', 'route.here': '現在地', 'route.hereLabel': '現在地', 'route.pinSub': 'JAIST MAP の地点', 'route.hereWait': '現在地を取得中…',
     'route.hereErr': '現在地を取得できませんでした（位置情報の許可を確認してください）', 'route.hereUnsupported': 'この端末では現在地を取得できません',
     'route.noNearby': '近くに停留所がありません（徒歩 15 分以内）',
     'route.farStops': '徒歩 15 分以内に停留所が無いため，徒歩 30 分以内の停留所から探しました．',
@@ -78,7 +78,7 @@
     'route.walkFaster': '${n} min faster than the best without walking', 'route.walkSame': 'Same time as the best without walking',
     'route.best': 'Top', 'route.today': 'Today', 'route.min': 'min', 'route.yen': 'JPY', 'route.fareUnknown': 'Fare is unknown for some sections',
     'route.dayErr': 'Could not load the timetable for this day',
-    'route.jump': 'Jump to time', 'route.here': 'My location', 'route.hereLabel': 'My location', 'route.hereWait': 'Getting your location…',
+    'route.jump': 'Jump to time', 'route.here': 'My location', 'route.hereLabel': 'My location', 'route.pinSub': 'JAIST MAP place', 'route.hereWait': 'Getting your location…',
     'route.hereErr': 'Could not get your location (check the location permission)', 'route.hereUnsupported': 'Location is not available on this device',
     'route.noNearby': 'No stop within a 15-minute walk',
     'route.farStops': 'No stop within a 15-minute walk, so routes from stops within a 30-minute walk are shown.',
@@ -104,6 +104,7 @@
   const MEMORY_TTL_MIN = 30;
   const WALK_MAX_METERS = 400;   // 歩く距離の上限（画面からは変えない）
   let net = null, places = [];
+  let mapPins = [];   // JAIST MAP の地点 [{ title, lat, lon }]（map-pins.js．取得できなければ空のまま）
   let herePos = null;   // 「現在地」ボタンで取った座標（保存せず，入力欄には「現在地」の印だけを置く）
   const labeled = new Map();   // 表示名 → 座標（URL の toName・fromName．入力欄には表示名を置く）
   const FAR_MAX_MIN = 30;       // 徒歩 15 分以内に停留所が無い地点だけ，候補の停留所をこの分まで広げる
@@ -134,11 +135,15 @@
 
   // ---- 停留所の入力 ----
   // 入力欄を押すと開く停留所の一覧（stop-suggest.js）の候補．英語名でも絞り込めるようにし，英語の表示では英語名を主に出す
+  // JAIST MAP の地点は停留所と同じ並び（日本語の名前順）に混ぜ，地点だと分かる小さな印を添える．選ぶと座標で探す（labeled）
   function stopItems() {
-    return places.map(n => {
+    const stops = places.map(n => {
       const en = STOP_NAMES_EN[n] || null, tn = tStop(n);
       return tn !== n ? { value: n, label: tn, sub: n, en } : { value: n, en };
     });
+    if (!mapPins.length) return stops;
+    return stops.concat(mapPins.map(p => ({ value: p.title, sub: t('route.pinSub') })))
+      .sort((a, b) => a.value.localeCompare(b.value, 'ja'));
   }
   // 入力を停留所名（または座標）に解決する．曖昧なときは null
   function resolveInput(text) {
@@ -644,6 +649,8 @@
     applyStaticTranslations(); setPlaceholders();
     updateClock(); setInterval(updateClock, 10000);
     $('rt-status').textContent = t('route.loading');
+    // JAIST MAP の地点は時刻表と並行して取得し，待たない（失敗しても停留所だけで動く）
+    const pinsP = window.MapPins ? MapPins.load() : Promise.resolve(null);
     try {
       net = await Planner.load('data/');
       await net.ensureDate($('rt-date').value);
@@ -656,6 +663,13 @@
     places = [...set].sort((a, b) => a.localeCompare(b, 'ja'));
     updateFareOption(!!net.fares);
     ['rt-from', 'rt-to'].forEach(id => StopSuggest.attach($(id), stopItems));
+    pinsP.then(raw => {
+      try {
+        mapPins = MapPins.parse(raw, new Set(places));
+        // URL や記憶で同じ名前が既にあれば，そちらの座標を優先する
+        mapPins.forEach(p => { if (!labeled.has(p.title)) labeled.set(p.title, { lat: p.lat, lon: p.lon }); });
+      } catch (e) { mapPins = []; }
+    });
     $('rt-status').textContent = '';
     const u = applyUrlParams();
     if (!u) restoreMemory();
