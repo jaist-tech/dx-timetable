@@ -29,7 +29,7 @@ def fetch_rail(refresh=False):
                 for m in MIRRORS:
                     try:
                         req = urllib.request.Request(m, data=urllib.parse.urlencode({'data': q}).encode(),
-                                                     headers={'User-Agent': 'dx-timetable-shapes/1.0 (s2510070@jaist.ac.jp)', 'Accept': 'application/json'})
+                                                     headers={'User-Agent': 'dx-timetable-shapes/1.0', 'Accept': 'application/json'})
                         d = json.load(urllib.request.urlopen(req, timeout=200)); break
                     except Exception as e:
                         print('Overpass', m, e, file=sys.stderr)

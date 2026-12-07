@@ -25,7 +25,7 @@ def osrm(coords):
         d = json.load(open(p))
     else:
         url = f'https://router.project-osrm.org/route/v1/driving/{s}?overview=full&geometries=geojson'
-        req = urllib.request.Request(url, headers={'User-Agent': 'dx-timetable-linecheck/1.0 (s2510070@jaist.ac.jp)'})
+        req = urllib.request.Request(url, headers={'User-Agent': 'dx-timetable-linecheck/1.0'})
         d = json.load(urllib.request.urlopen(req, timeout=60))
         json.dump(d, open(p, 'w')); time.sleep(1.2)
     if d.get('code') != 'Ok':
