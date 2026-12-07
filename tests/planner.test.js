@@ -442,3 +442,35 @@ test('歩くだけ: 上限の分以内なら所要を返し，上限 0・上限�
   const s = Planner.walkOnly(net, { date: WK, from: 'JAIST', to: '先端大学', walkOnlyMaxMin: 30 });   // 停留所どうしは道のりの表を使う
   assert.equal(s.basis, 'road'); assert.ok(s.minutes <= 10);
 });
+
+// 2026-12-08 の高速化: 乗る便を二分探索で引く（firstTripFrom）．便の全件をなめる元の方法と，全系統・全位置・全時刻で同じ便を返す
+test('乗る便の二分探索は，全件をなめる方法と同じ便を返す', async () => {
+  const net = await getNet();
+  for (const d of [WK, WE]) {
+    await net.ensureDate(d);
+    const day = net.day(d);
+    let n = 0;
+    for (const pat of day.patterns) for (let i = 0; i < pat.stops.length; i++) {
+      const ts = new Set([-1, 1e9]);
+      for (const tr of pat.trips) if (tr[i] !== null) { ts.add(tr[i] - 1); ts.add(tr[i]); ts.add(tr[i] + 1); }
+      for (const r of ts) {
+        let bt = null, bd = Infinity;
+        for (const tr of pat.trips) { const x = tr[i]; if (x === null || x < r) continue; if (x < bd) { bd = x; bt = tr; } }
+        assert.strictEqual(Planner._firstTripFrom(pat, i, r), bt);
+        n++;
+      }
+    }
+    assert.ok(n > 1000);
+  }
+});
+
+test('複数の日を同時に読み込んでも，同じファイルは 1 回だけ取得する', async () => {
+  const count = new Map();
+  const net = await Planner.load(BASE, async url => { count.set(url, (count.get(url) || 0) + 1); return readJson(url); });
+  const days = [];
+  for (let i = 0; i < 15; i++) days.push(new Date(Date.UTC(2026, 9, 3 + i)).toISOString().slice(0, 10));
+  await Promise.all(days.map(d => net.ensureDate(d)));
+  const twice = [...count].filter(([, c]) => c > 1).map(([u]) => u);
+  assert.deepStrictEqual(twice, []);
+  assert.ok([...count.keys()].some(u => u.includes('/regular/')));
+});

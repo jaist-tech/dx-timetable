@@ -168,3 +168,31 @@ test('経路検索の一覧は次発の印と枠を出さない（2026-12-08 の
   assert.ok(!src.includes("t('trip.nextDep')"), '次発の印');
   assert.ok(!/'\s*next-dep'/.test(src), '次発の枠（next-dep のクラス）');
 });
+
+// 一覧から詳細ページへの受け渡し（2026-12-08．詳細ページが探し直さずにすぐ表示するため）
+const memStore = () => { const m = new Map(); return { getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)) }; };
+test('受け渡し: 同じ引数なら，探し直した経路と同じものを受け取れる．引数が違う・30 分を過ぎたら受け取らない', async () => {
+  const net = await getNet(); await net.ensureDate(WK);
+  const s = st({ from: '36.4537,136.6230', fromName: '若竹' });
+  const pr = RC.plan(Planner, net, s, { lat: 36.4537, lon: 136.6230 }, '金沢駅');
+  const j = pr.r.journeys[2];
+  const params = RC.toParams(s, RC.sigOf(j.legs));
+  const kinds = require('../public/js/stop-icons.js').kindsByStop(Planner.listLines(net, WK));
+  const store = memStore();
+  const q = Object.assign({}, pr.q, { ref: 600, edgeIdx: -1, nextIdx: 3 });
+  assert.ok(RC.handoffPut(store, params, j, q, kinds, 1000));
+  const got = RC.handoffTake(store, params, 1000 + 29 * 60000);
+  // 詳細ページが探し直して取り出す経路と同じ
+  assert.deepStrictEqual(got.journey, JSON.parse(JSON.stringify(RC.findJourney(Planner, net, pr.q, pr.r.journeys, RC.sigOf(j.legs)))));
+  assert.deepStrictEqual(got.q, JSON.parse(JSON.stringify(pr.q)));   // 一覧の表示用の項目（ref など）は渡さない
+  for (const l of j.legs) for (const n of [l.from, l.to]) if (kinds.has(n)) assert.deepStrictEqual(got.kinds.get(n), kinds.get(n));
+  assert.strictEqual(RC.handoffTake(store, params + 'x', 1000), null);
+  assert.strictEqual(RC.handoffTake(store, params, 1000 + 31 * 60000), null);
+  assert.strictEqual(RC.handoffTake(memStore(), params, 1000), null);
+});
+
+test('詳細ページは Leaflet を同期で読まず，地図を開くときに読む', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'public', 'route-detail.html'), 'utf8');
+  assert.ok(!/leaflet/i.test(html));
+  assert.ok(/function loadLeaflet/.test(fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'route-detail.js'), 'utf8')));
+});

@@ -11,7 +11,6 @@
     Object.assign(TRANSLATIONS.ja, {
       'route.title': '経路検索（試験公開）',
       'route.from': '出発', 'route.to': '到着', 'route.date': '日付',
-      'route.priority': '表示順',
       'route.prio.time': '早：到着時刻順', 'route.prio.transfers': '楽：乗換回数順', 'route.prio.wait': '待ち時間順',
       'route.prio.ride': '乗車時間順', 'route.prio.fare': '安：安い順', 'route.prio.fareOff': '安：安い順（運賃表の準備中）',
       'route.advanced': '詳細設定', 'route.maxTransfers': '乗換回数の上限', 'route.unlimited': '無制限',
@@ -29,25 +28,24 @@
       'route.why.nextDay': '翌日（${d}）の始発は ${t} 発 → ${a} 着です．日付を翌日にして探してください．',
       'route.why.window': '指定の時刻から 3 時間以内に便が無いため，範囲を広げて表示しています（最も近い便は ${t}）．',
       'route.count': '${n} 件の候補のうち上位 ${m} 件', 'route.countDay': 'この日の経路 ${n} 件', 'route.countDayNow': 'この日の経路 ${n} 件（${t} 以降は ${m} 件）', 'route.transfers': '乗換${n}回', 'route.direct': '直通',
-      'route.total': '合計', 'route.wait': '待ち', 'route.ride': '乗車', 'route.walkMin': '徒歩', 'route.fare': '運賃',
+      'route.wait': '待ち', 'route.ride': '乗車', 'route.walkMin': '徒歩',
       'route.basis.road': '道のり約 ${m} m（OSM の歩行者の道）', 'route.basis.approx': '直線距離からの概算 約 ${m} m', 'route.basis.fixed': '個別に決めた値',
       'route.walkLeg': '徒歩', 'route.waitMin': '待ち${n}分', 'route.tight': '乗り遅れに注意',
       'route.walkFaster': '徒歩なしの最良より ${n} 分速い', 'route.walkSame': '徒歩なしの最良と同じ時間',
-      'route.best': '最上位', 'route.today': '本日', 'route.min': '分', 'route.yen': '円', 'route.fareUnknown': '運賃は未収集の区間を含みます',
+      'route.best': '最上位', 'route.min': '分', 'route.yen': '円',
       'route.dayErr': 'この日のダイヤを読み込めませんでした',
-      'route.jump': '時刻へ移動', 'route.here': '現在地', 'route.hereLabel': '現在地', 'route.pinSub': 'J-MAP', 'route.hereWait': '現在地を取得中…',
+      'route.here': '現在地', 'route.hereLabel': '現在地', 'route.pinSub': 'J-MAP', 'route.hereWait': '現在地を取得中…',
       'route.hereErr': '現在地を取得できませんでした（位置情報の許可を確認してください）', 'route.hereUnsupported': 'この端末では現在地を取得できません',
-      'route.noNearby': '近くに停留所がありません（徒歩 15 分以内）',
       'route.farStops': '徒歩 15 分以内に停留所が無いため，徒歩 30 分以内の停留所から探しました．',
       'route.noNearbyFar': '徒歩 30 分以内に停留所がありません．', 'route.gmaps': 'Google マップで経路を見る',
       'route.walkOnlyMax': '表示する徒歩のみ経路の時間上限', 'route.walkOnlyOff': '表示しない', 'route.walkOnly': '歩くだけ 約 ${n} 分',
       'route.slowerThanWalk': '歩く方が早い',
       'route.when': '日時', 'route.whenTitle': '日時を指定', 'route.now': '現在時刻', 'route.cancel': 'キャンセル', 'route.ok': '決定',
-      'route.hour': '時', 'route.minute': '分', 'route.nowLabel': '現在時刻',
+      'route.hour': '時', 'route.minute': '分',
       'route.mode.depart': '出発', 'route.mode.arrive': '到着', 'route.mode.first': '始発', 'route.mode.last': '終電',
       'route.tab.fast': '早', 'route.tab.cheap': '安', 'route.tab.easy': '楽', 'route.tab.time': '到着時刻順', 'route.tab.fare': '運賃順',
-      'route.tab.transfers': '乗換回数順', 'route.tab.more': 'その他の順', 'route.fareOff': '運賃表の準備中', 'route.tab.fareOff': '準備中',
-      'route.favs': 'お気に入り', 'route.favSave': 'お気に入りに保存', 'route.favDup': 'この条件は保存済みです．',
+      'route.tab.transfers': '乗換回数順', 'route.tab.more': 'その他の順', 'route.tab.fareOff': '準備中',
+      'route.favSave': 'お気に入りに保存', 'route.favDup': 'この条件は保存済みです．',
       'route.favSaved': 'お気に入りに保存しました．メイン画面の星の一覧にも表示されます．', 'route.favNeed': '出発と到着を入力してから保存してください．',
       'route.walkBoard': '徒歩${n}分・${s}から乗車', 'route.walkAlight': '${s}で降りて徒歩${n}分',
       'route.altBtn': '後の便', 'route.altNone': '乗換の時刻以降に選べる便がありません', 'route.altArr': '着',
@@ -58,7 +56,6 @@
     Object.assign(TRANSLATIONS.en, {
       'route.title': 'Route search (trial)',
       'route.from': 'From', 'route.to': 'To', 'route.date': 'Date',
-      'route.priority': 'Sort by',
       'route.prio.time': 'Fast: by arrival time', 'route.prio.transfers': 'Easy: by transfers', 'route.prio.wait': 'By waiting time',
       'route.prio.ride': 'By riding time', 'route.prio.fare': 'Cheap: by fare', 'route.prio.fareOff': 'Cheap: by fare (fare table pending)',
       'route.advanced': 'Advanced', 'route.maxTransfers': 'Max transfers', 'route.unlimited': 'Unlimited',
@@ -76,25 +73,24 @@
       'route.why.nextDay': 'Next day (${d}): first departure ${t}, arriving ${a}. Change the date to search it.',
       'route.why.window': 'No service within 3 hours of your time, so the search range was widened (nearest: ${t}).',
       'route.count': 'Top ${m} of ${n} candidates', 'route.countDay': '${n} routes on this day', 'route.countDayNow': '${n} routes on this day (${m} from ${t})', 'route.transfers': '${n} transfer(s)', 'route.direct': 'Direct',
-      'route.total': 'Total', 'route.wait': 'Waiting', 'route.ride': 'Riding', 'route.walkMin': 'Walking', 'route.fare': 'Fare',
+      'route.wait': 'Waiting', 'route.ride': 'Riding', 'route.walkMin': 'Walking',
       'route.basis.road': 'about ${m} m on OSM walking paths', 'route.basis.approx': 'estimated from straight-line distance, about ${m} m', 'route.basis.fixed': 'set individually',
       'route.walkLeg': 'Walk', 'route.waitMin': 'Wait ${n} min', 'route.tight': 'Tight connection',
       'route.walkFaster': '${n} min faster than the best without walking', 'route.walkSame': 'Same time as the best without walking',
-      'route.best': 'Top', 'route.today': 'Today', 'route.min': 'min', 'route.yen': 'JPY', 'route.fareUnknown': 'Fare is unknown for some sections',
+      'route.best': 'Top', 'route.min': 'min', 'route.yen': 'JPY',
       'route.dayErr': 'Could not load the timetable for this day',
-      'route.jump': 'Jump to time', 'route.here': 'My location', 'route.hereLabel': 'My location', 'route.pinSub': 'J-MAP', 'route.hereWait': 'Getting your location…',
+      'route.here': 'My location', 'route.hereLabel': 'My location', 'route.pinSub': 'J-MAP', 'route.hereWait': 'Getting your location…',
       'route.hereErr': 'Could not get your location (check the location permission)', 'route.hereUnsupported': 'Location is not available on this device',
-      'route.noNearby': 'No stop within a 15-minute walk',
       'route.farStops': 'No stop within a 15-minute walk, so routes from stops within a 30-minute walk are shown.',
       'route.noNearbyFar': 'No stop within a 30-minute walk.', 'route.gmaps': 'Open directions in Google Maps',
       'route.walkOnlyMax': 'Max time for walk-only routes', 'route.walkOnlyOff': 'Hide', 'route.walkOnly': 'Walk only: about ${n} min',
       'route.slowerThanWalk': 'Walking is faster',
       'route.when': 'Date & time', 'route.whenTitle': 'Choose date and time', 'route.now': 'Now', 'route.cancel': 'Cancel', 'route.ok': 'OK',
-      'route.hour': 'Hour', 'route.minute': 'Minute', 'route.nowLabel': 'now',
+      'route.hour': 'Hour', 'route.minute': 'Minute',
       'route.mode.depart': 'Depart', 'route.mode.arrive': 'Arrive', 'route.mode.first': 'First', 'route.mode.last': 'Last',
       'route.tab.fast': 'Fast', 'route.tab.cheap': 'Cheap', 'route.tab.easy': 'Easy', 'route.tab.time': 'by arrival', 'route.tab.fare': 'by fare',
-      'route.tab.transfers': 'by transfers', 'route.tab.more': 'Other order', 'route.fareOff': 'fare table pending', 'route.tab.fareOff': 'pending',
-      'route.favs': 'Favorites', 'route.favSave': 'Save to favorites', 'route.favDup': 'This search is already saved.',
+      'route.tab.transfers': 'by transfers', 'route.tab.more': 'Other order', 'route.tab.fareOff': 'pending',
+      'route.favSave': 'Save to favorites', 'route.favDup': 'This search is already saved.',
       'route.favSaved': 'Saved to favorites. It also appears in the star list on the main screen.', 'route.favNeed': 'Enter the origin and destination before saving.',
       'route.walkBoard': 'Walk ${n} min, board at ${s}', 'route.walkAlight': 'Get off at ${s}, walk ${n} min',
       'route.altBtn': 'Later trips', 'route.altNone': 'No later trips from this transfer', 'route.altArr': 'arr.',
@@ -325,8 +321,28 @@
     return meta.join('');
   }
 
+  // ---- 一覧から詳細ページへの経路の受け渡し（2026-12-08）----
+  // 一覧で押した経路・探索の条件・停留所の種類を sessionStorage（同じタブの中だけ）に 1 件だけ置き，
+  // 詳細ページは URL の引数が同じで 30 分以内なら，時刻表の読み込みと探索を待たずにそれを表示する．
+  // 無い・合わないとき（共有された URL・再読み込み後に後の便を選んだ URL など）は今までどおり探し直す．
+  // 現在地（from=here）の経路は座標を残さないため渡さない
+  const HANDOFF_KEY = 'routeDetailHandoff', HANDOFF_MS = 30 * 60 * 1000;
+  function handoffPut(store, params, journey, q, kinds, now) {
+    const names = new Set();
+    for (const l of journey.legs) { names.add(l.from); names.add(l.to); (l.stops || []).forEach(x => names.add(x.name)); }
+    const k = [...names].filter(n => kinds.has(n)).map(n => [n, [...kinds.get(n)]]);
+    const { ref, edgeIdx, nextIdx, ...rest } = q;   // 一覧の表示だけに使う項目は渡さない
+    try { store.setItem(HANDOFF_KEY, JSON.stringify({ params, at: now, journey, q: rest, kinds: k })); return true; } catch (e) { return false; }
+  }
+  function handoffTake(store, params, now) {
+    let v = null;
+    try { v = JSON.parse(store.getItem(HANDOFF_KEY) || 'null'); } catch (e) { return null; }
+    if (!v || v.params !== params || !(now - v.at >= 0 && now - v.at <= HANDOFF_MS) || !v.journey || !v.q) return null;
+    return { journey: v.journey, q: v.q, kinds: new Map((v.kinds || []).map(([n, a]) => [n, new Set(a)])) };
+  }
+
   const api = { DEFAULTS, NEAR_MIN, FAR_MAX_MIN, WALK_MAX_METERS, PAGE_SIZE, toParams, fromParams, makeQuery, plan, sigOf, findJourney, paginate, timelineNodes,
-    esc, dur, placeName, dateLabel, metaHtml };
+    esc, dur, placeName, dateLabel, metaHtml, handoffPut, handoffTake };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.RouteCommon = api;
 })(typeof window !== 'undefined' ? window : this);

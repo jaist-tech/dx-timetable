@@ -1,5 +1,6 @@
 // ===== route-detail.html: 経路の詳細ページ =====
-// 一覧（route.html）の行から開く．URL の検索条件で同じ探索をし直し，経路の同一性 j の経路を出す（route-common.js）．
+// 一覧（route.html）の行から開く．一覧が渡した経路（RouteCommon.handoffTake）があればそれをすぐ出し，時刻表は後から読む（後の便・地図に使う）．
+// 渡された経路が無ければ（共有された URL など），URL の検索条件で同じ探索をし直し，経路の同一性 j の経路を出す（route-common.js）．
 // 乗換の停留所で後の便を選ぶと経路を入れ替え，URL の j も書き換える（再読み込み・共有でも同じ経路になる）．
 // 現在地（from=here）の座標は URL に入れず，このページで位置を取り直す（保存も送信もしない）．
 (function () {
@@ -10,6 +11,7 @@
   const pad = n => String(n).padStart(2, '0');
   const nowDate = () => (typeof _getDebugDatetimeNow === 'function' && _getDebugDatetimeNow()) || new Date();
   let net = null, state = null, q = null, journey = null, mapHandle = null;
+  let netReady = null;   // 時刻表の読み込み（後の便・地図・徒歩なしとの比較が待つ）
   let endLabel = { from: null, to: null };
   let stopKinds = new Map();   // 停留所名 → 種類（bus・train）の集合．徒歩で始まる・終わる停留所の記号に使う
   const placeName = n => RouteCommon.placeName(n, endLabel);
@@ -71,7 +73,7 @@
     const rname = currentLang === 'ja' ? (l.routeName || l.routeId) : (typeof SEG_ROUTE_NAMES_EN !== 'undefined' && SEG_ROUTE_NAMES_EN[l.routeName]) || l.routeName;
     return esc(rname) + (l.base === 'shuttle_komatsu' ? ' ' + t('status.reserveLink') : '');   // 小松線は予約制（トップの詳細と同じ案内）
   }
-  function renderDetail(j, noWalk) {
+  function renderDetail(j) {
     const f = Planner.fmtTime;
     let h = '<div class="rd-tl">';
     const nodes = RouteCommon.timelineNodes(j.legs, { from: endKind('from'), to: endKind('to') }, stopKinds);
@@ -97,10 +99,7 @@
     sum.push([t('route.ride'), j.ride]);
     if (j.walk) sum.push([t('route.walkMin'), j.walk]);
     h += `<div class="rt-sum">${sum.map(([k, v]) => esc(k) + ' ' + esc(dur(v))).join(' · ')}</div>`;
-    if (noWalk) {
-      const d = noWalk.arr - j.arr;
-      h += `<div class="rt-sum">${esc(d > 0 ? t('route.walkFaster', { n: d }) : t('route.walkSame'))}</div>`;
-    }
+    h += '<div class="rt-sum rd-nowalk" hidden></div>';   // 徒歩なしとの比較（fillNoWalk が時刻表を読んだ後に埋める）
     h += `<button type="button" class="rt-mapbtn" aria-expanded="false" title="${esc(t('route.map'))}">${MAP_SVG}</button>`;
     return h;
   }
@@ -113,7 +112,7 @@
 
   // 乗換の徒歩を使う経路は，同じ時刻以降に出る徒歩なしの最良と到着を比べる
   function noWalkBest(j) {
-    if (!j.legs.some(l => l.type === 'walk' && l.from !== '出発地' && l.to !== '目的地')) return null;
+    if (!net || !j.legs.some(l => l.type === 'walk' && l.from !== '出発地' && l.to !== '目的地')) return null;
     const r = Planner.plan(net, Object.assign({}, q, { walk: Object.assign({}, q.walk, { enabled: false }), arrive: undefined,
       depart: Planner.fmtTime(j.dep), window: 2000, results: 1, priority: 'time' }));
     return r.journeys[0] || null;
@@ -126,16 +125,33 @@
     $('rd-body').innerHTML = `<div class="card rd-head"><div class="rd-route">${title}</div><div class="rd-date">${esc(RouteCommon.dateLabel(state.date))}</div>`
       + `<div class="trip-times rd-times"><span class="trip-dep">${j.depStr}</span><span class="trip-arrow">&rarr;</span><span class="trip-arr">${j.arrStr}</span></div>`
       + `<div class="trip-meta">${RouteCommon.metaHtml(j, q, endLabel)}</div></div>`
-      + `<div class="card rt-detail">${renderDetail(j, noWalkBest(j))}</div>`;
+      + `<div class="card rt-detail">${renderDetail(j)}</div>`;
     $('rd-body').querySelectorAll('.rt-alt-btn').forEach(b => b.addEventListener('click', () => toggleAlts(b)));
     $('rd-body').querySelectorAll('.rd-mid-btn').forEach(b => b.addEventListener('click', () => toggleMid(b)));
     bindMap();
+    fillNoWalk();
+  }
+  // 乗換で歩く経路に，徒歩なしの最良との到着の差を書く（時刻表が無ければ何もしない．読んだ後にもう一度呼ぶ）
+  function fillNoWalk() {
+    const el = $('rd-body').querySelector('.rd-nowalk'), nw = el && noWalkBest(journey);
+    if (!nw) return;
+    const d = nw.arr - journey.arr;
+    el.textContent = d > 0 ? t('route.walkFaster', { n: d }) : t('route.walkSame');
+    el.hidden = false;
   }
 
   // 乗換の停留所から先の後の便を 5 件まで出し，選ぶと経路を入れ替える（URL の j も書き換える）
-  function toggleAlts(b) {
+  async function toggleAlts(b) {
     const k = +b.dataset.leg, box = b.nextElementSibling;
     if (box && box.classList.contains('rt-alts')) { box.remove(); b.setAttribute('aria-expanded', 'false'); return; }
+    if (b.getAttribute('aria-busy') === 'true') return;
+    if (!net) {
+      b.setAttribute('aria-busy', 'true');
+      try { await netReady; } catch (e) { /* 下で何もしない */ }
+      b.removeAttribute('aria-busy');
+      if (!b.isConnected) return;
+      if (!net) { $('rd-status').textContent = t('route.dayErr'); return; }
+    }
     const alts = Planner.alternatives(net, q, journey, k, 5);
     const el = document.createElement('div'); el.className = 'rt-alts';
     el.innerHTML = alts.length ? alts.map((a, n) => `<button type="button" class="rt-alt" data-n="${n}"${a.same ? ' aria-current="true"' : ''}><span>${Planner.fmtTime(a.legs[k + 1].dep)}</span><span>${a.arrStr} ${esc(t('route.altArr'))}</span><small>${esc(dur(a.total))}${a.transfers ? ' · ' + esc(t('route.transfers', { n: a.transfers })) : ''}</small></button>`).join('')
@@ -149,16 +165,45 @@
   }
 
   // 地図（押すと開き，もう一度押すと閉じる．開いている間だけ動かす）
+  // 地図の部品（Leaflet）は地図を初めて開くときに読み込む（2026-12-08．ページの表示を Leaflet の取得で待たせないため）
+  const LEAFLET = {
+    css: ['https://unpkg.com/leaflet@1.9.4/dist/leaflet.css', 'sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY='],
+    js: ['https://unpkg.com/leaflet@1.9.4/dist/leaflet.js', 'sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo='],
+  };
+  let leafletP = null;
+  function loadLeaflet() {
+    if (typeof L !== 'undefined') return Promise.resolve();
+    if (!leafletP) {
+      const add = (tag, [url, sri]) => new Promise((res, rej) => {
+        const el = document.createElement(tag);
+        if (tag === 'link') { el.rel = 'stylesheet'; el.href = url; } else el.src = url;
+        el.integrity = sri; el.crossOrigin = ''; el.onload = res; el.onerror = rej;
+        document.head.appendChild(el);
+      });
+      leafletP = Promise.all([add('link', LEAFLET.css), add('script', LEAFLET.js)]).catch(e => { leafletP = null; throw e; });
+    }
+    return leafletP;
+  }
   function bindMap() {
     const b = $('rd-body').querySelector('.rt-mapbtn');
     if (!b) return;
-    if (typeof L === 'undefined' || typeof JourneyMap === 'undefined') { b.remove(); return; }
-    b.addEventListener('click', () => {
+    if (typeof JourneyMap === 'undefined') { b.remove(); return; }
+    b.addEventListener('click', async () => {
       const card = b.closest('.rt-detail'), ex = card.querySelector('.jm-wrap');
       if (ex) { if (mapHandle) { mapHandle.destroy(); mapHandle = null; } ex.remove(); b.setAttribute('aria-expanded', 'false'); return; }
+      if (b.getAttribute('aria-busy') === 'true') return;
+      b.setAttribute('aria-busy', 'true');
+      try { await Promise.all([loadLeaflet(), netReady]); } catch (e) { /* 下で判定する */ }
+      b.removeAttribute('aria-busy');
+      if (!b.isConnected || card.querySelector('.jm-wrap')) return;
+      if (!net) { $('rd-status').textContent = t('route.dayErr'); return; }
+      if (typeof L === 'undefined') { b.remove(); return; }   // 地図の部品を取得できない（通信の不調など）
       const box = document.createElement('div'); box.className = 'jm-wrap';
       card.appendChild(box); b.setAttribute('aria-expanded', 'true');
-      mapHandle = JourneyMap.attach(box, journey, net, state.date, q, () => { box.remove(); b.setAttribute('aria-expanded', 'false'); });
+      mapHandle = JourneyMap.attach(box, journey, net, state.date, q, () => {
+        if (mapHandle) { mapHandle.destroy(); mapHandle = null; }   // 座標が無く開けなかったとき．前の地図を残さない
+        box.remove(); b.setAttribute('aria-expanded', 'false');
+      });
     });
   }
 
@@ -195,11 +240,24 @@
     if (!state.from || !state.to || !state.date || !p.sig) { fail('route.detail.bad'); return; }
     bindBack();
     endLabel = { from: state.fromName, to: state.toName };
-    try {
-      net = await Planner.load('data/');
-      await net.ensureDate(state.date);
-      stopKinds = StopIcons.kindsByStop(Planner.listLines(net, state.date));
-    } catch (e) { fail('route.dayErr'); return; }
+    const loadNet = async () => {
+      const n = await Planner.load('data/');
+      await n.ensureDate(state.date);
+      stopKinds = StopIcons.kindsByStop(Planner.listLines(n, state.date));
+      net = n;
+    };
+    // 一覧が渡した経路があれば，すぐ表示し，時刻表は後ろで読む
+    const pass = state.from === 'here' ? null : RouteCommon.handoffTake(sessionStorage, location.search.replace(/^\?/, ''), Date.now());
+    if (pass && RouteCommon.sigOf(pass.journey.legs) === p.sig) {
+      journey = pass.journey; q = pass.q; stopKinds = pass.kinds;
+      $('rd-status').textContent = '';
+      render();
+      netReady = loadNet().then(fillNoWalk);
+      netReady.catch(() => { /* 後の便・地図を押したときに知らせる */ });
+      return;
+    }
+    netReady = loadNet();
+    try { await netReady; } catch (e) { fail('route.dayErr'); return; }
     if (state.from === 'here') $('rd-status').textContent = t('route.hereWait');
     const [from, to] = await Promise.all([resolvePlace(state.from), resolvePlace(state.to)]);
     if (!from || !to) { fail(state.from === 'here' && !from ? 'route.hereErr' : 'route.detail.missing'); return; }
