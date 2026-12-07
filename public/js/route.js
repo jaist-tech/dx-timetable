@@ -38,6 +38,11 @@
     'route.noNearbyFar': '徒歩 30 分以内に停留所がありません．', 'route.gmaps': 'Google マップで経路を見る',
     'route.walkOnlyMax': '歩くだけの経路', 'route.walkOnlyOff': '表示しない', 'route.walkOnly': '歩くだけ 約 ${n} 分',
     'route.slowerThanWalk': '歩く方が早い',
+    'route.when': '日時', 'route.whenTitle': '日時を指定', 'route.now': '現在時刻', 'route.cancel': 'キャンセル', 'route.ok': '決定',
+    'route.hour': '時', 'route.minute': '分', 'route.nowLabel': '現在時刻',
+    'route.mode.depart': '出発', 'route.mode.arrive': '到着', 'route.mode.first': '始発', 'route.mode.last': '終電',
+    'route.tab.fast': '早', 'route.tab.cheap': '安', 'route.tab.easy': '楽', 'route.tab.time': '到着時刻順', 'route.tab.fare': '運賃順',
+    'route.tab.transfers': '乗換回数順', 'route.tab.more': 'その他の順', 'route.fareOff': '運賃表の準備中',
     'route.favs': 'お気に入り', 'route.favSave': 'お気に入りに保存', 'route.favDup': 'この条件は保存済みです．',
     'route.favSaved': 'お気に入りに保存しました．メイン画面の星の一覧にも表示されます．', 'route.favNeed': '出発と到着を入力してから保存してください．',
     'route.walkBoard': '徒歩${n}分・${s}から乗車', 'route.walkAlight': '${s}で降りて徒歩${n}分',
@@ -77,6 +82,11 @@
     'route.noNearbyFar': 'No stop within a 30-minute walk.', 'route.gmaps': 'Open directions in Google Maps',
     'route.walkOnlyMax': 'Walk-only route', 'route.walkOnlyOff': 'Hide', 'route.walkOnly': 'Walk only: about ${n} min',
     'route.slowerThanWalk': 'Walking is faster',
+    'route.when': 'Date & time', 'route.whenTitle': 'Choose date and time', 'route.now': 'Now', 'route.cancel': 'Cancel', 'route.ok': 'OK',
+    'route.hour': 'Hour', 'route.minute': 'Minute', 'route.nowLabel': 'now',
+    'route.mode.depart': 'Depart', 'route.mode.arrive': 'Arrive', 'route.mode.first': 'First', 'route.mode.last': 'Last',
+    'route.tab.fast': 'Fast', 'route.tab.cheap': 'Cheap', 'route.tab.easy': 'Easy', 'route.tab.time': 'by arrival', 'route.tab.fare': 'by fare',
+    'route.tab.transfers': 'by transfers', 'route.tab.more': 'Other order', 'route.fareOff': 'fare table pending',
     'route.favs': 'Favorites', 'route.favSave': 'Save to favorites', 'route.favDup': 'This search is already saved.',
     'route.favSaved': 'Saved to favorites. It also appears in the star list on the main screen.', 'route.favNeed': 'Enter the origin and destination before saving.',
     'route.walkBoard': 'Walk ${n} min, board at ${s}', 'route.walkAlight': 'Get off at ${s}, walk ${n} min',
@@ -88,7 +98,6 @@
   const MEMORY_TTL_MIN = 30;
   const WALK_MAX_METERS = 400;   // 歩く距離の上限（画面からは変えない）
   let net = null, places = [];
-  let urlDepart = null, urlArrive = null;
   let herePos = null;   // 「現在地」ボタンで取った座標（保存せず，入力欄には「現在地」の印だけを置く）
   const labeled = new Map();   // 表示名 → 座標（URL の toName・fromName．入力欄には表示名を置く）
   const FAR_MAX_MIN = 30;       // 徒歩 15 分以内に停留所が無い地点だけ，候補の停留所をこの分まで広げる
@@ -184,7 +193,10 @@
     put('rt-from', u.from); put('rt-to', u.to);
     if (u.date && [...$('rt-date').options].some(o => o.value === u.date)) $('rt-date').value = u.date;
     // 画面は選んだ日の経路の一覧．depart= はその時刻の位置まで移る目印，arrive= は最初の 1 回だけ到着指定で探す
-    urlDepart = u.depart; urlArrive = u.arrive;
+    // depart= は出発のその時刻，arrive= は到着のその時刻にする（日時の欄に表示し，検索のたびに使う）
+    const hm = s => s.replace(/^(\d):/, '0$1:');
+    if (u.arrive) { $('rt-mode').value = 'arrive'; $('rt-jump').value = hm(u.arrive); }
+    else if (u.depart) { $('rt-mode').value = 'depart'; $('rt-jump').value = hm(u.depart); }
     if (u.prio && [...$('rt-prio').options].some(o => o.value === u.prio && !o.disabled)) $('rt-prio').value = u.prio;
     return u;
   }
@@ -222,6 +234,7 @@
     out.innerHTML = '';
     if (!from) { st.textContent = t('route.unknownPlace', { name: $('rt-from').value }); return; }
     if (!to) { st.textContent = t('route.unknownPlace', { name: $('rt-to').value }); return; }
+    $('rt-tabs').hidden = false;
     const date = $('rt-date').value;
     nearMin = 15;
     st.textContent = t('route.loading');
@@ -229,7 +242,10 @@
     const o = options();
     const q = Object.assign({ date, from, to }, o);
     // 時刻は指定させず，選んだ日の全出発を一覧にする（到着指定の URL 引数だけは最初の 1 回その時刻で探す）
-    const arriveAt = urlArrive; urlArrive = null;
+    // 到着は指定の時刻までに着く上位の候補，出発・始発・終電はその日の全出発の一覧（出発は指定の時刻へ，終電は最後の便へ移る）
+    const mode = $('rt-mode').value, tm = $('rt-jump').value;
+    const arriveAt = mode === 'arrive' && tm ? tm : null;
+    q.mode = mode;
     if (arriveAt) q.arrive = arriveAt; else Object.assign(q, { depart: '00:00', window: 2000, results: 1000 });
     endLabel = { from: labeled.has($('rt-from').value.trim()) ? $('rt-from').value.trim() : null, to: labeled.has($('rt-to').value.trim()) ? $('rt-to').value.trim() : null };
     // 歩くだけ（上限の分以内なら一覧の先頭に表示し，それより時間のかかる経路に「歩く方が早い」と添える）
@@ -255,7 +271,7 @@
     }
     // 今日は今の時刻（depart= があればその時刻）より前の出発を薄くし，最初の候補へ移る
     const nd = nowDate();
-    const refStr = $('rt-jump').value || urlDepart || (date === ymd(nd) ? pad(nd.getHours()) + ':' + pad(nd.getMinutes()) : null);
+    const refStr = mode === 'first' || mode === 'last' ? null : tm || (date === ymd(nd) ? pad(nd.getHours()) + ':' + pad(nd.getMinutes()) : null);
     const ref = refStr ? Planner.parseTime(refStr) : null;
     if (!arriveAt) q.ref = ref;
     const remain = ref === null ? 0 : r.journeys.filter(j => j.dep >= ref).length;
@@ -275,7 +291,10 @@
     q.nextIdx = ref === null ? -1 : r.journeys.findIndex(j => j.dep >= ref);
     cur = { journeys: r.journeys.slice(), date, q, noWalk, head: out.innerHTML, picked: false };
     renderList();
-    if (!arriveAt && ref !== null && q.priority === 'time') {
+    if (mode === 'last') {
+      const last = out.querySelector('.rt-j.rt-lastdep');
+      if (last) last.scrollIntoView({ block: 'center' });
+    } else if (!arriveAt && ref !== null && q.priority === 'time') {
       const first = out.querySelector('.rt-j:not(.rt-past)');
       if (first && first !== out.querySelector('.rt-j')) first.scrollIntoView({ block: 'start' });
     }
@@ -287,6 +306,8 @@
     const out = $('rt-results');
     openMaps.forEach(m => m.destroy()); openMaps = [];
     const keep = open || new Set();
+    const deps = cur.journeys.map(j => j.dep);
+    cur.q.edgeIdx = !deps.length ? -1 : deps.indexOf(cur.q.mode === 'last' ? Math.max(...deps) : Math.min(...deps));
     out.innerHTML = cur.head + '<div class="card rt-list">' + cur.journeys.map((j, i) => renderJourney(j, i, cur.noWalk, cur.q)).join('') + '</div>';
     out.querySelectorAll('.rt-j').forEach(row => {
       const hd = row.querySelector('.trip-header');
@@ -419,8 +440,11 @@
   function renderJourney(j, i, noWalk, q) {
     const past = q.ref != null && j.dep < q.ref;
     const isNext = q.ref != null && !past && q.priority === 'time' && i === q.nextIdx;
-    const cls = 'trip-item rt-j' + (past ? ' past rt-past' : '') + (isNext ? ' next-dep' : '');
-    const badge = isNext ? `<span class="next-dep-badge">${esc(t('trip.nextDep'))}</span>` : (i === 0 && q.ref == null ? `<span class="next-dep-badge">${esc(t('route.best'))}</span>` : '');
+    const cls = 'trip-item rt-j' + (past ? ' past rt-past' : '') + (isNext ? ' next-dep' : '') + (q.mode === 'last' && i === q.edgeIdx ? ' rt-lastdep' : '');
+    // 始発・終電は，一覧で出発が最も早い・遅い経路に印を付ける（renderList が edgeIdx を求める）
+    const edge = (q.mode === 'first' || q.mode === 'last') && i === q.edgeIdx;
+    const badge = edge ? `<span class="next-dep-badge">${esc(t('route.mode.' + q.mode))}</span>`
+      : isNext ? `<span class="next-dep-badge">${esc(t('trip.nextDep'))}</span>` : (i === 0 && q.ref == null && q.mode !== 'first' && q.mode !== 'last' ? `<span class="next-dep-badge">${esc(t('route.best'))}</span>` : '');
     const meta = [`<span class="trip-duration">${esc(dur(j.total))}</span>`];
     // 出発・到着の端の徒歩（停留所名の出発地・到着地の隣の停留所，座標の出発地）
     const L = j.legs, aw = L[0].type === 'walk' ? L[0] : null, ew = L.length > 1 && L[L.length - 1].type === 'walk' ? L[L.length - 1] : null;
@@ -479,11 +503,61 @@
     updateFavStar();
   }
 
+  // ---- 日時（押すと開くポップアップ）----
+  // 状態は隠した欄 rt-date（日）・rt-mode（出発・到着・始発・終電）・rt-jump（時刻．空なら今日は現在時刻）に持つ
+  function updateWhen() {
+    const sel = $('rt-date'), o = sel.options[sel.selectedIndex], mode = $('rt-mode').value, tm = $('rt-jump').value;
+    const timeTxt = mode === 'first' || mode === 'last' ? '' : (tm || (sel.selectedIndex === 0 ? t('route.nowLabel') : ''));
+    $('rt-when-text').textContent = [o ? o.textContent : '', timeTxt, t('route.mode.' + mode)].filter(Boolean).join(' ');
+  }
+  let popMode = 'depart';
+  function setPopMode(m) {
+    popMode = m;
+    document.querySelectorAll('.rt-pop-modes [data-mode]').forEach(b => {
+      const on = b.dataset.mode === m; b.classList.toggle('active', on); b.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    $('rt-pop-hour').disabled = $('rt-pop-min').disabled = m === 'first' || m === 'last';   // 始発・終電は時刻を使わない
+  }
+  function openWhen() {
+    const pd = $('rt-pop-date'), ph = $('rt-pop-hour'), pm = $('rt-pop-min');
+    pd.innerHTML = $('rt-date').innerHTML; pd.selectedIndex = $('rt-date').selectedIndex;
+    if (!ph.options.length) {
+      for (let h = 0; h < 24; h++) ph.add(new Option(pad(h), pad(h)));
+      for (let m = 0; m < 60; m++) pm.add(new Option(pad(m), pad(m)));
+    }
+    const n = nowDate(), [h, m] = ($('rt-jump').value || pad(n.getHours()) + ':' + pad(n.getMinutes())).split(':');
+    ph.value = h; pm.value = m;
+    setPopMode($('rt-mode').value);
+    $('rt-pop').hidden = false; $('rt-pop-ok').focus();
+  }
+  function closeWhen() { $('rt-pop').hidden = true; $('rt-when').focus(); }
+  function applyWhen(dateIdx, mode, time) {
+    $('rt-date').selectedIndex = dateIdx; $('rt-mode').value = mode; $('rt-jump').value = time;
+    updateWhen(); saveMemory(); closeWhen();
+    if ($('rt-from').value && $('rt-to').value) search();
+  }
+
+  // ---- 表示順のタブ（早・安・楽．待ち時間順・乗車時間順は同じ列の選択）．状態は隠した欄 rt-prio に持つ ----
+  function updateTabs() {
+    const v = $('rt-prio').value;
+    document.querySelectorAll('#rt-tabs .rt-tab[data-prio]').forEach(b => {
+      const on = b.dataset.prio === v; b.classList.toggle('active', on); b.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    const more = $('rt-prio-more'), isMore = v === 'wait' || v === 'ride';
+    more.value = isMore ? v : '';
+    more.closest('.rt-tab').classList.toggle('active', isMore);
+  }
+  function setPrio(v) {
+    $('rt-prio').value = v; updateTabs(); saveMemory(); updateFavStar();
+    if ($('rt-from').value && $('rt-to').value) search();
+  }
+
   // ---- 起動 ----
   function updateFareOption(hasFare) {
     const o = $('rt-prio-fare');
     o.disabled = !hasFare;
     o.textContent = t(hasFare ? 'route.prio.fare' : 'route.prio.fareOff');
+    const tab = $('rt-tab-fare'); tab.disabled = !hasFare; tab.title = hasFare ? '' : t('route.fareOff');
   }
   function updateClock() {
     const n = nowDate();
@@ -497,7 +571,7 @@
     const keep = $('rt-date').value; buildDateSelect(keep);
     fillStops(); updateFareOption(!!(net && net.fares));
     // 乗換の選び直しをした一覧は再検索せず，今の経路のまま描き直す（言語だけが変わる）
-    renderFavs();
+    renderFavs(); updateWhen(); updateTabs();
     if (cur && cur.picked) { renderList(new Set([...document.querySelectorAll('.rt-j.expanded')].map(x => +x.dataset.idx))); return; }
     if ($('rt-results').children.length) search();
   };
@@ -532,6 +606,17 @@
     $('rt-jump').addEventListener('change', () => { if ($('rt-from').value && $('rt-to').value) search(); });
     $('rt-here').addEventListener('click', useHere);
     $('rt-favsave').addEventListener('click', saveFav);
+    $('rt-when').addEventListener('click', openWhen);
+    $('rt-pop-backdrop').addEventListener('click', closeWhen);
+    $('rt-pop-cancel').addEventListener('click', closeWhen);
+    $('rt-pop-now').addEventListener('click', () => applyWhen(0, 'depart', ''));
+    $('rt-pop-ok').addEventListener('click', () => applyWhen($('rt-pop-date').selectedIndex, popMode,
+      popMode === 'first' || popMode === 'last' ? '' : $('rt-pop-hour').value + ':' + $('rt-pop-min').value));
+    document.querySelectorAll('.rt-pop-modes [data-mode]').forEach(b => b.addEventListener('click', () => setPopMode(b.dataset.mode)));
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('rt-pop').hidden) closeWhen(); });
+    document.querySelectorAll('#rt-tabs .rt-tab[data-prio]').forEach(b => b.addEventListener('click', () => { if (!b.disabled) setPrio(b.dataset.prio); }));
+    $('rt-prio-more').addEventListener('change', e => { if (e.target.value) setPrio(e.target.value); });
+    updateWhen(); updateTabs();
     ['rt-from', 'rt-to', 'rt-prio'].forEach(id => $(id).addEventListener('input', updateFavStar));
     renderFavs();
     if (u && u.from && u.from.kind === 'here') useHere();   // from=here: 位置情報の許可を求め，取れたら探す

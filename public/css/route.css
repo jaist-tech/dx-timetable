@@ -98,3 +98,35 @@
 .rt-fav{display:inline-flex;align-items:center;border:1px solid var(--border);border-radius:16px;background:var(--card);overflow:hidden;max-width:100%}
 .rt-fav a{padding:5px 4px 5px 12px;font-size:.82rem;color:var(--text);text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rt-fav button{border:none;background:none;color:var(--text-secondary);padding:5px 9px 5px 6px;cursor:pointer;font-size:.9rem;line-height:1}
+/* 日時のボタン（押すとポップアップ）*/
+.rt-whenfield{display:flex;flex-direction:column;gap:3px}
+.rt-whenfield>span{font-size:.85rem;font-weight:600;color:var(--text-secondary)}
+.rt-when{display:flex;align-items:center;justify-content:space-between;gap:8px;height:44px;padding:0 12px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--card);color:var(--text);font-size:.95rem;cursor:pointer;text-align:left;width:100%}
+.rt-when svg{color:var(--text-secondary);flex-shrink:0}
+/* 日時のポップアップ */
+.rt-pop{position:fixed;inset:0;z-index:2000;display:flex;align-items:center;justify-content:center}
+.rt-pop[hidden]{display:none}
+.rt-pop-backdrop{position:absolute;inset:0;background:rgba(0,0,0,.45)}
+.rt-pop-card{position:relative;background:var(--card);color:var(--text);border-radius:14px;padding:18px 16px 14px;width:min(360px,calc(100% - 32px));display:flex;flex-direction:column;gap:12px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+.rt-pop-card h3{margin:0;font-size:1rem}
+.rt-pop-modes{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--border);border-radius:var(--radius-sm);overflow:hidden}
+.rt-pop-modes button{border:none;background:none;color:var(--text);padding:9px 0;font-size:.9rem;cursor:pointer}
+.rt-pop-modes button+button{border-left:1px solid var(--border)}
+.rt-pop-modes button.active{background:var(--primary);color:#fff;font-weight:700}
+.rt-pop select{font-size:1rem;height:44px;padding:0 10px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--card);color:var(--text)}
+.rt-pop-time{display:flex;align-items:center;gap:6px}
+.rt-pop-time select{flex:1}
+.rt-pop select:disabled{opacity:.4}
+.rt-pop-actions{display:flex;gap:8px}
+.rt-pop-actions button{flex:1;height:42px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--card);color:var(--text);font-size:.9rem;cursor:pointer}
+.rt-pop-actions .rt-pop-now{color:var(--primary);font-weight:600}
+.rt-pop-actions .rt-pop-ok{background:var(--primary);border-color:var(--primary);color:#fff;font-weight:700}
+/* 表示順のタブ */
+.rt-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) minmax(0,1.3fr);margin:4px 0 10px;border-bottom:2px solid var(--border)}
+.rt-tabs[hidden]{display:none}
+.rt-tab{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;border:none;background:none;color:var(--text-secondary);padding:6px 2px 7px;cursor:pointer;margin-bottom:-2px;border-bottom:3px solid transparent;min-width:0}
+.rt-tab b{font-size:1.05rem}
+.rt-tab small{font-size:.68rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.rt-tab.active{color:var(--primary);border-bottom-color:var(--primary)}
+.rt-tab:disabled{opacity:.4;cursor:default}
+.rt-tab-more select{border:none;background:none;color:inherit;font-size:.8rem;font-weight:600;text-align:center;text-align-last:center;width:100%;cursor:pointer;padding:6px 0;appearance:none}
