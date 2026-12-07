@@ -148,8 +148,14 @@
       <button type="button" role="tab" data-mode="first" data-i18n="route.mode.first">始発</button>
       <button type="button" role="tab" data-mode="last" data-i18n="route.mode.last">終電</button>
     </div>
-    <select id="rt-pop-date" class="rt-pop-date" data-i18n-aria="route.date" aria-label="日付"></select>
-    <div class="rt-pop-time"><select id="rt-pop-hour" data-i18n-aria="route.hour" aria-label="時"></select><span>:</span><select id="rt-pop-min" data-i18n-aria="route.minute" aria-label="分"></select></div>
+    <!-- 日付・時・分は指で回して選ぶ（wheel-picker.js）-->
+    <div class="rt-wheels">
+      <div class="rt-wheel-band" aria-hidden="true"></div>
+      <div id="rt-pop-date" class="rt-wheel-date"></div>
+      <div id="rt-pop-hour" class="rt-wheel-hm"></div>
+      <span class="rt-wheel-sep" aria-hidden="true">:</span>
+      <div id="rt-pop-min" class="rt-wheel-hm"></div>
+    </div>
     <div class="rt-pop-actions">
       <button type="button" id="rt-pop-now" class="rt-pop-now" data-i18n="route.now">現在時刻</button>
       <button type="button" id="rt-pop-cancel" data-i18n="route.cancel">キャンセル</button>
@@ -164,6 +170,7 @@
 <script src="js/planner.js"></script>
 <script src="js/route-query.js"></script>
 <script src="js/route-favorites.js"></script>
+<script src="js/wheel-picker.js"></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 <script src="js/map-icons.js"></script>
 <script src="js/journey-map.js"></script>

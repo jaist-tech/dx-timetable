@@ -510,27 +510,29 @@
     // 時刻が空（現在時刻）の今日は今の時刻を表示する（時計の更新のたびに書き直す）
     const n = nowDate();
     const timeTxt = mode === 'first' || mode === 'last' ? '' : (tm || (sel.selectedIndex === 0 ? pad(n.getHours()) + ':' + pad(n.getMinutes()) : ''));
-    $('rt-when-text').textContent = [o ? o.textContent : '', timeTxt, t('route.mode.' + mode)].filter(Boolean).join(' ');
+    $('rt-when-text').textContent = (o ? o.textContent : '') + '   ' + [timeTxt, t('route.mode.' + mode)].filter(Boolean).join(' ');   // 2026/12/09(水)   09:05 到着
   }
-  let popMode = 'depart';
+  let popMode = 'depart', wheels = null;
   function setPopMode(m) {
     popMode = m;
     document.querySelectorAll('.rt-pop-modes [data-mode]').forEach(b => {
       const on = b.dataset.mode === m; b.classList.toggle('active', on); b.setAttribute('aria-selected', on ? 'true' : 'false');
     });
-    $('rt-pop-hour').disabled = $('rt-pop-min').disabled = m === 'first' || m === 'last';   // 始発・終電は時刻を使わない
+    const off = m === 'first' || m === 'last';   // 始発・終電は時刻を使わない
+    wheels.hour.setDisabled(off); wheels.min.setDisabled(off);
   }
   function openWhen() {
-    const pd = $('rt-pop-date'), ph = $('rt-pop-hour'), pm = $('rt-pop-min');
-    pd.innerHTML = $('rt-date').innerHTML; pd.selectedIndex = $('rt-date').selectedIndex;
-    if (!ph.options.length) {
-      for (let h = 0; h < 24; h++) ph.add(new Option(pad(h), pad(h)));
-      for (let m = 0; m < 60; m++) pm.add(new Option(pad(m), pad(m)));
+    if (!wheels) {
+      wheels = { date: Wheel.create($('rt-pop-date'), t('route.date')), hour: Wheel.create($('rt-pop-hour'), t('route.hour')), min: Wheel.create($('rt-pop-min'), t('route.minute')) };
+      wheels.hour.setItems([...Array(24).keys()].map(pad));
+      wheels.min.setItems([...Array(60).keys()].map(pad));
     }
+    wheels.date.setItems([...$('rt-date').options].map(o => o.textContent));
+    $('rt-pop').hidden = false;   // 表示してから位置を合わせる（隠れている間は回せない）
     const n = nowDate(), [h, m] = ($('rt-jump').value || pad(n.getHours()) + ':' + pad(n.getMinutes())).split(':');
-    ph.value = h; pm.value = m;
+    wheels.date.set($('rt-date').selectedIndex); wheels.hour.set(+h); wheels.min.set(+m);
     setPopMode($('rt-mode').value);
-    $('rt-pop').hidden = false; $('rt-pop-ok').focus();
+    $('rt-pop-ok').focus();
   }
   function closeWhen() { $('rt-pop').hidden = true; $('rt-when').focus(); }
   function applyWhen(dateIdx, mode, time) {
@@ -613,8 +615,8 @@
     $('rt-pop-backdrop').addEventListener('click', closeWhen);
     $('rt-pop-cancel').addEventListener('click', closeWhen);
     $('rt-pop-now').addEventListener('click', () => applyWhen(0, 'depart', ''));
-    $('rt-pop-ok').addEventListener('click', () => applyWhen($('rt-pop-date').selectedIndex, popMode,
-      popMode === 'first' || popMode === 'last' ? '' : $('rt-pop-hour').value + ':' + $('rt-pop-min').value));
+    $('rt-pop-ok').addEventListener('click', () => applyWhen(wheels.date.get(), popMode,
+      popMode === 'first' || popMode === 'last' ? '' : pad(wheels.hour.get()) + ':' + pad(wheels.min.get())));
     document.querySelectorAll('.rt-pop-modes [data-mode]').forEach(b => b.addEventListener('click', () => setPopMode(b.dataset.mode)));
     document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('rt-pop').hidden) closeWhen(); });
     document.querySelectorAll('#rt-tabs .rt-tab[data-prio]').forEach(b => b.addEventListener('click', () => { if (!b.disabled) setPrio(b.dataset.prio); }));
