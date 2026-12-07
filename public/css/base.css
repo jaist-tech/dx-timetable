@@ -586,3 +586,4 @@ main::-webkit-scrollbar-thumb{background:#ccc;border-radius:2px}
   .tutorial-icon svg{width:44px;height:44px}
   .tutorial-footer{padding:10px 12px}
 }
+.fav-kind{display:inline-block;font-size:.68rem;font-weight:600;color:var(--primary);border:1px solid currentColor;border-radius:8px;padding:0 5px;margin-right:6px;vertical-align:1px}

@@ -86,6 +86,7 @@ const TRANSLATIONS = {
     'fav.delete': '削除',
     'fav.deleteConfirm': '「${name}」を削除しますか？',
     'fav.empty': '保存されたルートはありません',
+    'fav.routeKind': '経路検索',
 
     // Tutorial
     'tutorial.skip': 'スキップ',
@@ -290,6 +291,7 @@ const TRANSLATIONS = {
     'fav.delete': 'Delete',
     'fav.deleteConfirm': 'Delete "${name}"?',
     'fav.empty': 'No saved routes',
+    'fav.routeKind': 'Route search',
 
     // Tutorial
     'tutorial.skip': 'Skip',

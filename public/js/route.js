@@ -38,6 +38,8 @@
     'route.noNearbyFar': '徒歩 30 分以内に停留所がありません．', 'route.gmaps': 'Google マップで経路を見る',
     'route.walkOnlyMax': '歩くだけの経路', 'route.walkOnlyOff': '表示しない', 'route.walkOnly': '歩くだけ 約 ${n} 分',
     'route.slowerThanWalk': '歩く方が早い',
+    'route.favs': 'お気に入り', 'route.favSave': 'お気に入りに保存', 'route.favDup': 'この条件は保存済みです．',
+    'route.favSaved': 'お気に入りに保存しました．メイン画面の星の一覧にも表示されます．', 'route.favNeed': '出発と到着を入力してから保存してください．',
     'route.walkBoard': '徒歩${n}分・${s}から乗車', 'route.walkAlight': '${s}で降りて徒歩${n}分',
     'route.altBtn': '後の便', 'route.altNone': '乗換の時刻以降に選べる便がありません', 'route.altArr': '着',
   });
@@ -75,6 +77,8 @@
     'route.noNearbyFar': 'No stop within a 30-minute walk.', 'route.gmaps': 'Open directions in Google Maps',
     'route.walkOnlyMax': 'Walk-only route', 'route.walkOnlyOff': 'Hide', 'route.walkOnly': 'Walk only: about ${n} min',
     'route.slowerThanWalk': 'Walking is faster',
+    'route.favs': 'Favorites', 'route.favSave': 'Save to favorites', 'route.favDup': 'This search is already saved.',
+    'route.favSaved': 'Saved to favorites. It also appears in the star list on the main screen.', 'route.favNeed': 'Enter the origin and destination before saving.',
     'route.walkBoard': 'Walk ${n} min, board at ${s}', 'route.walkAlight': 'Get off at ${s}, walk ${n} min',
     'route.altBtn': 'Later trips', 'route.altNone': 'No later trips from this transfer', 'route.altArr': 'arr.',
   });
@@ -193,6 +197,7 @@
     navigator.geolocation.getCurrentPosition(pos => {
       herePos = { lat: pos.coords.latitude, lon: pos.coords.longitude };
       $('rt-from').value = t('route.hereLabel'); st.textContent = ''; saveMemory();
+      updateFavStar();
       if ($('rt-to').value) search();
     }, () => { st.textContent = t('route.hereErr'); }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
   }
@@ -266,6 +271,7 @@
       const r2 = Planner.plan(net, Object.assign({}, q, { walk: Object.assign({}, o.walk, { enabled: false }), results: 1 }));
       noWalk = r2.journeys[0] || null;
     }
+    updateFavStar();
     q.nextIdx = ref === null ? -1 : r.journeys.findIndex(j => j.dep >= ref);
     cur = { journeys: r.journeys.slice(), date, q, noWalk, head: out.innerHTML, picked: false };
     renderList();
@@ -427,6 +433,52 @@
     return `<div class="${cls}" data-idx="${i}"><div class="trip-header" role="button" tabindex="0" aria-expanded="false"><div class="trip-header-content"><div class="trip-times"><span class="trip-dep">${j.depStr}</span><span class="trip-arrow">&rarr;</span><span class="trip-arr">${j.arrStr}</span>${badge}</div><div class="trip-meta">${meta.join('')}</div></div><span class="trip-expand-btn">${CHEVRON}</span></div><div class="trip-segments-wrapper"><div class="trip-segments-inner rt-detail">${renderDetail(j, i, noWalk)}</div></div></div>`;
   }
 
+  // ---- お気に入り（route-favorites.js．保存先はメイン画面と同じ localStorage の favorites）----
+  // 入力欄の値を保存用の地点にする．表示名の座標は座標と表示名，現在地は 'here'（座標は保存しない），停留所名は解決した名前
+  function favSide(id) {
+    const s = $(id).value.trim();
+    if (!s) return null;
+    if (labeled.has(s)) { const c = labeled.get(s); return { value: c.lat + ',' + c.lon, label: s }; }
+    if (herePos && s === t('route.hereLabel')) return { value: 'here', label: null };
+    const r = resolveInput(s);
+    if (!r) return null;
+    return typeof r === 'string' ? { value: r, label: null } : { value: r.lat + ',' + r.lon, label: null };
+  }
+  const favText = p => p.label || (p.value === 'here' ? t('route.hereLabel') : tStop(p.value));
+  const favName = f => f.name || (f.from + ' → ' + f.to);
+  function currentFavQuery() {
+    const from = favSide('rt-from'), to = favSide('rt-to');
+    return from && to ? { from, to, query: RouteFav.makeQuery(from, to, $('rt-prio').value) } : null;
+  }
+  const savedRouteFavs = () => RouteFav.load(localStorage).filter(RouteFav.isRoute);
+  // 今の条件が保存済みなら星を塗る
+  function updateFavStar() {
+    const c = currentFavQuery();
+    $('rt-favsave').classList.toggle('saved', !!c && savedRouteFavs().some(f => f.query === c.query));
+  }
+  function saveFav() {
+    const st = $('rt-status'), c = currentFavQuery();
+    if (!c) { st.textContent = t('route.favNeed'); return; }
+    if (savedRouteFavs().some(f => f.query === c.query)) { st.textContent = t('route.favDup'); return; }
+    const name = prompt(t('fav.namePrompt'), favText(c.from) + ' → ' + favText(c.to));
+    if (name === null) return;
+    try { RouteFav.add(localStorage, { query: c.query, from: favText(c.from), to: favText(c.to), name: name.trim() }); } catch (e) { return; }
+    st.textContent = t('route.favSaved');
+    renderFavs();
+  }
+  // 保存した条件の一覧．押すとその条件の URL で開き直す（URL 引数の読み取りと同じ処理で探す）
+  function renderFavs() {
+    const box = $('rt-favs'), favs = savedRouteFavs();
+    box.hidden = !favs.length;
+    box.innerHTML = !favs.length ? '' : '<span class="rt-favs-label">' + esc(t('route.favs')) + '</span>' + favs.map((f, i) =>
+      `<span class="rt-fav"><a href="${esc(RouteFav.url(f))}">${esc(favName(f))}</a><button type="button" data-i="${i}" aria-label="${esc(t('fav.delete'))}"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg></button></span>`).join('');
+    box.querySelectorAll('button[data-i]').forEach(b => b.addEventListener('click', () => {
+      const f = favs[+b.dataset.i];
+      if (f && confirm(t('fav.deleteConfirm', { name: favName(f) }))) { RouteFav.remove(localStorage, f.query); renderFavs(); }
+    }));
+    updateFavStar();
+  }
+
   // ---- 起動 ----
   function updateFareOption(hasFare) {
     const o = $('rt-prio-fare');
@@ -445,6 +497,7 @@
     const keep = $('rt-date').value; buildDateSelect(keep);
     fillStops(); updateFareOption(!!(net && net.fares));
     // 乗換の選び直しをした一覧は再検索せず，今の経路のまま描き直す（言語だけが変わる）
+    renderFavs();
     if (cur && cur.picked) { renderList(new Set([...document.querySelectorAll('.rt-j.expanded')].map(x => +x.dataset.idx))); return; }
     if ($('rt-results').children.length) search();
   };
@@ -478,6 +531,9 @@
     document.querySelectorAll('#rt-form select, #rt-form input').forEach(el => el.addEventListener('change', saveMemory));
     $('rt-jump').addEventListener('change', () => { if ($('rt-from').value && $('rt-to').value) search(); });
     $('rt-here').addEventListener('click', useHere);
+    $('rt-favsave').addEventListener('click', saveFav);
+    ['rt-from', 'rt-to', 'rt-prio'].forEach(id => $(id).addEventListener('input', updateFavStar));
+    renderFavs();
     if (u && u.from && u.from.kind === 'here') useHere();   // from=here: 位置情報の許可を求め，取れたら探す
     else if (u ? u.auto : $('rt-from').value && $('rt-to').value) search();
     window.JaistRoute = { plan: q => Planner.plan(net, q), net, Planner };
