@@ -13,6 +13,10 @@
 <link rel="stylesheet" href="css/search.css">
 <link rel="stylesheet" href="css/status.css">
 <link rel="stylesheet" href="css/map.css">
+<!-- 最初に読むデータ（app.js の loadData）．スクリプトの読み込みと並行して取得を始める -->
+<link rel="preload" href="data/manifest.json" as="fetch" crossorigin>
+<link rel="preload" href="data/routes.json" as="fetch" crossorigin>
+<link rel="preload" href="data/holidays.json" as="fetch" crossorigin>
 </head>
 <body>
 <div id="app">
