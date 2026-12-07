@@ -79,22 +79,21 @@
       </div>
       <datalist id="rt-stops"></datalist>
 
-      <div class="rt-row rt-datetime">
-        <label class="rt-field"><span data-i18n="route.date">日付</span>
-          <select id="rt-date"></select></label>
-        <label class="rt-field"><span data-i18n="route.priority">表示順</span>
-          <select id="rt-prio">
-            <option value="time" data-i18n="route.prio.time">早：到着時刻順</option>
-            <option value="transfers" data-i18n="route.prio.transfers">楽：乗換回数順</option>
-            <option value="fare" data-i18n="route.prio.fare" id="rt-prio-fare" disabled>安：安い順（運賃表の準備中）</option>
-            <option value="wait" data-i18n="route.prio.wait">待ち時間順</option>
-            <option value="ride" data-i18n="route.prio.ride">乗車時間順</option>
-          </select></label>
-      </div>
-
-      <div class="rt-row rt-jumprow">
-        <label class="rt-field"><span data-i18n="route.jump">時刻へ移動</span>
-          <input id="rt-jump" type="time"></label>
+      <!-- 日時（押すとポップアップで日付・時刻を選ぶ）．状態は下の隠した欄に持ち，ポップアップとタブが書き換える -->
+      <div class="rt-field rt-whenfield"><span data-i18n="route.when">日時</span>
+        <button type="button" id="rt-when" class="rt-when" aria-haspopup="dialog"><span id="rt-when-text"></span>
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></button></div>
+      <div hidden>
+        <select id="rt-date"></select>
+        <input id="rt-jump" type="time">
+        <select id="rt-mode"><option value="depart">depart</option><option value="arrive">arrive</option><option value="first">first</option><option value="last">last</option></select>
+        <select id="rt-prio">
+          <option value="time" data-i18n="route.prio.time">早：到着時刻順</option>
+          <option value="transfers" data-i18n="route.prio.transfers">楽：乗換回数順</option>
+          <option value="fare" data-i18n="route.prio.fare" id="rt-prio-fare" disabled>安：安い順（運賃表の準備中）</option>
+          <option value="wait" data-i18n="route.prio.wait">待ち時間順</option>
+          <option value="ride" data-i18n="route.prio.ride">乗車時間順</option>
+        </select>
       </div>
 
       <details class="rt-details">
@@ -123,10 +122,41 @@
     </form>
 
     <div id="rt-status" class="rt-status" role="status"></div>
+    <!-- 表示順のタブ（早・安・楽と，その他の並べ方の選択）．押すとその順で探し直す -->
+    <div id="rt-tabs" class="rt-tabs" role="tablist" hidden>
+      <button type="button" role="tab" class="rt-tab" data-prio="time"><b data-i18n="route.tab.fast">早</b><small data-i18n="route.tab.time">到着時刻順</small></button>
+      <button type="button" role="tab" class="rt-tab" data-prio="fare" id="rt-tab-fare"><b data-i18n="route.tab.cheap">安</b><small data-i18n="route.tab.fare">運賃順</small></button>
+      <button type="button" role="tab" class="rt-tab" data-prio="transfers"><b data-i18n="route.tab.easy">楽</b><small data-i18n="route.tab.transfers">乗換回数順</small></button>
+      <label class="rt-tab rt-tab-more"><select id="rt-prio-more" data-i18n-aria="route.tab.more" aria-label="その他の順">
+        <option value="" disabled data-i18n="route.tab.more">その他の順</option>
+        <option value="wait" data-i18n="route.prio.wait">待ち時間順</option>
+        <option value="ride" data-i18n="route.prio.ride">乗車時間順</option></select></label>
+    </div>
     <div id="rt-results"></div>
     <p class="rt-note" data-i18n="route.note">時刻表のデータに基づく静的な案内です．遅延・運休は反映されません．</p>
   </div>
 </main>
+
+<!-- 日時のポップアップ（Yahoo!乗換案内などと同じく，押すと開いて日付・時・分を選ぶ）-->
+<div id="rt-pop" class="rt-pop" hidden>
+  <div class="rt-pop-backdrop" id="rt-pop-backdrop"></div>
+  <div class="rt-pop-card" role="dialog" aria-modal="true" aria-labelledby="rt-pop-title">
+    <h3 id="rt-pop-title" data-i18n="route.whenTitle">日時を指定</h3>
+    <div class="rt-pop-modes" role="tablist">
+      <button type="button" role="tab" data-mode="depart" data-i18n="route.mode.depart">出発</button>
+      <button type="button" role="tab" data-mode="arrive" data-i18n="route.mode.arrive">到着</button>
+      <button type="button" role="tab" data-mode="first" data-i18n="route.mode.first">始発</button>
+      <button type="button" role="tab" data-mode="last" data-i18n="route.mode.last">終電</button>
+    </div>
+    <select id="rt-pop-date" class="rt-pop-date" data-i18n-aria="route.date" aria-label="日付"></select>
+    <div class="rt-pop-time"><select id="rt-pop-hour" data-i18n-aria="route.hour" aria-label="時"></select><span>:</span><select id="rt-pop-min" data-i18n-aria="route.minute" aria-label="分"></select></div>
+    <div class="rt-pop-actions">
+      <button type="button" id="rt-pop-now" class="rt-pop-now" data-i18n="route.now">現在時刻</button>
+      <button type="button" id="rt-pop-cancel" data-i18n="route.cancel">キャンセル</button>
+      <button type="button" id="rt-pop-ok" class="rt-pop-ok" data-i18n="route.ok">決定</button>
+    </div>
+  </div>
+</div>
 </div>
 
 <script src="js/debug.js"></script>
