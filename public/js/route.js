@@ -117,7 +117,7 @@
       const o = document.createElement('option');
       o.value = ymd(d);
       const dow = t('header.dow.' + d.getDay());
-      o.textContent = (d.getMonth() + 1) + '/' + d.getDate() + ' (' + dow + ')' + (i === 0 ? ' ' + t('route.today') : '');
+      o.textContent = d.getFullYear() + '/' + pad(d.getMonth() + 1) + '/' + pad(d.getDate()) + '(' + dow + ')';   // 2026/12/08(火)
       sel.appendChild(o);
     }
     if (keep) sel.value = keep;
@@ -507,7 +507,9 @@
   // 状態は隠した欄 rt-date（日）・rt-mode（出発・到着・始発・終電）・rt-jump（時刻．空なら今日は現在時刻）に持つ
   function updateWhen() {
     const sel = $('rt-date'), o = sel.options[sel.selectedIndex], mode = $('rt-mode').value, tm = $('rt-jump').value;
-    const timeTxt = mode === 'first' || mode === 'last' ? '' : (tm || (sel.selectedIndex === 0 ? t('route.nowLabel') : ''));
+    // 時刻が空（現在時刻）の今日は今の時刻を表示する（時計の更新のたびに書き直す）
+    const n = nowDate();
+    const timeTxt = mode === 'first' || mode === 'last' ? '' : (tm || (sel.selectedIndex === 0 ? pad(n.getHours()) + ':' + pad(n.getMinutes()) : ''));
     $('rt-when-text').textContent = [o ? o.textContent : '', timeTxt, t('route.mode.' + mode)].filter(Boolean).join(' ');
   }
   let popMode = 'depart';
@@ -562,6 +564,7 @@
   function updateClock() {
     const n = nowDate();
     $('header-time').textContent = pad(n.getHours()) + ':' + pad(n.getMinutes());
+    if ($('rt-when-text')) updateWhen();
   }
   function setPlaceholders() { $('rt-from').placeholder = $('rt-to').placeholder = t('route.placeholder'); }
   // 言語切替の再描画（i18n.js の refreshUI を上書き）
