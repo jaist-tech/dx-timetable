@@ -13,7 +13,7 @@
     'route.advanced': '詳細設定', 'route.maxTransfers': '乗換回数の上限', 'route.unlimited': '無制限',
     'route.speed': '歩く速さ',
     'route.speed.slow': 'ゆっくり', 'route.speed.normal': '普通', 'route.speed.fast': '速い',
-    'route.maxWait': '待ちの上限', 'route.gain': '乗換を増やして 3 分/回 以上縮まない経路は除く',
+    'route.maxWait': '待ちの上限',
     'route.search': '検索', 'route.placeholder': '駅、バス停',
     'route.note': '時刻表のデータに基づく静的な案内です．遅延・運休は反映されません．',
     'route.unknownPlace': '停留所が見つかりません: ${name}', 'route.loading': '時刻表を読み込み中…',
@@ -47,6 +47,12 @@
     'route.favSaved': 'お気に入りに保存しました．メイン画面の星の一覧にも表示されます．', 'route.favNeed': '出発と到着を入力してから保存してください．',
     'route.walkBoard': '徒歩${n}分・${s}から乗車', 'route.walkAlight': '${s}で降りて徒歩${n}分',
     'route.altBtn': '後の便', 'route.altNone': '乗換の時刻以降に選べる便がありません', 'route.altArr': '着',
+    'route.gain': '時間がほとんど縮まない乗換を除く', 'route.gain.help': '乗換を 1 回増やしても 3 分以上早く着かない経路は出さない',
+    'route.maxTransfers.help': 'これより多く乗り換える経路は出さない', 'route.maxWait.help': '乗換の待ちがこれより長い経路は出さない',
+    'route.speed.help': '徒歩の時間の計算に使う（1 分に ゆっくり 60 m・普通 80 m・速い 100 m）',
+    'route.walkOnlyMax.help': '歩くだけで着く時間がこれ以下なら，歩くだけの経路も出す',
+    'route.advReset': '既定に戻す', 'route.advDefault': '既定', 'route.advSumTr': '乗換 ${v} 回まで', 'route.advSumWait': '待ち ${v}まで',
+    'route.advSumSpeed': '歩く速さ ${v}', 'route.advSumWalk': '歩くだけ ${v}まで', 'route.advSumWalkOff': '歩くだけの経路なし', 'route.advSumGain': '乗換の絞り込みなし',
   });
   Object.assign(TRANSLATIONS.en, {
     'route.title': 'Route search (trial)',
@@ -57,7 +63,7 @@
     'route.advanced': 'Advanced', 'route.maxTransfers': 'Max transfers', 'route.unlimited': 'Unlimited',
     'route.speed': 'Walking speed',
     'route.speed.slow': 'Slow', 'route.speed.normal': 'Normal', 'route.speed.fast': 'Fast',
-    'route.maxWait': 'Max wait', 'route.gain': 'Hide routes that add a transfer but save under 3 min',
+    'route.maxWait': 'Max wait',
     'route.search': 'Search', 'route.placeholder': 'Station, bus stop',
     'route.note': 'Static guidance from timetable data. Delays and cancellations are not reflected.',
     'route.unknownPlace': 'Stop not found: ${name}', 'route.loading': 'Loading timetables…',
@@ -91,6 +97,12 @@
     'route.favSaved': 'Saved to favorites. It also appears in the star list on the main screen.', 'route.favNeed': 'Enter the origin and destination before saving.',
     'route.walkBoard': 'Walk ${n} min, board at ${s}', 'route.walkAlight': 'Get off at ${s}, walk ${n} min',
     'route.altBtn': 'Later trips', 'route.altNone': 'No later trips from this transfer', 'route.altArr': 'arr.',
+    'route.gain': 'Skip transfers that barely save time', 'route.gain.help': 'Hide routes where an extra transfer saves less than 3 minutes',
+    'route.maxTransfers.help': 'Routes with more transfers are not shown', 'route.maxWait.help': 'Routes with a longer wait at a transfer are not shown',
+    'route.speed.help': 'Used for walking times (per minute: slow 60 m, normal 80 m, fast 100 m)',
+    'route.walkOnlyMax.help': 'Also show a walk-only route when walking takes no longer than this',
+    'route.advReset': 'Reset', 'route.advDefault': 'Default', 'route.advSumTr': 'up to ${v} transfers', 'route.advSumWait': 'wait up to ${v}',
+    'route.advSumSpeed': 'walking ${v}', 'route.advSumWalk': 'walk-only up to ${v}', 'route.advSumWalkOff': 'no walk-only route', 'route.advSumGain': 'all transfers',
   });
 
   const $ = id => document.getElementById(id);
@@ -543,6 +555,51 @@
     if ($('rt-from').value && $('rt-to').value) search();
   }
 
+  // ---- 詳細設定（押すと開くポップアップ）----
+  // 値は隠した欄 rt-maxtr・rt-maxwait・rt-speed・rt-walkonly（select）と rt-gain（checkbox）に持ち，記憶・探索はそれを読む．
+  // ポップアップの中では下書き（advDraft）を変え，「決定」で隠した欄へ移す．選択肢は隠した欄の option から作る
+  const ADV_SELECTS = ['rt-maxtr', 'rt-maxwait', 'rt-speed', 'rt-walkonly'];
+  let advDraft = null;
+  const optText = (id, v) => { const o = [...$(id).options].find(x => x.value === v); return o ? o.textContent : v; };
+  const advDefault = id => { const o = [...$(id).options].find(x => x.defaultSelected); return o ? o.value : $(id).options[0].value; };
+  // ボタンの右に，既定から変えた項目だけを短く出す（全部既定なら「既定」）
+  function updateAdvSum() {
+    const parts = [];
+    for (const id of ADV_SELECTS) {
+      const v = $(id).value;
+      if (v === advDefault(id)) continue;
+      const txt = optText(id, v);
+      if (id === 'rt-maxtr') parts.push(v === 'unlimited' ? t('route.maxTransfers') + ' ' + txt : t('route.advSumTr', { v: txt }));
+      else if (id === 'rt-maxwait') parts.push(v === '1000' ? t('route.maxWait') + ' ' + txt : t('route.advSumWait', { v: txt }));
+      else if (id === 'rt-speed') parts.push(t('route.advSumSpeed', { v: txt }));
+      else parts.push(v === '0' ? t('route.advSumWalkOff') : t('route.advSumWalk', { v: txt }));
+    }
+    if (!$('rt-gain').checked) parts.push(t('route.advSumGain'));
+    $('rt-adv-sum').textContent = parts.length ? parts.join('・') : t('route.advDefault');
+  }
+  function renderAdv() {
+    document.querySelectorAll('#rt-adv-pop .rt-seg').forEach(seg => {
+      const id = seg.dataset.for;
+      seg.innerHTML = [...$(id).options].map(o => '<button type="button" data-v="' + esc(o.value) + '" aria-pressed="'
+        + (advDraft[id] === o.value) + '">' + esc(o.textContent) + '</button>').join('');
+    });
+    $('rt-adv-gain').checked = advDraft.gain;
+  }
+  function openAdv() {
+    advDraft = { gain: $('rt-gain').checked };
+    for (const id of ADV_SELECTS) advDraft[id] = $(id).value;
+    renderAdv();
+    $('rt-adv-pop').hidden = false;
+    $('rt-adv-ok').focus();
+  }
+  function closeAdv() { $('rt-adv-pop').hidden = true; $('rt-adv').focus(); }
+  function applyAdv() {
+    for (const id of ADV_SELECTS) $(id).value = advDraft[id];
+    $('rt-gain').checked = advDraft.gain;
+    updateAdvSum(); saveMemory(); closeAdv();
+    if ($('rt-from').value && $('rt-to').value) search();
+  }
+
   // ---- 表示順のタブ（早・安・楽．待ち時間順・乗車時間順は同じ列の選択）．状態は隠した欄 rt-prio に持つ ----
   function updateTabs() {
     const v = $('rt-prio').value;
@@ -578,7 +635,8 @@
     const keep = $('rt-date').value; buildDateSelect(keep);
     fillStops(); updateFareOption(!!(net && net.fares));
     // 乗換の選び直しをした一覧は再検索せず，今の経路のまま描き直す（言語だけが変わる）
-    renderFavs(); updateWhen(); updateTabs();
+    renderFavs(); updateWhen(); updateTabs(); updateAdvSum();
+    if (!$('rt-adv-pop').hidden) renderAdv();
     if (cur && cur.picked) { renderList(new Set([...document.querySelectorAll('.rt-j.expanded')].map(x => +x.dataset.idx))); return; }
     if ($('rt-results').children.length) search();
   };
@@ -620,10 +678,27 @@
     $('rt-pop-ok').addEventListener('click', () => applyWhen(wheels.date.get(), popMode,
       popMode === 'first' || popMode === 'last' ? '' : pad(wheels.hour.get()) + ':' + pad(wheels.min.get())));
     document.querySelectorAll('.rt-pop-modes [data-mode]').forEach(b => b.addEventListener('click', () => setPopMode(b.dataset.mode)));
-    document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('rt-pop').hidden) closeWhen(); });
+    $('rt-adv').addEventListener('click', openAdv);
+    $('rt-adv-backdrop').addEventListener('click', closeAdv);
+    $('rt-adv-cancel').addEventListener('click', closeAdv);
+    $('rt-adv-ok').addEventListener('click', applyAdv);
+    $('rt-adv-reset').addEventListener('click', () => {
+      for (const id of ADV_SELECTS) advDraft[id] = advDefault(id);
+      advDraft.gain = $('rt-gain').defaultChecked; renderAdv();
+    });
+    $('rt-adv-pop').addEventListener('click', e => {
+      const b = e.target.closest('.rt-seg button'); if (!b) return;
+      const seg = b.closest('.rt-seg'); advDraft[seg.dataset.for] = b.dataset.v;
+      seg.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b ? 'true' : 'false'));
+    });
+    $('rt-adv-gain').addEventListener('change', e => { advDraft.gain = e.target.checked; });
+    document.addEventListener('keydown', e => {
+      if (e.key !== 'Escape') return;
+      if (!$('rt-pop').hidden) closeWhen(); else if (!$('rt-adv-pop').hidden) closeAdv();
+    });
     document.querySelectorAll('#rt-tabs .rt-tab[data-prio]').forEach(b => b.addEventListener('click', () => { if (!b.disabled) setPrio(b.dataset.prio); }));
     $('rt-prio-more').addEventListener('change', e => { if (e.target.value) setPrio(e.target.value); });
-    updateWhen(); updateTabs();
+    updateWhen(); updateTabs(); updateAdvSum();
     ['rt-from', 'rt-to', 'rt-prio'].forEach(id => $(id).addEventListener('input', updateFavStar));
     renderFavs();
     if (u && u.from && u.from.kind === 'here') useHere();   // from=here: 位置情報の許可を求め，取れたら探す
