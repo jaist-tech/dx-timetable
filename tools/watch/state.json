@@ -1,5 +1,5 @@
 {
- "checked_at": "2026-11-09T16:11:12+09:00",
+ "checked_at": "2026-12-03T09:00:59+09:00",
  "pdfs": {
   "https://www.jaist.ac.jp/top/data/shuttle_komatsu2026.pdf": {
    "source": "jaist_access",
@@ -7,12 +7,25 @@
     "shuttle_komatsu",
     "shuttle_tsurugi"
    ],
-   "label": "（2026年10月1日～11月30日）",
-   "last_modified": "Tue, 13 Oct 2026 05:11:57 GMT",
-   "etag": "\"44362-65db1da8d174d\"",
-   "size": 279394,
+   "label": "（2026年11月1日～12月28日）",
+   "last_modified": "Fri, 13 Nov 2026 01:05:42 GMT",
+   "etag": "\"3b326-6601e06f6d6ae\"",
+   "size": 242470,
    "is_pdf": true,
-   "sha256": "ad182e27634d0e505a4905ddacf4c306b35db2a56c7ae31ae5e7f0a8aa44403a"
+   "sha256": "d1535a9a771f70da3c312cd6f04e70dd8cbacd522755cd27862a14c6fba0dcd8"
+  },
+  "https://www.jaist.ac.jp/top/data/shuttle_komatsu-winter.pdf": {
+   "source": "jaist_access",
+   "segments": [
+    "shuttle_komatsu",
+    "shuttle_tsurugi"
+   ],
+   "label": "※ 年末年始の小松線の運行については こちら （2",
+   "last_modified": "Fri, 13 Nov 2026 01:10:19 GMT",
+   "etag": "\"ca22-6601e1774adea\"",
+   "size": 51746,
+   "is_pdf": true,
+   "sha256": "763b31d62d11ced2db40246a407c571cd645dec2b5ca401d8d8c1140de630b3b"
   },
   "https://www.jaist.ac.jp/top/data/shuttle_turugi2026.pdf": {
    "source": "jaist_access",
@@ -39,6 +52,19 @@
    "size": 28717,
    "is_pdf": true,
    "sha256": "98d0cd1c2677ec6c69d5ea8691acaf5dd7e6b9d141a108e62b8c3e426ee95b64"
+  },
+  "https://www.jaist.ac.jp/top/data/shuttle_turugi-winter.pdf": {
+   "source": "jaist_access",
+   "segments": [
+    "shuttle_komatsu",
+    "shuttle_tsurugi"
+   ],
+   "label": "※年末年始の鶴来線の運行については こちら",
+   "last_modified": "Fri, 13 Nov 2026 01:10:19 GMT",
+   "etag": "\"69e6-6601e1775425b\"",
+   "size": 27110,
+   "is_pdf": true,
+   "sha256": "31010c02d4babf613f4f5f24721a9232fd152a55a590983809f761a6135e5419"
   },
   "https://www.hokutetsu.co.jp/_wp/wp-content/uploads/2026/04/ishikawa-line_timetable_weekday_20260429.pdf": {
    "source": "hokutetsu_ishikawa",
@@ -76,17 +102,41 @@
    "is_pdf": true,
    "sha256": "e60df5d234383931dad304acac72f491d8b5c2a1a2ff0d23fd0993d8a8003e1d"
   },
+  "https://www.hokutetsu.co.jp/_wp/wp-content/uploads/2026/11/limo_komatsu-komatsu_20261201-1224-1.pdf": {
+   "source": "hokutetsu_airport",
+   "segments": [
+    "limo_komatsu"
+   ],
+   "label": "2026.11.19 車内事故防止啓発キャンペーン「車内事故ゼロへ、一緒につくるSAFETY ISHIKAWA」の実施について",
+   "last_modified": "Wed, 25 Nov 2026 07:22:15 GMT",
+   "etag": "\"1ca89-66114afbd01c4\"",
+   "size": 117385,
+   "is_pdf": true,
+   "sha256": "d37fe6819dd3e9dafc2c5c8aa285a0e15fe2f2e077a3ee17b81a548d8f806af3"
+  },
   "https://www.hokutetsu.co.jp/_wp/wp-content/uploads/2026/10/limo_komatsu-komatsu_20261025-1130.pdf": {
    "source": "hokutetsu_airport",
    "segments": [
     "limo_komatsu"
    ],
-   "label": "新着情報 一覧を見る",
+   "label": "2026.11.20 小松空港リムジンバス時刻表（2026/12/1～2026/12/24）",
    "last_modified": "Fri, 16 Oct 2026 01:06:48 GMT",
    "etag": "\"1b7b2-65deac75c9803\"",
    "size": 112562,
    "is_pdf": true,
    "sha256": "bc25290580a38a4c12a6ab585df1b0e21a8876f9f65510948904dbe3d3b9cff0"
+  },
+  "https://www.hokutetsu.co.jp/_wp/wp-content/uploads/2026/11/limo_komatsu-komatsu_20261201-1224.pdf": {
+   "source": "hokutetsu_airport",
+   "segments": [
+    "limo_komatsu"
+   ],
+   "label": "2026/10/25〜2026/11/30 PDF",
+   "last_modified": "Wed, 25 Nov 2026 05:07:02 GMT",
+   "etag": "\"1ca89-66112cc21b165\"",
+   "size": 117385,
+   "is_pdf": true,
+   "sha256": "d37fe6819dd3e9dafc2c5c8aa285a0e15fe2f2e077a3ee17b81a548d8f806af3"
   }
  }
 }
