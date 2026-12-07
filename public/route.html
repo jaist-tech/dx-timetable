@@ -96,24 +96,18 @@
         </select>
       </div>
 
-      <details class="rt-details">
-        <summary data-i18n="route.advanced">詳細設定</summary>
-        <div class="rt-row">
-          <label class="rt-field rt-narrow"><span data-i18n="route.maxTransfers">乗換回数の上限</span>
-            <select id="rt-maxtr"><option value="0">0</option><option value="1">1</option><option value="2">2</option><option value="3" selected>3</option><option value="5">5</option><option value="unlimited" data-i18n="route.unlimited">無制限</option></select></label>
-          <label class="rt-field rt-narrow"><span data-i18n="route.speed">歩く速さ</span>
-            <select id="rt-speed"><option value="60" data-i18n="route.speed.slow">ゆっくり</option><option value="80" selected data-i18n="route.speed.normal">普通</option><option value="100" data-i18n="route.speed.fast">速い</option></select></label>
-        </div>
-        <div class="rt-row">
-          <label class="rt-field rt-narrow"><span data-i18n="route.maxWait">待ちの上限</span>
-            <select id="rt-maxwait"><option value="30">30分</option><option value="60">60分</option><option value="120" selected>120分</option><option value="1000" data-i18n="route.unlimited">無制限</option></select></label>
-          <label class="rt-check"><input id="rt-gain" type="checkbox" checked> <span data-i18n="route.gain">乗換を増やして 3 分/回 以上縮まない経路は除く</span></label>
-        </div>
-        <div class="rt-row">
-          <label class="rt-field rt-narrow"><span data-i18n="route.walkOnlyMax">歩くだけの経路</span>
-            <select id="rt-walkonly"><option value="0" data-i18n="route.walkOnlyOff">表示しない</option><option value="10">10分まで</option><option value="15">15分まで</option><option value="20" selected>20分まで</option><option value="30">30分まで</option></select></label>
-        </div>
-      </details>
+      <!-- 詳細設定（押すとポップアップで開く）．値は下の隠した欄に持ち，ポップアップの「決定」で書き換える -->
+      <button type="button" id="rt-adv" class="rt-adv" aria-haspopup="dialog">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>
+        <span data-i18n="route.advanced">詳細設定</span><span id="rt-adv-sum" class="rt-adv-sum"></span>
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 6l6 6-6 6"/></svg></button>
+      <div hidden>
+        <select id="rt-maxtr"><option value="0">0</option><option value="1">1</option><option value="2">2</option><option value="3" selected>3</option><option value="5">5</option><option value="unlimited" data-i18n="route.unlimited">無制限</option></select>
+        <select id="rt-speed"><option value="60" data-i18n="route.speed.slow">ゆっくり</option><option value="80" selected data-i18n="route.speed.normal">普通</option><option value="100" data-i18n="route.speed.fast">速い</option></select>
+        <select id="rt-maxwait"><option value="30">30分</option><option value="60">60分</option><option value="120" selected>120分</option><option value="1000" data-i18n="route.unlimited">無制限</option></select>
+        <input id="rt-gain" type="checkbox" checked>
+        <select id="rt-walkonly"><option value="0" data-i18n="route.walkOnlyOff">表示しない</option><option value="10">10分</option><option value="15">15分</option><option value="20" selected>20分</option><option value="30">30分</option></select>
+      </div>
 
       <div class="rt-actions">
         <button type="submit" class="rt-submit" id="rt-go"><span data-i18n="route.search">検索</span></button>
@@ -160,6 +154,29 @@
       <button type="button" id="rt-pop-now" class="rt-pop-now" data-i18n="route.now">現在時刻</button>
       <button type="button" id="rt-pop-cancel" data-i18n="route.cancel">キャンセル</button>
       <button type="button" id="rt-pop-ok" class="rt-pop-ok" data-i18n="route.ok">決定</button>
+    </div>
+  </div>
+</div>
+
+<!-- 詳細設定のポップアップ．各項目の選択肢は隠した欄（rt-maxtr など）の option から作る（route.js の openAdv）-->
+<div id="rt-adv-pop" class="rt-pop" hidden>
+  <div class="rt-pop-backdrop" id="rt-adv-backdrop"></div>
+  <div class="rt-pop-card rt-adv-card" role="dialog" aria-modal="true" aria-labelledby="rt-adv-title">
+    <h3 id="rt-adv-title" data-i18n="route.advanced">詳細設定</h3>
+    <div class="rt-opt"><div class="rt-opt-head"><b data-i18n="route.maxTransfers">乗換回数の上限</b><small data-i18n="route.maxTransfers.help">これより多く乗り換える経路は出さない</small></div>
+      <div class="rt-seg" data-for="rt-maxtr" role="group" data-i18n-aria="route.maxTransfers" aria-label="乗換回数の上限"></div></div>
+    <div class="rt-opt"><div class="rt-opt-head"><b data-i18n="route.maxWait">待ちの上限</b><small data-i18n="route.maxWait.help">乗換の待ちがこれより長い経路は出さない</small></div>
+      <div class="rt-seg" data-for="rt-maxwait" role="group" data-i18n-aria="route.maxWait" aria-label="待ちの上限"></div></div>
+    <div class="rt-opt"><div class="rt-opt-head"><b data-i18n="route.speed">歩く速さ</b><small data-i18n="route.speed.help">徒歩の時間の計算に使う（1 分に ゆっくり 60 m・普通 80 m・速い 100 m）</small></div>
+      <div class="rt-seg" data-for="rt-speed" role="group" data-i18n-aria="route.speed" aria-label="歩く速さ"></div></div>
+    <div class="rt-opt"><div class="rt-opt-head"><b data-i18n="route.walkOnlyMax">歩くだけの経路</b><small data-i18n="route.walkOnlyMax.help">歩くだけで着く時間がこれ以下なら，歩くだけの経路も出す</small></div>
+      <div class="rt-seg" data-for="rt-walkonly" role="group" data-i18n-aria="route.walkOnlyMax" aria-label="歩くだけの経路"></div></div>
+    <label class="rt-opt rt-opt-toggle"><span class="rt-opt-head"><b data-i18n="route.gain">時間がほとんど縮まない乗換を除く</b><small data-i18n="route.gain.help">乗換を 1 回増やしても 3 分以上早く着かない経路は出さない</small></span>
+      <input type="checkbox" id="rt-adv-gain" class="rt-switch"></label>
+    <div class="rt-pop-actions">
+      <button type="button" id="rt-adv-reset" class="rt-pop-now" data-i18n="route.advReset">既定に戻す</button>
+      <button type="button" id="rt-adv-cancel" data-i18n="route.cancel">キャンセル</button>
+      <button type="button" id="rt-adv-ok" class="rt-pop-ok" data-i18n="route.ok">決定</button>
     </div>
   </div>
 </div>
