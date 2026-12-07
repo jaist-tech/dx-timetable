@@ -732,9 +732,13 @@
       }
       return pending.get(key);
     };
-    net.ensureDate = async function (dateStr) {
+    // その日のファイルを取得するだけ（日の組み立ては net.day が最初に使うときに行う）
+    net.fetchDate = async function (dateStr) {
       const need = net.needFiles(dateStr);
       await Promise.all([...need.regular.map(f => get('regular', f)), ...need.special.map(f => get('special', f))].filter(Boolean));
+    };
+    net.ensureDate = async function (dateStr) {
+      await net.fetchDate(dateStr);
       return net.day(dateStr);
     };
     return net;

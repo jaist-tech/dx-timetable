@@ -550,7 +550,15 @@
     const u = applyUrlParams();
     if (!u) restoreMemory();
     try { await net.ensureDate($('rt-date').value); addDay($('rt-date').value); } catch (e) { /* 検索の中で知らせる */ }
-    const allDays = Promise.all([...$('rt-date').options].map(o => net.ensureDate(o.value).then(() => addDay(o.value), () => { /* その日だけ飛ばす */ })));
+    // 残りの日は，ファイルを並行して取得し，日の組み立ては 1 日ずつ間を空けて行う（最初の検索と画面の操作を 1 つの長い処理で止めないため）
+    const allDays = (async () => {
+      const days = [...$('rt-date').options].map(o => o.value);
+      await Promise.all(days.map(d => net.fetchDate(d).catch(() => { /* その日だけ飛ばす */ })));
+      for (const d of days) {
+        await new Promise(r => setTimeout(r, 0));
+        try { addDay(d); } catch (e) { /* その日だけ飛ばす */ }
+      }
+    })();
     Promise.all([pinsP, allDays]).then(([raw]) => {
       try {
         mapPins = MapPins.parse(raw, new Set(places));
