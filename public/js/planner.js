@@ -239,6 +239,37 @@
     return adj;
   }
 
+  // 系統 pat の中で停留所 p が最初に出る位置（無ければ Infinity）．系統ごとに 1 回だけ表を作る
+  function firstPos(pat, p) {
+    if (!pat._pos) { pat._pos = new Map(); pat.stops.forEach((x, i) => { if (!pat._pos.has(x)) pat._pos.set(x, i); }); }
+    const i = pat._pos.get(p);
+    return i === undefined ? Infinity : i;
+  }
+  // 系統 pat の位置 i で，時刻 r 以降に出る最も早い便（同じ時刻なら pat.trips の並びで前の便）．無ければ null
+  // 位置ごとに出発時刻の昇順の並びを 1 回だけ作り，二分探索で引く（便の全件を毎回なめない）
+  function firstTripFrom(pat, i, r) {
+    if (!pat._dep) pat._dep = [];
+    let col = pat._dep[i];
+    if (!col) {
+      const idx = [];
+      pat.trips.forEach((tr, n) => { if (tr[i] !== null) idx.push(n); });
+      idx.sort((a, b) => pat.trips[a][i] - pat.trips[b][i] || a - b);
+      col = pat._dep[i] = { t: idx.map(n => pat.trips[n][i]), trips: idx.map(n => pat.trips[n]) };
+    }
+    let lo = 0, hi = col.t.length;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (col.t[m] < r) lo = m + 1; else hi = m; }
+    return lo < col.t.length ? col.trips[lo] : null;
+  }
+
+  // 徒歩の隣接表を日と徒歩の設定ごとに 1 回だけ作る（plan は原因調べ・後の便・詳細ページの照合で何度も呼ばれるため）．
+  // 表は作った後に書き換えない（raptor・addNeighbors は読むだけ）
+  function walksFor(day, w) {
+    const key = [w.enabled, w.maxMeters, w.maxMin, w.speed, w.detour].join('|');
+    if (!day._walks) day._walks = new Map();
+    if (!day._walks.has(key)) day._walks.set(key, buildWalks(day, w));
+    return day._walks.get(key);
+  }
+
   // ---------- RAPTOR（1 回分）----------
   // srcs: [{p, t, access}]（出発地の候補．t はそこで乗れる時刻）
   // dests: Map(place -> egress 分)
@@ -263,9 +294,7 @@
       // 通る系統ごとの，最初の印付き位置
       const q = new Map();
       for (const p of marked) for (const pi of day.byPlace[p]) {
-        const pat = day.patterns[pi];
-        let first = Infinity;
-        for (let i = 0; i < pat.stops.length; i++) if (pat.stops[i] === p) { first = i; break; }
+        const first = firstPos(day.patterns[pi], p);
         if (!q.has(pi) || q.get(pi) > first) q.set(pi, first);
       }
       const newMarked = new Set();
@@ -291,14 +320,9 @@
           const pl = a1 && a2 ? (a2.ready < a1.ready ? a2 : a1) : (a1 || a2);
           if (pl && marked.has(p)) {
             const r = pl.ready;
-            let bt = null, bd = Infinity;
-            for (const tr of pat.trips) {
-              const d = tr[i];
-              if (d === null || d < r) continue;
-              if (pl.kind !== 'org' && d - r > o.maxWaitMin) continue;
-              if (d < bd) { bd = d; bt = tr; }
-            }
-            if (bt && (!trip || bd < trip[i])) { trip = bt; tripBoard = pl; bPos = i; }
+            // r 以降で最も早く出る便（同じ時刻なら pat.trips の前の便）．待ちの上限を超えれば乗らない
+            const bt = firstTripFrom(pat, i, r);
+            if (bt && !(pl.kind !== 'org' && bt[i] - r > o.maxWaitMin) && (!trip || bt[i] < trip[i])) { trip = bt; tripBoard = pl; bPos = i; }
           }
         }
       }
@@ -400,7 +424,7 @@
     for (let i = 0; i < legs.length; i++) {
       const l = legs[i];
       if (l.type === 'trip') ride += l.arr - l.dep; else walk += l.minutes;
-      if (i > 0) wait += Math.max(0, l.dep - legs[i - 1].arr - (l.type === 'walk' ? 0 : 0));
+      if (i > 0) wait += Math.max(0, l.dep - legs[i - 1].arr);
     }
     // 徒歩の前後の待ち: 徒歩の leg は到着直後に歩き始めるものとして dep を置いているため，上の差は待ちを含む乗換の隙間のみ
     const fare = journeyFare(net.fares, legs);
@@ -430,7 +454,7 @@
     const o = Object.assign({}, DEFAULTS, q);
     o.walk = Object.assign({}, DEFAULTS.walk, q.walk || {});
     const day = net.day(q.date);
-    const walks = buildWalks(day, o.walk);
+    const walks = walksFor(day, o.walk);
     const src = resolvePlaces(day, q.from, o.walk, o.nearMaxMin), dst = resolvePlaces(day, q.to, o.walk, o.nearMaxMin);
     if (!src.length || !dst.length) return { apiVersion: API_VERSION, date: q.date, journeys: [], error: 'unknown-place' };
     // 停留所名で指定した出発地・到着地は，徒歩の上限（既定 400 m）以内の隣の停留所も候補にする
@@ -698,18 +722,25 @@
       opt(base + 'route/stops.json'), opt(base + 'fares.json'), opt(base + 'route/walk.json'),
     ]);
     const net = createNetwork({ manifest, routes, holidays: holidays || [], stopsExtra: stopsExtra || { stops: {}, links: [] }, fares, walkData, regular: {}, special: {} });
+    // 同じファイルを複数の日から同時に求めても 1 回だけ取得する（取得中の Promise を共有する．失敗したら次の呼び出しで取り直す）
+    const pending = new Map();
+    const get = (kind, f) => {
+      if (net.raw[kind][f]) return null;
+      const key = kind + '/' + f;
+      if (!pending.has(key)) {
+        pending.set(key, fj(base + key).then(j => { net.raw[kind][f] = j; }).finally(() => pending.delete(key)));
+      }
+      return pending.get(key);
+    };
     net.ensureDate = async function (dateStr) {
       const need = net.needFiles(dateStr);
-      await Promise.all([
-        ...need.regular.filter(f => !net.raw.regular[f]).map(async f => { net.raw.regular[f] = await fj(base + 'regular/' + f); }),
-        ...need.special.filter(f => !net.raw.special[f]).map(async f => { net.raw.special[f] = await fj(base + 'special/' + f); }),
-      ]);
+      await Promise.all([...need.regular.map(f => get('regular', f)), ...need.special.map(f => get('special', f))].filter(Boolean));
       return net.day(dateStr);
     };
     return net;
   }
 
-  const Planner = { alternatives, walkOnly, sortJourneys, _addNeighbors: addNeighbors, _raptor: raptor, _buildWalks: buildWalks, API_VERSION, DEFAULTS, load, createNetwork, plan, listPlaces, listLines, listRoutes, parseTime, fmtTime, pickRegularEntry, dayKeyFor, normName };
+  const Planner = { alternatives, walkOnly, sortJourneys, _addNeighbors: addNeighbors, _firstTripFrom: firstTripFrom, API_VERSION, DEFAULTS, load, createNetwork, plan, listPlaces, listLines, listRoutes, parseTime, fmtTime, pickRegularEntry, dayKeyFor, normName };
   if (typeof module !== 'undefined' && module.exports) module.exports = Planner;
   else root.Planner = Planner;
 })(typeof window !== 'undefined' ? window : globalThis);
