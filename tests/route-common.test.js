@@ -80,21 +80,29 @@ test('探索の条件: 到着の指定は時刻まで，それ以外はその日
   assert.deepStrictEqual([d.depart, d.window, d.maxTransfers, d.minGainPerTransfer, d.nearMaxMin], ['00:00', 2000, null, 0, RC.NEAR_MIN]);
 });
 
-test('一覧のページ: 最初に開くページは指定の時刻以降の最初の経路，始発・終電は印の経路のページ', () => {
-  const P = RC.PAGE_SIZE;
-  assert.strictEqual(P, 5);
-  const q = o => Object.assign({ mode: 'depart', priority: 'time', ref: null, nextIdx: -1, edgeIdx: -1 }, o);
-  assert.strictEqual(RC.initialPage(37, q()), 0);                                   // 時刻の指定なし（今日以外）
-  assert.strictEqual(RC.initialPage(37, q({ ref: 600, nextIdx: 4 })), 0);
-  assert.strictEqual(RC.initialPage(37, q({ ref: 600, nextIdx: 5 })), 1);
-  assert.strictEqual(RC.initialPage(37, q({ ref: 600, nextIdx: 36 })), 7);
-  assert.strictEqual(RC.initialPage(37, q({ ref: 1400, nextIdx: -1 })), 7);         // 全部過ぎていれば最後のページ
-  assert.strictEqual(RC.initialPage(37, q({ ref: 600, nextIdx: 12, priority: 'fare' })), 0);   // 到着時刻順以外は 1 ページ目
-  assert.strictEqual(RC.initialPage(37, q({ mode: 'last', edgeIdx: 36 })), 7);
-  assert.strictEqual(RC.initialPage(37, q({ mode: 'first', edgeIdx: 0 })), 0);
-  assert.strictEqual(RC.initialPage(37, q({ mode: 'last', edgeIdx: 2, priority: 'fare' })), 0);
-  assert.strictEqual(RC.initialPage(5, q({ ref: 600, nextIdx: 4 })), 0);
-  assert.strictEqual(RC.initialPage(0, q({ ref: 600 })), 0);
+test('一覧のページ: 過ぎた経路とこれから出る経路を別のページに分け，これから出る最初のページを開く（表示順によらない）', () => {
+  assert.strictEqual(RC.PAGE_SIZE, 5);
+  // 乗換回数順のように出発の時刻と並びが一致しない一覧（dep は分）
+  const js = [700, 500, 720, 510, 520, 730, 530, 540, 740, 550, 560, 750].map((dep, i) => ({ dep, id: i }));
+  const p = RC.paginate(js, { mode: 'depart', priority: 'transfers', ref: 600 });
+  const past = p.journeys.slice(0, 7), up = p.journeys.slice(7);
+  assert.ok(past.every(j => j.dep < 600) && up.every(j => j.dep >= 600));
+  assert.deepStrictEqual(up.map(j => j.id), [0, 2, 5, 8, 11]);          // それぞれの中は表示順のまま
+  assert.deepStrictEqual(p.pages, [[0, 5], [5, 7], [7, 12]]);            // 過ぎた経路の最後のページは 5 件に満たなくてよい
+  assert.strictEqual(p.start, 2);
+  assert.strictEqual(p.nextIdx, 7);
+  const opened = p.journeys.slice(...p.pages[p.start]);
+  assert.ok(opened.every(j => j.dep >= 600), '開いたページに過ぎた経路が無い');
+  // 全部過ぎていれば最後のページ，全部これからなら 1 ページ目
+  const all = RC.paginate(js, { mode: 'depart', priority: 'time', ref: 900 });
+  assert.deepStrictEqual([all.start, all.nextIdx, all.pages.length], [2, -1, 3]);
+  const none = RC.paginate(js, { mode: 'depart', priority: 'time', ref: 0 });
+  assert.deepStrictEqual([none.start, none.nextIdx, none.pages.length], [0, 0, 3]);
+  // 時刻の指定が無ければ表示順のまま．終電は印の経路のページ
+  const last = RC.paginate(js, { mode: 'last', priority: 'time', ref: null, edgeIdx: 11 });
+  assert.deepStrictEqual([last.journeys.map(j => j.id).join(), last.start], [js.map(j => j.id).join(), 2]);
+  assert.strictEqual(RC.paginate(js, { mode: 'depart', priority: 'time' }).start, 0);
+  assert.deepStrictEqual(RC.paginate([], { mode: 'depart', ref: 600 }).pages, [[0, 0]]);
 });
 
 const StopIcons = require('../public/js/stop-icons.js');

@@ -15,7 +15,7 @@
   let nearMin = RouteCommon.NEAR_MIN;   // 今の検索の候補の停留所までの徒歩の上限（分）．遠い地点では RouteCommon.FAR_MAX_MIN
   let lastState = null;                 // 今の一覧の検索条件（route-common.js の形．詳細ページの URL に入れる）
   let endLabel = { from: null, to: null };   // 結果の「出発地」「目的地」の代わりに表示する名前
-  let cur = null;       // 今の一覧: { journeys, date, q, head, page }（page は 0 から数える 5 件ずつのページ）
+  let cur = null;       // 今の一覧: { journeys, pages, date, q, head, page }（pages は 5 件ずつのページの [始め, 終わり]，page は 0 から数える）
 
   // ---- 日付・時刻 ----
   const pad = n => String(n).padStart(2, '0');
@@ -197,12 +197,13 @@
     out.innerHTML = farNote;
     if (r.widened) out.innerHTML += '<p class="rt-note">' + esc(t('route.why.window', { t: Planner.fmtTime(r.edge) })) + '</p>';
     updateFavStar();
-    q.nextIdx = ref === null ? -1 : r.journeys.findIndex(j => j.dep >= ref);
-    // 始発・終電は一覧で出発が最も早い・遅い経路に印を付ける
+    // 始発・終電は一覧で出発が最も早い・遅い経路に印を付ける（始発・終電では時刻の指定が無く，並べ直さない）
     const deps = r.journeys.map(j => j.dep);
     q.edgeIdx = deps.indexOf(mode === 'last' ? Math.max(...deps) : Math.min(...deps));
-    // 一覧は 5 件ずつのページにし，指定の時刻以降の最初の経路（始発・終電は印の経路）のページを開く
-    cur = { journeys: r.journeys.slice(), date, q, head: out.innerHTML, page: RouteCommon.initialPage(r.journeys.length, q) };
+    // 一覧は 5 件ずつのページにし，過ぎた経路とこれから出る経路を別のページに分けて，これから出る最初のページを開く（RouteCommon.paginate）
+    const pg = RouteCommon.paginate(r.journeys, q);
+    q.nextIdx = pg.nextIdx;
+    cur = { journeys: pg.journeys, pages: pg.pages, date, q, head: out.innerHTML, page: pg.start };
     renderList();
     restoreScroll();
     saveMemory();
@@ -236,12 +237,11 @@
 
   // 一覧の描画．各行は経路の詳細ページ（route-detail.html）へのリンクで，押すと移る（行の中では開かない）
   // 5 件ずつのページの今のページだけを出し，2 ページ以上なら下にページ送り（前の 5 件・今のページ / 全ページ・次の 5 件）を置く
-  const PAGE = RouteCommon.PAGE_SIZE;
   function renderList() {
-    const out = $('rt-results'), pages = Math.max(1, Math.ceil(cur.journeys.length / PAGE));
+    const out = $('rt-results'), pages = cur.pages.length;
     cur.page = Math.min(Math.max(0, cur.page || 0), pages - 1);
-    const s = cur.page * PAGE;
-    const rows = cur.journeys.slice(s, s + PAGE).map((j, k) => renderJourney(j, s + k, cur.q)).join('');
+    const [s, e] = cur.pages[cur.page];
+    const rows = cur.journeys.slice(s, e).map((j, k) => renderJourney(j, s + k, cur.q)).join('');
     const btn = (go, key, svg, off) => `<button type="button" class="rt-pager-btn" data-go="${go}" aria-label="${esc(t(key))}" title="${esc(t(key))}"${off ? ' disabled' : ''}>${svg}</button>`;
     const pager = pages < 2 ? '' : `<nav class="rt-pager" aria-label="${esc(t('route.pager'))}">${btn(-1, 'route.pagePrev', CHEVRON_LEFT, cur.page === 0)}`
       + `<span class="rt-pager-num" aria-live="polite">${cur.page + 1} / ${pages}</span>${btn(1, 'route.pageNext', CHEVRON_RIGHT, cur.page === pages - 1)}</nav>`;
