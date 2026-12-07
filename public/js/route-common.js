@@ -223,16 +223,25 @@
     return null;
   }
 
-  // 一覧は 5 件ずつのページに分ける．最初に開くページは，始発・終電は印を付けた経路，出発の指定（今日の今の時刻を含む）で
-  // 到着時刻順なら指定の時刻以降の最初の経路（全部過ぎていれば最後の経路）を含むページ，それ以外は 1 ページ目
-  //   n: 経路の数，q: 探索の条件に一覧の印（mode・priority・ref・nextIdx・edgeIdx）を追加したもの．戻り値は 0 から数える
+  // 一覧を 5 件ずつのページに分ける．
+  // 出発の時刻の指定（今日は今の時刻）q.ref があれば，過ぎた経路と，これから出る経路を別のページに分け（それぞれの中は表示順のまま），
+  // これから出る経路の最初のページを開く．過ぎた経路は前のページに残す（乗った経路の確認用）．全部過ぎていれば最後のページを開く．
+  // 時刻の指定が無ければ表示順のまま分け，始発・終電は印を付けた経路（q.edgeIdx）のページ，それ以外は 1 ページ目を開く．
+  // 戻り値: { journeys: 並べ直した経路, pages: [[始め, 終わり（含まない）]], start: 開くページ（0 から）, nextIdx: これから出る最初の経路（無ければ -1）}
+  // 2026-12-08，楽（乗換回数順）で最初のページに過ぎた便が並んだ指摘から，表示順によらず分けるようにした
   const PAGE_SIZE = 5;
-  function initialPage(n, q) {
-    if (n <= 0) return 0;
-    let idx = 0;
-    if ((q.mode === 'first' || q.mode === 'last') && q.edgeIdx >= 0) idx = q.edgeIdx;
-    else if (q.ref != null && q.priority === 'time') idx = q.nextIdx >= 0 ? q.nextIdx : n - 1;
-    return Math.min(Math.ceil(n / PAGE_SIZE) - 1, Math.floor(idx / PAGE_SIZE));
+  function paginate(journeys, q) {
+    const chunk = (s, e) => { const out = []; for (let i = s; i < e; i += PAGE_SIZE) out.push([i, Math.min(e, i + PAGE_SIZE)]); return out; };
+    const n = journeys.length;
+    if (q.ref != null) {
+      const past = journeys.filter(j => j.dep < q.ref), up = journeys.filter(j => j.dep >= q.ref);
+      const pages = chunk(0, past.length).concat(chunk(past.length, n));
+      return { journeys: past.concat(up), pages: pages.length ? pages : [[0, 0]],
+        start: up.length ? Math.ceil(past.length / PAGE_SIZE) : Math.max(0, pages.length - 1), nextIdx: up.length ? past.length : -1 };
+    }
+    const pages = chunk(0, n);
+    const start = (q.mode === 'first' || q.mode === 'last') && q.edgeIdx >= 0 ? Math.floor(q.edgeIdx / PAGE_SIZE) : 0;
+    return { journeys: journeys.slice(), pages: pages.length ? pages : [[0, 0]], start: Math.min(start, Math.max(0, pages.length - 1)), nextIdx: -1 };
   }
 
   // ---- 経路の詳細の時刻の並び（route-detail.js）----
@@ -316,7 +325,7 @@
     return meta.join('');
   }
 
-  const api = { DEFAULTS, NEAR_MIN, FAR_MAX_MIN, WALK_MAX_METERS, PAGE_SIZE, toParams, fromParams, makeQuery, plan, sigOf, findJourney, initialPage, timelineNodes,
+  const api = { DEFAULTS, NEAR_MIN, FAR_MAX_MIN, WALK_MAX_METERS, PAGE_SIZE, toParams, fromParams, makeQuery, plan, sigOf, findJourney, paginate, timelineNodes,
     esc, dur, placeName, dateLabel, metaHtml };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.RouteCommon = api;

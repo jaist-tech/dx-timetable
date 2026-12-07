@@ -13,6 +13,7 @@
 1 行で出す部品（ONE_LINE）が狭い画面（320 px）と Pixel 7 の幅で折り返していないかも調べ，折り返したものを「ずれ」に含める．
 字体の上下の余白は文字の形で違うため，要素の箱の位置でなく画素で比べる（2026-12-08，日時の欄の文字が下にずれていた指摘から）．
 JAIST MAP の地点（pins.json）は公開版でなく tools/ui/pins-fixture.json を返し，地点の追加・改名で結果が変わらないようにする．
+経路検索は出発 06:30 で開き，検査を回す時刻によって一覧の最初のページ（と開く詳細の経路）が変わらないようにする．
 
 使い方（public/ を自分で配信し，Pixel 7 の画面・明るい表示で測る．字体は Google Fonts から読み込む）:
   uv run tools/ui/align.py [--exe ブラウザのパス] [--tol 1.0] [--all] [--no-webfont]
@@ -211,6 +212,8 @@ async def line_checks(page, out):
             ratio = min(diff.values()) / max(max(diff.values()), 1e-9)
             note = f'背景との差 道路 {diff["bus"]:.0f}・線路 {diff["train"]:.0f}（比 {ratio:.2f}）'
             out.append(('詳細', f'線路と道路の濃さ（{theme}）', '-', 99.0 if ratio < 0.7 else 0.0, note))
+        else:   # 比べる相手が無いまま通らないよう，ずれとして出す（開く経路を変えたときに気付けるように）
+            out.append(('詳細', f'線路と道路の濃さ（{theme}）', '-', 99.0, '開いた経路に電車とバスの両方の区間が無い'))
     await page.evaluate(f"document.documentElement.setAttribute('data-theme', '{theme0}')")
 
 
@@ -264,7 +267,7 @@ async def main():
         p = await c.new_page()
         if a.no_webfont:   # 字体を読み込めない端末を再現する（端末の字体で表示される）
             await p.route(lambda u: 'fonts.googleapis.com' in u or 'fonts.gstatic.com' in u, lambda r: r.abort())
-        await p.goto(base + 'route.html?from=JAIST&to=' + urllib.parse.quote('金沢駅'))
+        await p.goto(base + 'route.html?from=JAIST&to=' + urllib.parse.quote('金沢駅') + '&depart=06:30')
         await p.add_style_tag(content=CSS + a.css)
         await p.wait_for_selector('.rt-j', timeout=30000)
         await p.evaluate('document.fonts.ready.then(() => 0)')
@@ -308,7 +311,7 @@ async def main():
         # 折り返しの検査（経路検索のページ．地点の一覧・日時・詳細設定・設定の一覧を開いた状態で）
         for w in (412, 320):
             await p.set_viewport_size({'width': w, 'height': 800})
-            await p.goto(base + 'route.html?from=JAIST&to=' + urllib.parse.quote('金沢駅'))
+            await p.goto(base + 'route.html?from=JAIST&to=' + urllib.parse.quote('金沢駅') + '&depart=06:30')
             await p.wait_for_selector('.rt-j', timeout=30000)
             await p.evaluate('document.fonts.ready.then(() => 0)')
             await p.wait_for_timeout(1500)   # 地点の一覧の取得を待つ
