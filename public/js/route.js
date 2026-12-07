@@ -121,10 +121,12 @@
   const pad = n => String(n).padStart(2, '0');
   const ymd = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
   const nowDate = () => (typeof _getDebugDatetimeNow === 'function' && _getDebugDatetimeNow()) || new Date();
+  // 日付の選択肢は過去 7 日から 7 日先まで（過去は乗った経路の確かめなどに使う）．今日の位置は TODAY_IDX
+  const PAST_DAYS = 7, FUTURE_DAYS = 7, TODAY_IDX = PAST_DAYS;
   function buildDateSelect(keep) {
     const sel = $('rt-date'); sel.innerHTML = '';
     const base = nowDate();
-    for (let i = 0; i < 8; i++) {
+    for (let i = -PAST_DAYS; i <= FUTURE_DAYS; i++) {
       const d = new Date(base.getFullYear(), base.getMonth(), base.getDate() + i);
       const o = document.createElement('option');
       o.value = ymd(d);
@@ -132,6 +134,7 @@
       o.textContent = d.getFullYear() + '/' + pad(d.getMonth() + 1) + '/' + pad(d.getDate()) + '(' + dow + ')';   // 2026/12/08(火)
       sel.appendChild(o);
     }
+    sel.selectedIndex = TODAY_IDX;
     if (keep) sel.value = keep;
   }
 
@@ -163,7 +166,7 @@
   function saveMemory() {
     try {
       localStorage.setItem(MEMORY_KEY, JSON.stringify({
-        from: $('rt-from').value, to: $('rt-to').value, dateOffset: $('rt-date').selectedIndex,
+        from: $('rt-from').value, to: $('rt-to').value, dayOffset: $('rt-date').selectedIndex - TODAY_IDX,
         labeled: [$('rt-from').value, $('rt-to').value].filter(v => labeled.has(v)).map(v => [v, labeled.get(v)]),
         prio: $('rt-prio').value,
         maxtr: $('rt-maxtr').value, speed: $('rt-speed').value,
@@ -178,7 +181,8 @@
       if (!v || Date.now() - v.savedAt > MEMORY_TTL_MIN * 60000 || v.savedDate !== ymd(nowDate())) return false;
       (v.labeled || []).forEach(([k, c]) => labeled.set(k, c));
       $('rt-from').value = v.from === t('route.hereLabel') ? '' : (v.from || ''); $('rt-to').value = v.to || '';
-      if (v.dateOffset >= 0 && v.dateOffset < $('rt-date').options.length) $('rt-date').selectedIndex = v.dateOffset;
+      const di = TODAY_IDX + (Number.isInteger(v.dayOffset) ? v.dayOffset : 0);
+      if (di >= 0 && di < $('rt-date').options.length) $('rt-date').selectedIndex = di;
       for (const [id, key] of [['rt-prio', 'prio'], ['rt-maxtr', 'maxtr'], ['rt-speed', 'speed'], ['rt-maxwait', 'maxwait'], ['rt-walkonly', 'walkonly']]) {
         const el = $(id);
         if (v[key] !== undefined && [...el.options].some(o => o.value === v[key] && !o.disabled)) el.value = v[key];
@@ -519,7 +523,7 @@
     const sel = $('rt-date'), o = sel.options[sel.selectedIndex], mode = $('rt-mode').value, tm = $('rt-jump').value;
     // 時刻が空（現在時刻）の今日は今の時刻を表示する（時計の更新のたびに書き直す）
     const n = nowDate();
-    const timeTxt = mode === 'first' || mode === 'last' ? '' : (tm || (sel.selectedIndex === 0 ? pad(n.getHours()) + ':' + pad(n.getMinutes()) : ''));
+    const timeTxt = mode === 'first' || mode === 'last' ? '' : (tm || (sel.selectedIndex === TODAY_IDX ? pad(n.getHours()) + ':' + pad(n.getMinutes()) : ''));
     // 2026/12/09(水)   09:05 到着．日付と時刻の間は route.css の #rt-when-text の gap で空ける
     $('rt-when-date').textContent = o ? o.textContent : '';
     $('rt-when-time').textContent = [timeTxt, t('route.mode.' + mode)].filter(Boolean).join(' ');
@@ -650,7 +654,7 @@
       net = await Planner.load('data/');
       await net.ensureDate($('rt-date').value);
     } catch (e) { $('rt-status').textContent = t('route.dayErr'); return; }
-    // 停留所の選択肢は，今日から 7 日分の和集合（日により走らない路線があるため）
+    // 停留所の選択肢は，日付の選択肢の全部の日（過去 7 日から 7 日先）の和集合（日により走らない路線があるため）
     const set = new Set();
     for (const o of $('rt-date').options) {
       try { await net.ensureDate(o.value); Planner.listPlaces(net, o.value).forEach(x => set.add(x)); } catch (e) { /* その日だけ飛ばす */ }
@@ -670,7 +674,7 @@
     $('rt-when').addEventListener('click', openWhen);
     $('rt-pop-backdrop').addEventListener('click', closeWhen);
     $('rt-pop-cancel').addEventListener('click', closeWhen);
-    $('rt-pop-now').addEventListener('click', () => applyWhen(0, 'depart', ''));
+    $('rt-pop-now').addEventListener('click', () => applyWhen(TODAY_IDX, 'depart', ''));
     $('rt-pop-ok').addEventListener('click', () => applyWhen(wheels.date.get(), popMode,
       popMode === 'first' || popMode === 'last' ? '' : pad(wheels.hour.get()) + ':' + pad(wheels.min.get())));
     document.querySelectorAll('.rt-pop-modes [data-mode]').forEach(b => b.addEventListener('click', () => setPopMode(b.dataset.mode)));
