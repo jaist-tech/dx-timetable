@@ -510,7 +510,9 @@
     // 時刻が空（現在時刻）の今日は今の時刻を表示する（時計の更新のたびに書き直す）
     const n = nowDate();
     const timeTxt = mode === 'first' || mode === 'last' ? '' : (tm || (sel.selectedIndex === 0 ? pad(n.getHours()) + ':' + pad(n.getMinutes()) : ''));
-    $('rt-when-text').textContent = (o ? o.textContent : '') + '   ' + [timeTxt, t('route.mode.' + mode)].filter(Boolean).join(' ');   // 2026/12/09(水)   09:05 到着
+    // 2026/12/09(水)   09:05 到着．日付と時刻の間は route.css の #rt-when-text の gap で空ける
+    $('rt-when-date').textContent = o ? o.textContent : '';
+    $('rt-when-time').textContent = [timeTxt, t('route.mode.' + mode)].filter(Boolean).join(' ');
   }
   let popMode = 'depart', wheels = null;
   function setPopMode(m) {
