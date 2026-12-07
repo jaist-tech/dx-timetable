@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="ja" data-i18n-title="route.detail.title">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>経路の詳細</title>
+<link rel="icon" type="image/png" href="favicon.png">
+<!-- 字体はトップ（index.html）と同じ Noto Sans JP．読み込まないと端末の字体になり，文字の上下の位置がずれる -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/search.css">
+<link rel="stylesheet" href="css/route.css">
+<link rel="stylesheet" href="css/map-icons.css">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+<script>
+(function(){
+  try {
+    var s = localStorage.getItem('theme');
+    // 端末に合わせる設定は，端末の明暗に置き換える（途中の切り替えは i18n.js の applyTheme）
+    if (s === 'system') s = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    if (s) document.documentElement.setAttribute('data-theme', s);
+    var l = localStorage.getItem('lang');
+    if (l) document.documentElement.setAttribute('lang', l);
+  } catch (e) {}
+})();
+</script>
+</head>
+<body>
+<div id="app">
+<header>
+  <div class="header-side header-left">
+    <a href="route.html" id="rd-back" class="back-btn about-link" data-i18n-aria="route.detail.back" aria-label="検索の結果へ戻る">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>
+    </a>
+  </div>
+  <div class="header-center">
+    <span id="header-date">--/--</span>
+    <span id="header-dow">(-)</span>
+    <span class="header-time" id="header-time">--:--</span>
+  </div>
+  <div class="header-side header-right">
+    <div class="settings-dropdown" id="settings-dropdown">
+      <div class="settings-backdrop" id="settings-backdrop"></div>
+      <button class="settings-dropdown-btn" id="settings-dropdown-btn" aria-label="設定">
+        <svg class="settings-icon-lang" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 014 10 15.3 15.3 0 01-4 10 15.3 15.3 0 01-4-10 15.3 15.3 0 014-10z"/></svg>
+        <span class="settings-sep"></span>
+        <svg class="settings-icon-sun" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
+        <svg class="settings-icon-moon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+      </button>
+      <div class="settings-dropdown-menu" id="settings-dropdown-menu">
+        <div class="settings-group">
+          <div class="settings-group-label" data-i18n="settings.language">言語</div>
+          <button class="settings-option" data-setting="lang" data-value="ja"><span class="settings-check">✓</span>JA <span class="settings-option-sub">日本語</span></button>
+          <button class="settings-option" data-setting="lang" data-value="en"><span class="settings-check">✓</span>EN <span class="settings-option-sub">English</span></button>
+        </div>
+        <div class="settings-group">
+          <div class="settings-group-label" data-i18n="settings.theme">テーマ</div>
+          <button class="settings-option" data-setting="theme" data-value="light"><span class="settings-check">✓</span><span data-i18n="settings.light">ライト</span></button>
+          <button class="settings-option" data-setting="theme" data-value="dark"><span class="settings-check">✓</span><span data-i18n="settings.dark">ダーク</span></button>
+          <button class="settings-option" data-setting="theme" data-value="system"><span class="settings-check">✓</span><span data-i18n="settings.system">端末に合わせる</span></button>
+        </div>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main class="route-main">
+  <div class="rt-wrap">
+    <!-- 経路の詳細（route-detail.js．URL の検索条件で探し直して同じ経路を出す）-->
+    <div id="rd-status" class="rt-status" role="status">経路を読み込み中…</div>
+    <div id="rd-body"></div>
+    <p class="rt-note" data-i18n="route.note">時刻表のデータに基づく静的な案内です．遅延・運休は反映されません．</p>
+  </div>
+</main>
+</div>
+
+<script src="js/debug.js"></script>
+<script src="js/i18n.js"></script>
+<script src="js/planner.js"></script>
+<script src="js/route-query.js"></script>
+<script src="js/route-common.js"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script src="js/map-icons.js"></script>
+<script src="js/journey-map.js"></script>
+<script src="js/route-detail.js"></script>
+</body>
+</html>
