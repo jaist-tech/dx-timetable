@@ -175,3 +175,9 @@
 @keyframes rtSlideR{from{opacity:.3;transform:translateX(-24px)}to{opacity:1;transform:none}}
 .rt-slide-l{animation:rtSlideL .18s ease-out}
 .rt-slide-r{animation:rtSlideR .18s ease-out}
+/* 一覧のページ送り（5 件ずつ）．一覧の下の中央に，前の 5 件・今のページ / 全ページ・次の 5 件を並べる */
+.rt-pager{display:flex;align-items:center;justify-content:center;gap:16px;padding:10px 0 2px}
+.rt-pager-btn{width:48px;height:40px;display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--card);color:var(--primary);cursor:pointer;padding:0}
+.rt-pager-btn svg{width:20px;height:20px}
+.rt-pager-btn:disabled{color:var(--text-light);opacity:.45;cursor:default}
+.rt-pager-num{min-width:4.5em;text-align:center;font-size:.9rem;color:var(--text-secondary);font-variant-numeric:tabular-nums;position:relative;top:calc(-1 * var(--lift))}

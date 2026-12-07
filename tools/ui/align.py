@@ -52,6 +52,8 @@ RESULT = [
     ('一覧の行の矢印', '.rt-j:nth-child(-n+3) .trip-header', ['.trip-expand-btn svg'], 'center'),
     ('経路の時刻', '.rt-j:nth-child(2) .trip-times', ['.trip-dep', '.trip-arrow', '.trip-arr'], 'same'),
     ('経路の要約', '.rt-j:nth-child(2) .trip-meta', ['span:nth-child(1)', 'span:nth-child(2)', 'span:nth-child(3)'], 'baseline'),
+    ('ページ送りのボタン', '.rt-pager-btn', ['svg'], 'center'),
+    ('ページ送り', '.rt-pager', ['.rt-pager-num', '.rt-pager-btn:last-child svg'], 'same'),
 ]
 # 経路の詳細ページ（route-detail.html．一覧の 2 行目を押して開く）
 DETAIL = [
@@ -78,7 +80,7 @@ ADV_POP = [
 ]
 
 # 1 行で出す部品（折り返すと崩れる）．狭い画面（320 px）と Pixel 7 の幅で，文字の行が 2 つ以上になったものを挙げる
-ONE_LINE = ['.stop-suggest-item small', '#rt-when-date', '#rt-when-time', '.rt-adv>span', '.rt-tab b', '.rt-tab small',
+ONE_LINE = ['.rt-pager-num', '.stop-suggest-item small', '#rt-when-date', '#rt-when-time', '.rt-adv>span', '.rt-tab b', '.rt-tab small',
             '.rt-seg button', '.rt-pop-modes button', '.rt-pop-actions button', '.settings-option']
 
 

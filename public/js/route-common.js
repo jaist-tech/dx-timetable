@@ -107,12 +107,14 @@
       'route.detail.missing': 'この経路は見つかりませんでした．検索の画面から選び直してください．',
       'route.detail.bad': '経路の条件が足りません．検索の画面から選んでください．',
       'route.detail.back': '検索の結果へ戻る', 'route.detail.toList': '検索の画面へ',
+      'route.pagePrev': '前の 5 件', 'route.pageNext': '次の 5 件', 'route.pager': '一覧のページ',
     });
     Object.assign(TRANSLATIONS.en, {
       'route.detail.title': 'Route details', 'route.detail.loading': 'Loading the route…',
       'route.detail.missing': 'This route was not found. Please choose it again from the search page.',
       'route.detail.bad': 'The route conditions are missing. Please choose a route from the search page.',
       'route.detail.back': 'Back to results', 'route.detail.toList': 'Go to search',
+      'route.pagePrev': 'Previous 5', 'route.pageNext': 'Next 5', 'route.pager': 'Result pages',
     });
   }
 
@@ -217,6 +219,18 @@
     return null;
   }
 
+  // 一覧は 5 件ずつのページに分ける．最初に開くページは，始発・終電は印を付けた経路，出発の指定（今日の今の時刻を含む）で
+  // 到着時刻順なら指定の時刻以降の最初の経路（全部過ぎていれば最後の経路）を含むページ，それ以外は 1 ページ目
+  //   n: 経路の数，q: 探索の条件に一覧の印（mode・priority・ref・nextIdx・edgeIdx）を足したもの．戻り値は 0 から数える
+  const PAGE_SIZE = 5;
+  function initialPage(n, q) {
+    if (n <= 0) return 0;
+    let idx = 0;
+    if ((q.mode === 'first' || q.mode === 'last') && q.edgeIdx >= 0) idx = q.edgeIdx;
+    else if (q.ref != null && q.priority === 'time') idx = q.nextIdx >= 0 ? q.nextIdx : n - 1;
+    return Math.min(Math.ceil(n / PAGE_SIZE) - 1, Math.floor(idx / PAGE_SIZE));
+  }
+
   // ---- 表示の部品（ブラウザだけで使う）----
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const lang = () => (typeof currentLang !== 'undefined' ? currentLang : 'ja');
@@ -243,7 +257,7 @@
     return meta.join('');
   }
 
-  const api = { DEFAULTS, NEAR_MIN, FAR_MAX_MIN, WALK_MAX_METERS, toParams, fromParams, makeQuery, plan, sigOf, findJourney,
+  const api = { DEFAULTS, NEAR_MIN, FAR_MAX_MIN, WALK_MAX_METERS, PAGE_SIZE, toParams, fromParams, makeQuery, plan, sigOf, findJourney, initialPage,
     esc, dur, placeName, dateLabel, metaHtml };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.RouteCommon = api;

@@ -79,3 +79,20 @@ test('探索の条件: 到着の指定は時刻まで，それ以外はその日
   const d = RC.makeQuery(st({ maxtr: 'unlimited', gain: false }), 'JAIST', '金沢駅');
   assert.deepStrictEqual([d.depart, d.window, d.maxTransfers, d.minGainPerTransfer, d.nearMaxMin], ['00:00', 2000, null, 0, RC.NEAR_MIN]);
 });
+
+test('一覧のページ: 最初に開くページは指定の時刻以降の最初の経路，始発・終電は印の経路のページ', () => {
+  const P = RC.PAGE_SIZE;
+  assert.strictEqual(P, 5);
+  const q = o => Object.assign({ mode: 'depart', priority: 'time', ref: null, nextIdx: -1, edgeIdx: -1 }, o);
+  assert.strictEqual(RC.initialPage(37, q()), 0);                                   // 時刻の指定なし（今日以外）
+  assert.strictEqual(RC.initialPage(37, q({ ref: 600, nextIdx: 4 })), 0);
+  assert.strictEqual(RC.initialPage(37, q({ ref: 600, nextIdx: 5 })), 1);
+  assert.strictEqual(RC.initialPage(37, q({ ref: 600, nextIdx: 36 })), 7);
+  assert.strictEqual(RC.initialPage(37, q({ ref: 1400, nextIdx: -1 })), 7);         // 全部過ぎていれば最後のページ
+  assert.strictEqual(RC.initialPage(37, q({ ref: 600, nextIdx: 12, priority: 'fare' })), 0);   // 到着時刻順以外は 1 ページ目
+  assert.strictEqual(RC.initialPage(37, q({ mode: 'last', edgeIdx: 36 })), 7);
+  assert.strictEqual(RC.initialPage(37, q({ mode: 'first', edgeIdx: 0 })), 0);
+  assert.strictEqual(RC.initialPage(37, q({ mode: 'last', edgeIdx: 2, priority: 'fare' })), 0);
+  assert.strictEqual(RC.initialPage(5, q({ ref: 600, nextIdx: 4 })), 0);
+  assert.strictEqual(RC.initialPage(0, q({ ref: 600 })), 0);
+});
