@@ -10,6 +10,7 @@
   same:     部分どうしの中心の差（同じ行に並ぶ記号と文字）
   baseline: 部分どうしの文字の基準線の差（大きさの違う文字を並べた行．画素でなく配置から求める）
 差が TOL（既定 1.0 CSS px）を超えたものを「ずれ」として表に出し，1 つでもあれば終了コード 1 を返す．
+1 行で出す部品（ONE_LINE）が狭い画面（320 px）と Pixel 7 の幅で折り返していないかも調べ，折り返したものを「ずれ」に含める．
 字体の上下の余白は文字の形で違うため，要素の箱の位置でなく画素で比べる（2026-12-08，日時の欄の文字が下にずれていた指摘から）．
 
 使い方（public/ を自分で配信し，Pixel 7 の画面・明るい表示で測る．字体は Google Fonts から読み込む）:
@@ -68,6 +69,28 @@ ADV_POP = [
     ('詳細設定の切替', '#rt-adv-pop .rt-opt-toggle', ['.rt-opt-head b', 'input'], 'same'),
     ('詳細設定の操作', '#rt-adv-pop .rt-pop-actions button', ['ALL'], 'center'),
 ]
+
+# 1 行で出す部品（折り返すと崩れる）．狭い画面（320 px）と Pixel 7 の幅で，文字の行が 2 つ以上になったものを挙げる
+ONE_LINE = ['.stop-suggest-item small', '#rt-when-date', '#rt-when-time', '.rt-adv>span', '.rt-tab b', '.rt-tab small',
+            '.rt-seg button', '.rt-pop-modes button', '.rt-pop-actions button', '.settings-option']
+
+
+async def wrapped(page):
+    """ONE_LINE の部品のうち，見えていて文字が 2 行以上になったもの [(選択子, 文字)]"""
+    return await page.evaluate("""sels => {
+      const out = [];
+      for (const sel of sels) for (const el of document.querySelectorAll(sel)) {
+        if (!el.offsetParent && getComputedStyle(el).position !== 'fixed') continue;
+        // 文字の矩形を上から並べ，上下が重なるものを同じ行とみなして行の数を数える（大きさの違う文字が並ぶ行を 2 行と数えない）
+        const r = document.createRange(); r.selectNodeContents(el);
+        const rects = [...r.getClientRects()].filter(x => x.width > 0 && x.height > 0).sort((a, b) => a.top - b.top);
+        let lines = 0, bottom = -Infinity;
+        for (const x of rects) { if (x.top >= bottom - 2) { lines++; bottom = x.bottom; } else bottom = Math.max(bottom, x.bottom); }
+        if (lines > 1) out.push([sel, el.textContent.trim().slice(0, 30) + '（2 行以上）']);
+        else if (el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).textOverflow !== 'ellipsis') out.push([sel, el.textContent.trim().slice(0, 30) + '（はみ出し）']);
+      }
+      return out;
+    }""", ONE_LINE)
 
 
 def serve(pub):
@@ -209,6 +232,25 @@ async def main():
         await run_checks(p, WHEN_POP, a.tol, out, '日時')
         await p.click('#rt-pop-cancel'); await p.click('#rt-adv'); await p.wait_for_timeout(300)
         await run_checks(p, ADV_POP, a.tol, out, '詳細設定')
+        # 折り返しの検査（経路検索のページ．地点の一覧・日時・詳細設定・設定の一覧を開いた状態で）
+        for w in (412, 320):
+            await p.set_viewport_size({'width': w, 'height': 800})
+            await p.goto(base + 'route.html?from=JAIST&to=' + urllib.parse.quote('金沢駅'))
+            await p.wait_for_selector('.rt-j', timeout=30000)
+            await p.evaluate('document.fonts.ready.then(() => 0)')
+            await p.wait_for_timeout(1500)   # 地点の一覧の取得を待つ
+            found = await wrapped(p)
+            await p.click('#rt-to'); await p.wait_for_timeout(200)
+            await p.evaluate("document.getElementById('rt-to-suggest').scrollTop = 0")
+            found += await wrapped(p)
+            await p.keyboard.press('Escape'); await p.click('header')
+            await p.click('#settings-dropdown-btn'); await p.wait_for_timeout(200); found += await wrapped(p); await p.click('#settings-backdrop')
+            await p.click('#rt-when'); await p.wait_for_timeout(300); found += await wrapped(p); await p.click('#rt-pop-cancel')
+            await p.click('#rt-adv'); await p.wait_for_timeout(300); found += await wrapped(p); await p.click('#rt-adv-cancel')
+            for sel, text in dict.fromkeys(map(tuple, found)):
+                out.append((f'折り返し {w}px', sel, text, 99.0, ''))
+            out.append((f'折り返し {w}px', '1 行の部品', '-', 0.0, ''))
+        await p.set_viewport_size({'width': 412, 'height': 839})
         for pg in HEADER_PAGES:
             await p.goto(base + pg)
             await p.add_style_tag(content=CSS + a.css)
