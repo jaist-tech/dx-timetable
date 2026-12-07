@@ -285,12 +285,12 @@
 
   function renderJourney(j, i, q) {
     const past = q.ref != null && j.dep < q.ref;
-    const isNext = q.ref != null && !past && q.priority === 'time' && i === q.nextIdx;
-    const cls = 'trip-item rt-j' + (past ? ' past rt-past' : '') + (isNext ? ' next-dep' : '') + (q.mode === 'last' && i === q.edgeIdx ? ' rt-lastdep' : '');
+    // 次発の印と枠は出さない（2026-12-08 のユーザーの指示．開くページがこれから出る便から始まるため）
+    const cls = 'trip-item rt-j' + (past ? ' past rt-past' : '') + (q.mode === 'last' && i === q.edgeIdx ? ' rt-lastdep' : '');
     // 始発・終電は，一覧で出発が最も早い・遅い経路に印を付ける（search が edgeIdx を求める）
     const edge = (q.mode === 'first' || q.mode === 'last') && i === q.edgeIdx;
     const badge = edge ? `<span class="next-dep-badge">${esc(t('route.mode.' + q.mode))}</span>`
-      : isNext ? `<span class="next-dep-badge">${esc(t('trip.nextDep'))}</span>` : (i === 0 && q.ref == null && q.mode !== 'first' && q.mode !== 'last' ? `<span class="next-dep-badge">${esc(t('route.best'))}</span>` : '');
+      : (i === 0 && q.ref == null && q.mode !== 'first' && q.mode !== 'last' ? `<span class="next-dep-badge">${esc(t('route.best'))}</span>` : '');
     const href = 'route-detail.html?' + RouteCommon.toParams(lastState, RouteCommon.sigOf(j.legs));
     return `<div class="${cls}" data-idx="${i}"><a class="trip-header rt-jlink" href="${esc(href)}"><div class="trip-header-content"><div class="trip-times"><span class="trip-dep">${j.depStr}</span><span class="trip-arrow">&rarr;</span><span class="trip-arr">${j.arrStr}</span>${badge}</div><div class="trip-meta">${RouteCommon.metaHtml(j, q, endLabel)}</div></div><span class="trip-expand-btn">${CHEVRON_RIGHT}</span></a></div>`;
   }
