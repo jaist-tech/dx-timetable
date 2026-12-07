@@ -52,7 +52,7 @@
 .rt-places .swap-btn svg{width:20px;height:20px}
 .rt-card .search-field-half{overflow:visible}
 @media (max-width:420px){.rt-wrap{padding:12px 12px 32px}.rt-row{grid-template-columns:repeat(2,minmax(0,1fr))}.rt-row.rt-datetime{grid-template-columns:minmax(0,6fr) minmax(0,5fr);gap:6px}.rt-datetime .rt-field select{font-size:.85rem;padding:0 19px 0 7px;background-position:right 5px center}}
-@media (max-width:340px){.rt-row.rt-datetime{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:340px){.rt-row.rt-datetime{grid-template-columns:minmax(0,1fr)}.rt-pop-actions{gap:6px}.rt-pop-actions button{font-size:.8rem}}
 
 /* 出発・到着の選択（路線→停留所／地図） */
 .rt-inp{display:flex;gap:8px;align-items:center;position:relative}
@@ -61,7 +61,7 @@
 .stop-suggest[hidden]{display:none}
 .stop-suggest-item{display:flex;align-items:baseline;gap:8px;min-height:44px;padding:10px 14px;box-sizing:border-box;font-size:.95rem;color:var(--text);cursor:pointer;border-bottom:1px solid var(--border)}
 .stop-suggest-item:last-child{border-bottom:none}
-.stop-suggest-item small{font-size:.75rem;color:var(--text-secondary)}
+.stop-suggest-item small{font-size:.75rem;color:var(--text-secondary);white-space:nowrap;flex-shrink:0}   /* 添え字（J-MAP・日本語名）は折り返さず，名前の側を折り返す */
 .stop-suggest-item.current{font-weight:700;color:var(--primary)}
 .stop-suggest-item.active,.stop-suggest-item:active{background:var(--bg)}
 .rt-pick{flex:0 0 auto;border:1px solid var(--border);background:var(--bg);color:var(--primary);border-radius:var(--radius-sm);width:44px;height:44px;display:flex;align-items:center;justify-content:center;cursor:pointer}
@@ -141,7 +141,7 @@
 .wheel-item.on{color:var(--text);font-weight:700}
 .wheel.disabled{opacity:.3;pointer-events:none}
 .rt-pop-actions{display:flex;gap:8px}
-.rt-pop-actions button{flex:1;height:42px;padding:0 4px calc(2 * var(--lift));border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--card);color:var(--text);font-size:.9rem;cursor:pointer}
+.rt-pop-actions button{flex:1;height:42px;padding:0 4px calc(2 * var(--lift));white-space:nowrap;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--card);color:var(--text);font-size:.9rem;cursor:pointer}
 .rt-pop-actions .rt-pop-now{color:var(--primary);font-weight:600}
 .rt-pop-actions .rt-pop-ok{background:var(--primary);border-color:var(--primary);color:var(--on-primary);font-weight:700}
 /* 表示順のタブ */
