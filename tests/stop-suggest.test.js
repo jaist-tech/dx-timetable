@@ -36,3 +36,9 @@ test('全角・大文字・英語名でも絞り込める', () => {
 test('当たらなければ空', () => {
   assert.deepStrictEqual(S.filter(items, '東京'), []);
 });
+
+test('top の付いた項目（JAIST MAP の地点）は，絞り込んでも先に出る', () => {
+  const items = [{ value: '金沢店', top: true }, { value: '中華料理 昇龍 金沢店', top: true }, { value: '金沢駅' }, { value: '西金沢' }];
+  assert.deepStrictEqual(S.filter(items, '金沢').map(x => x.value), ['金沢店', '中華料理 昇龍 金沢店', '金沢駅', '西金沢']);
+  assert.deepStrictEqual(S.filter(items.slice(1), '金沢').map(x => x.value), ['中華料理 昇龍 金沢店', '金沢駅', '西金沢']);
+});
