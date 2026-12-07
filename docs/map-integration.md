@@ -11,7 +11,7 @@
 
 ```mermaid
 flowchart LR
-  P[JAIST MAP のピン] -->|"バスで行く<br>route.html?to=緯度,経度&toName=店名&pin=ID"| R[のりかえ route.html]
+  P[JAIST MAP のピン] -->|"乗り換え検索<br>route.html?to=緯度,経度&toName=店名&pin=ID"| R[のりかえ route.html]
   R -->|"JAIST MAP で見る<br>?pin=ID"| P
   R --> D[(public/data の時刻表 JSON)]
 ```
@@ -97,7 +97,7 @@ B を後で使うときのため，`planner.js` の座標は `lon` に加えて�
 
 ```js
 const BUS_APP_URL = 'https://jaist-tech.github.io/dx-timetable/route.html';
-const BUS_LABEL = 'バスで行く';
+const BUS_LABEL = '乗り換え検索';   // 鉄道（IR・石川線）も含むため，バスに限らない名前にする
 function busUrl(pin) {
   const q = new URLSearchParams({ to: `${pin.lat},${pin.lng}`, toName: pin.title || '', pin: pin.id || '' });
   return `${BUS_APP_URL}?${q}`;
