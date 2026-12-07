@@ -162,3 +162,9 @@ test('停留所の種類の記号: 駅・バス停の順に並べ，重なりは
   assert.strictEqual(StopIcons.html([]), '');
   assert.match(StopIcons.one('place'), /role="img" aria-label="place"/);
 });
+
+test('経路検索の一覧は次発の印と枠を出さない（2026-12-08 のユーザーの指示）', () => {
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'public', 'js', 'route.js'), 'utf8');
+  assert.ok(!src.includes("t('trip.nextDep')"), '次発の印');
+  assert.ok(!/'\s*next-dep'/.test(src), '次発の枠（next-dep のクラス）');
+});
