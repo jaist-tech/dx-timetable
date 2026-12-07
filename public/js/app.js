@@ -11,14 +11,18 @@ async function loadData() {
     });
   }
 
+  // 地図の線・停留所（data/geo）は地図のタブだけが使うため，取得を始めるだけで待たない（2026-12-08．map.js の prepareMap が待つ）
+  geoDataP = loadGeoData().catch(e => console.warn('Failed to load geo data:', e));
+
   // Fetch the actual segment data (depends on manifest + routes config).
   // Builds SEGMENTS and DATA.routes for today.
   await loadSegments();
 
   dayType = getDayType();
 
-  await loadGeoData();
   initApp();
+  // 画面を出した後に地図の部品を読み込んでおく（地図のタブを開いたときに待たせない）
+  setTimeout(prepareMap, 0);
 }
 
 // Rebuild DATA.routes so direct routes point at the current SEGMENTS objects.

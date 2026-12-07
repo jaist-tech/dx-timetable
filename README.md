@@ -57,7 +57,7 @@ dx-timetable/
 │   │   ├── utils.js         # グローバル状態・時刻計算・乗換検索
 │   │   ├── search.js        # 検索画面・便一覧・日付選択
 │   │   ├── status.js        # 詳細画面・タイムライン
-│   │   └── map.js           # マップ画面（Leaflet）
+│   │   └── map.js           # マップ画面（Leaflet．Leaflet と線のデータは便の一覧を出した後に読み込む）
 │   ├── data/
 │   │   ├── routes.json      # ルート定義・セグメント構成・乗換設定
 │   │   ├── manifest.json    # 時刻表ファイルの索引（ローダーが参照する真実のソース）
