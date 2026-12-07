@@ -88,7 +88,7 @@ ADV_POP = [
 ]
 
 # 1 行で出す部品（折り返すと崩れる）．狭い画面（320 px）と Pixel 7 の幅で，文字の行が 2 つ以上になったものを挙げる
-ONE_LINE = ['.rt-pager-num', '.stop-suggest-item small', '#rt-when-date', '#rt-when-time', '.rt-adv>span', '.rt-tab b', '.rt-tab small',
+ONE_LINE = ['.rd-node-time', '.rd-mid-time', '.rd-tag', '.rt-pager-num', '.stop-suggest-item small', '#rt-when-date', '#rt-when-time', '.rt-adv>span', '.rt-tab b', '.rt-tab small',
             '.rt-seg button', '.rt-pop-modes button', '.rt-pop-actions button', '.settings-option']
 
 
@@ -183,6 +183,37 @@ async def baseline(box, part):
     }""", part)
 
 
+async def line_checks(page, out):
+    """経路の詳細の点の間の線の検査（2026-12-08，線路のつなぎ目と，線路と道路の濃さの違いの指摘から）．
+    1. 線は区間ごとに 1 本の要素（.rd-seg::before）で描き，点や途中の停留所の行が別に線を持たない（持つと枕木や破線の間隔が途切れる）．
+    2. 線路と道路の，背景（カード）との明るさの差の平均が揃っている（小さい方が大きい方の 0.7 倍以上）．明るい表示と暗い表示の両方で測る．"""
+    extra = await page.evaluate("""() => [...document.querySelectorAll('.rd-tl *')].filter(e => !e.classList.contains('rd-seg')
+      && getComputedStyle(e, '::before').content !== 'none').map(e => e.className)""")
+    out.append(('詳細', '線の要素（区間ごとに 1 本）', '-', 99.0 if extra else 0.0, ('別の線: ' + ', '.join(extra[:3])) if extra else ''))
+    theme0 = await page.evaluate("document.documentElement.getAttribute('data-theme') || 'light'")
+    for theme in ('light', 'dark'):
+        await page.evaluate(f"document.documentElement.setAttribute('data-theme', '{theme}')")
+        diff = {}
+        for kind in ('bus', 'train'):
+            seg = await page.query_selector(f'.rd-seg.rd-ln-{kind}')
+            if not seg:
+                continue
+            await seg.evaluate("b => b.scrollIntoView({ block: 'center' })")
+            r = await seg.evaluate("""b => { const r = b.getBoundingClientRect(), l = getComputedStyle(b, '::before');
+              return { x: r.left + parseFloat(l.left), w: parseFloat(l.width), y: r.top + 25, card: getComputedStyle(b.closest('.card')).backgroundColor }; }""")
+            png = await page.screenshot(clip={'x': r['x'], 'y': r['y'], 'width': r['w'], 'height': 21}, scale='device')
+            im = Image.open(io.BytesIO(png)).convert('L')
+            px = list(im.getdata())
+            card = [int(v) for v in r['card'][r['card'].index('(') + 1:-1].split(',')[:3]]
+            bg = 0.299 * card[0] + 0.587 * card[1] + 0.114 * card[2]
+            diff[kind] = abs(sum(px) / len(px) - bg)
+        if len(diff) == 2:
+            ratio = min(diff.values()) / max(max(diff.values()), 1e-9)
+            note = f'背景との差 道路 {diff["bus"]:.0f}・線路 {diff["train"]:.0f}（比 {ratio:.2f}）'
+            out.append(('詳細', f'線路と道路の濃さ（{theme}）', '-', 99.0 if ratio < 0.7 else 0.0, note))
+    await page.evaluate(f"document.documentElement.setAttribute('data-theme', '{theme0}')")
+
+
 async def run_checks(page, checks, tol, out, scene):
     for name, sel, parts, how in checks:
         boxes = await page.query_selector_all(sel)
@@ -258,8 +289,22 @@ async def main():
         for b in await p.query_selector_all('.rd-mid-btn'):   # 途中の停留所を開いて測る
             await b.click()
         # 点の間の線（前の点から次の点の上端まで伸びる）は測る部分に重なるため，詳細では見えなくして測る
-        await p.add_style_tag(content='.rd-node::before,.rd-mid::before{visibility:hidden!important}')
+        await p.add_style_tag(content='.rd-seg::before{visibility:hidden!important}')
         await run_checks(p, DETAIL, a.tol, out, '詳細')
+        await p.add_style_tag(content='.rd-seg::before{visibility:visible!important}')
+        await line_checks(p, out)
+        # 詳細の時刻の列（幅が決まっている）が折り返し・はみ出しをしないか．日本語と英語，Pixel 7 と 320 px の幅で調べる
+        for lang in ('ja', 'en'):
+            await p.evaluate(f"localStorage.setItem('lang', '{lang}')"); await p.reload(); await p.wait_for_selector('.rd-node', timeout=30000)
+            for b in await p.query_selector_all('.rd-mid-btn'):
+                await b.click()
+            for w in (412, 320):
+                await p.set_viewport_size({'width': w, 'height': 839})
+                for sel, text in dict.fromkeys(map(tuple, await wrapped(p))):
+                    out.append((f'詳細 {lang} {w}px', sel, text, 99.0, ''))
+                out.append((f'詳細 {lang} {w}px', '1 行の部品', '-', 0.0, ''))
+            await p.set_viewport_size({'width': 412, 'height': 839})
+        await p.evaluate("localStorage.setItem('lang', 'ja')")
         # 折り返しの検査（経路検索のページ．地点の一覧・日時・詳細設定・設定の一覧を開いた状態で）
         for w in (412, 320):
             await p.set_viewport_size({'width': w, 'height': 800})
@@ -292,7 +337,7 @@ async def main():
         if d is None:
             print(f'{scene}\t{name}\t{part}\t-\t{note}')
         elif abs(d) > a.tol or a.all:
-            print(f'{scene}\t{name}\t{part}\t{d:+.2f}px\t{"ずれ" if abs(d) > a.tol else ""}')
+            print(f'{scene}\t{name}\t{part}\t{d:+.2f}px\t{"ずれ" if abs(d) > a.tol else ""}{(" " + note) if note else ""}')
     print(f'測った箇所 {sum(1 for o in out if o[3] is not None)}，ずれ {len(bad)}（許容 ±{a.tol}px，+ は下）')
     sys.exit(1 if bad else 0)
 
