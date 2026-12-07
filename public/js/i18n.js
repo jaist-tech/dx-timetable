@@ -11,6 +11,7 @@ const TRANSLATIONS = {
     'settings.theme': 'テーマ',
     'settings.light': 'ライト',
     'settings.dark': 'ダーク',
+    'settings.system': '端末に合わせる',
     'header.dow.0': '日',
     'header.dow.1': '月',
     'header.dow.2': '火',
@@ -106,7 +107,7 @@ const TRANSLATIONS = {
     // Page 3 - Header
     'tutorial.header.title': 'ヘッダーの機能',
     'tutorial.header.about': '<strong>情報</strong>：免責事項やデータ出典などの詳細情報を確認できます。',
-    'tutorial.header.settings': '<strong>表示設定</strong>：言語（日/英）とテーマ（ライト/ダーク）を切り替えられます。',
+    'tutorial.header.settings': '<strong>表示設定</strong>：言語（日/英）とテーマ（ライト/ダーク/端末に合わせる）を切り替えられます。',
     'tutorial.header.fav': '<strong>ルート保存</strong>：よく使うルートを保存して、ワンタップで切り替えられます。',
     // Page 4 - Done
     'tutorial.done.title': '準備完了！',
@@ -217,6 +218,7 @@ const TRANSLATIONS = {
     'settings.theme': 'Theme',
     'settings.light': 'Light',
     'settings.dark': 'Dark',
+    'settings.system': 'Match device',
     'header.dow.0': 'Sun.',
     'header.dow.1': 'Mon.',
     'header.dow.2': 'Tue.',
@@ -311,7 +313,7 @@ const TRANSLATIONS = {
     // Page 3 - Header
     'tutorial.header.title': 'Header Controls',
     'tutorial.header.about': '<strong>Info</strong>: View disclaimers, data sources, and other details.',
-    'tutorial.header.settings': '<strong>Display</strong>: Switch language (JA/EN) and theme (light/dark).',
+    'tutorial.header.settings': '<strong>Display</strong>: Switch language (JA/EN) and theme (light/dark/match device).',
     'tutorial.header.fav': '<strong>Favorites</strong>: Save frequently used routes and switch with one tap.',
     // Page 4 - Done
     'tutorial.done.title': 'You\'re All Set!',
@@ -609,9 +611,23 @@ function closeSettingsDropdown() {
   if (dd) dd.classList.remove('open');
 }
 
+// テーマの設定（localStorage の 'theme'）は 'light'・'dark'・'system'（端末に合わせる）．無ければライト．
+// 'system' のときは端末の明暗を data-theme に置き，開いている間に端末の明暗が変わっても追う．
+const THEME_DARK_MQ = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+function themePref() { return localStorage.getItem('theme') || 'light'; }
+function applyTheme() {
+  const p = themePref();
+  document.documentElement.setAttribute('data-theme', p === 'system' ? (THEME_DARK_MQ && THEME_DARK_MQ.matches ? 'dark' : 'light') : p);
+}
+if (THEME_DARK_MQ) {
+  const onDeviceTheme = () => { if (themePref() === 'system') applyTheme(); };
+  if (THEME_DARK_MQ.addEventListener) THEME_DARK_MQ.addEventListener('change', onDeviceTheme);
+  else if (THEME_DARK_MQ.addListener) THEME_DARK_MQ.addListener(onDeviceTheme);   // 古い Safari
+}
+
 /** Update check marks in settings dropdown */
 function updateSettingsChecks() {
-  const currentTheme = document.documentElement.getAttribute('data-theme') || 'light';
+  const currentTheme = themePref();
   document.querySelectorAll('.settings-option').forEach(opt => {
     const setting = opt.dataset.setting;
     const value = opt.dataset.value;
@@ -632,8 +648,8 @@ function onSettingClick(e) {
   if (setting === 'lang') {
     setLang(value);
   } else if (setting === 'theme') {
-    document.documentElement.setAttribute('data-theme', value);
     localStorage.setItem('theme', value);
+    applyTheme();
     applyStaticTranslations();
   }
   updateSettingsChecks();
