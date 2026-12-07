@@ -5,6 +5,7 @@ const TRANSLATIONS = {
     // Header
     'app.title': 'JAISTのりかえ',
     'header.about': 'このサービスについて',
+    'header.route': '経路検索（全路線）',
     'header.themeToggle': 'テーマ切替',
     'header.back': '戻る',
     'settings.language': '言語',
@@ -108,6 +109,7 @@ const TRANSLATIONS = {
     'tutorial.header.about': '<strong>情報</strong>：免責事項やデータ出典などの詳細情報を確認できます。',
     'tutorial.header.settings': '<strong>表示設定</strong>：言語（日/英）とテーマ（ライト/ダーク）を切り替えられます。',
     'tutorial.header.fav': '<strong>ルート保存</strong>：よく使うルートを保存して、ワンタップで切り替えられます。',
+    'tutorial.header.route': '<strong>経路検索</strong>：のみバスを含む全路線から，乗り換えの経路を探せます．',
     // Page 4 - Done
     'tutorial.done.title': '準備完了！',
     'tutorial.done.pwa': 'ホーム画面に追加すると、アプリのように使えます（PWA対応）。',
@@ -211,6 +213,7 @@ const TRANSLATIONS = {
     // Header
     'app.title': 'JAIST Norikae',
     'header.about': 'About this service',
+    'header.route': 'Route search (all lines)',
     'header.themeToggle': 'Toggle theme',
     'header.back': 'Back',
     'settings.language': 'Language',
@@ -313,6 +316,7 @@ const TRANSLATIONS = {
     'tutorial.header.about': '<strong>Info</strong>: View disclaimers, data sources, and other details.',
     'tutorial.header.settings': '<strong>Display</strong>: Switch language (JA/EN) and theme (light/dark).',
     'tutorial.header.fav': '<strong>Favorites</strong>: Save frequently used routes and switch with one tap.',
+    'tutorial.header.route': '<strong>Route search</strong>: Find routes with transfers across all lines, including Nomi Bus.',
     // Page 4 - Done
     'tutorial.done.title': 'You\'re All Set!',
     'tutorial.done.pwa': 'Add to your home screen to use it like a native app (PWA).',
