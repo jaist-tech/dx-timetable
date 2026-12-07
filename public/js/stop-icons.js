@@ -1,17 +1,24 @@
 // ===== 停留所の種類のアイコン（経路検索の画面だけで使う．2026-12-08 から試験的に）=====
-// 名前の横に，駅（電車が止まる）・バス停・施設（JAIST MAP の地点）・現在地・地点（名前の無い座標）を小さな記号で示す．
-// 「小松駅」のように駅とバス停の両方がある名前は，駅とバス停の 2 つを並べる．
-// 記号は Lucide（ISC ライセンス）の train-front・bus-front・building-2・navigation・map-pin．地図の記号（map-icons.js）と同じ色と形
-// （駅は角丸の四角，バス停は丸）にする．ブラウザは window.StopIcons，Node は require で使う．
+// 名前の横に，駅・バス停・施設（JAIST MAP の地点）・現在地・地点（名前の無い座標）を，塗りつぶしのシルエットだけで示す（枠や背景の色は付けない）．
+// バス停は丸い標識の付いた柱，駅は奥へ細くなる線路，施設は家の形にする（2026-12-08 のユーザーの指示）．
+// 「小松駅」のように駅とバス停の両方がある名前は，線路とバス停の 2 つを並べる．形はこのファイルで描いたもので，外部の素材は使っていない．
+// ブラウザは window.StopIcons，Node は require で使う（tests/route-common.test.js）．
 (function (root) {
   'use strict';
 
+  // スマホの小さな表示でも形が分かるよう，穴や細部を入れず中まで塗りつぶした太い形にする（2026-12-08 のユーザーの指示）
   const PATHS = {
-    train: '<path d="M8 3.1V7a4 4 0 0 0 8 0V3.1"/><path d="m9 15-1-1"/><path d="m15 15 1-1"/><path d="M9 19c-2.8 0-5-2.2-5-5v-4a8 8 0 0 1 16 0v4c0 2.8-2.2 5-5 5Z"/><path d="m8 19-2 3"/><path d="m16 19 2 3"/>',
-    bus: '<path d="M4 6 2 7"/><path d="M10 6h4"/><path d="m22 7-2-1"/><rect width="16" height="16" x="4" y="3" rx="2"/><path d="M4 11h16"/><path d="M8 15h.01"/><path d="M16 15h.01"/><path d="M6 19v2"/><path d="M18 21v-2"/>',
-    place: '<path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"/><path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/><path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"/><path d="M10 6h4"/><path d="M10 10h4"/><path d="M10 14h4"/><path d="M10 18h4"/>',
-    here: '<polygon points="3 11 22 2 13 21 11 13 3 11"/>',
-    point: '<path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/>',
+    // 線路: 奥へ細くなる 2 本のレールと 3 本の枕木（真上から見た梯子の形は小さいと「井」に見えるため）
+    train: '<path d="M2.6 23h4.2l4.2-22h-1.4Z"/><path d="M17.2 23h4.2L14.2 1h-1.4Z"/>'
+      + '<rect x="0.8" y="18.2" width="22.4" height="3.6" rx="1"/><rect x="3.4" y="11.6" width="17.2" height="3" rx=".9"/><rect x="5.8" y="5.8" width="12.4" height="2.4" rx=".8"/>',
+    // バス停: 丸い標識，柱，台
+    bus: '<circle cx="12" cy="7" r="6"/><rect x="10.4" y="11" width="3.2" height="10.5"/><rect x="6" y="19.6" width="12" height="3.4" rx="1.7"/>',
+    // 施設: 家
+    place: '<path d="M12 1.8 1 11.4h3.2V22h15.6V11.4H23Z"/>',
+    // 現在地: 進む向きの矢印
+    here: '<path d="M22 2 2 10.6l8.4 3 3 8.4Z"/>',
+    // 地点（名前の無い座標）: 地図のピン
+    point: '<path d="M12 1.2a7.6 7.6 0 0 0-7.6 7.6c0 5.6 7.6 14 7.6 14s7.6-8.4 7.6-14A7.6 7.6 0 0 0 12 1.2Z"/>',
   };
   const ORDER = ['train', 'bus', 'place', 'here', 'point'];
   const label = k => (typeof t === 'function' ? t('route.kind.' + k) : k);
@@ -20,7 +27,7 @@
   function one(kind) {
     if (!PATHS[kind]) return '';
     const name = label(kind);
-    return `<span class="si si-${kind}" role="img" aria-label="${name}" title="${name}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PATHS[kind]}</svg></span>`;
+    return `<span class="si si-${kind}" role="img" aria-label="${name}" title="${name}"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${PATHS[kind]}</svg></span>`;
   }
   // 種類の並び（重なりは 1 つにし，駅・バス停・施設・現在地・地点の順）をまとめた記号．種類が無ければ空
   function html(kinds) {

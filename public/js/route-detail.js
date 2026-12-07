@@ -77,16 +77,19 @@
     const nodes = RouteCommon.timelineNodes(j.legs, { from: endKind('from'), to: endKind('to') }, stopKinds);
     for (const n of nodes) {
       const tag = n.tag ? `<span class="rd-tag">${esc(t(n.tag))}</span>` : '';
-      h += `<div class="rd-node${n.line ? ' rd-ln-' + n.line : ''}"><span class="rd-dot"></span>`
+      // 線は区間ごとに 1 本の要素（rd-seg）で描き，乗る点と途中の停留所の行をまたいでも枕木や破線の間隔が途切れないようにする
+      if (n.line) h += `<div class="rd-seg rd-ln-${n.line}">`;
+      h += `<div class="rd-node"><span class="rd-dot"></span>`
         + `<div class="rd-node-head"><span class="rd-node-name">${StopIcons.html(n.kinds)}<span class="rd-node-text">${esc(placeName(n.name))}</span>${tag}</span>`
         + `<span class="rd-node-time">${f(n.time)}<small>${esc(t(n.lab))}</small></span></div>`
         + n.subs.map(x => `<div class="rd-node-sub rd-sub-${x.type}">${subHtml(x)}</div>`).join('') + '</div>';
       if (n.mid) {
         const mids = n.mid.stops.slice(1, -1);
         const label = t(n.mid.kind === 'train' ? 'route.midTrain' : 'route.midBus', { n: mids.length });
-        h += `<div class="rd-mid rd-ln-${n.line}"><button type="button" class="rd-mid-btn" aria-expanded="false">${CHEV_SVG}<span>${esc(label)}</span></button>`
+        h += `<div class="rd-mid"><button type="button" class="rd-mid-btn" aria-expanded="false">${CHEV_SVG}<span>${esc(label)}</span></button>`
           + `<div class="rd-mid-list" hidden>${mids.map(s => `<div class="rd-mid-stop"><span class="rd-mid-dot"></span><span class="rd-mid-name">${esc(tStop(s.name))}</span><span class="rd-mid-time">${f(s.time)}</span></div>`).join('')}</div></div>`;
       }
+      if (n.line) h += '</div>';
     }
     h += '</div>';
     const sum = [];
