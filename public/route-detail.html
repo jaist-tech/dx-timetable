@@ -11,6 +11,8 @@
 <link rel="stylesheet" href="css/base.css">
 <link rel="stylesheet" href="css/search.css">
 <link rel="stylesheet" href="css/route.css">
+<!-- 時刻表のデータの版（planner.js の load が最初に読む）．スクリプトの読み込みと並行して取得を始める -->
+<link rel="preload" href="data/route/version.json" as="fetch" crossorigin>
 <link rel="stylesheet" href="css/map-icons.css">
 <script>
 (function(){
