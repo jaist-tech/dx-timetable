@@ -1,4 +1,7 @@
 /* 経路検索ページ（route.html）専用．既存ページには読み込まない */
+/* 主色（--primary）の背景に置く文字の色．暗い表示の主色は明るい水色のため，白では明暗の差が足りない（tests/contrast.test.js で検査） */
+:root{--on-primary:#fff}
+[data-theme="dark"]{--on-primary:#0b1b2e}
 .route-main{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch}
 .rt-wrap{max-width:640px;margin:0 auto;padding:12px 16px 40px}
 .rt-card{display:flex;flex-direction:column;gap:10px;margin-bottom:0}
@@ -22,14 +25,13 @@
 .rt-seg{display:flex;border:1px solid var(--border);border-radius:var(--radius-sm);overflow:hidden}
 .rt-seg button{flex:1 1 0;min-width:max-content;border:none;background:none;color:var(--text);padding:9px 6px;font-size:.85rem;cursor:pointer;white-space:nowrap}
 .rt-seg button+button{border-left:1px solid var(--border)}
-.rt-seg button[aria-pressed=true]{background:var(--primary);color:#fff;font-weight:700}
+.rt-seg button[aria-pressed=true]{background:var(--primary);color:var(--on-primary);font-weight:700}
 .rt-opt-toggle{flex-direction:row;align-items:center;justify-content:space-between;gap:12px;cursor:pointer}
 .rt-switch{appearance:none;-webkit-appearance:none;flex-shrink:0;width:46px;height:28px;border-radius:14px;background:var(--border);position:relative;cursor:pointer;margin:0;transition:background .15s}
 .rt-switch::before{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:transform .15s}
 .rt-switch:checked{background:var(--primary)}
 .rt-switch:checked::before{transform:translateX(18px)}
-.rt-submit{border:none;background:var(--primary);color:#fff;border-radius:var(--radius-sm);height:48px;font-size:1rem;font-weight:700;cursor:pointer;margin-top:2px}
-[data-theme="dark"] .rt-submit{color:#0b1b2e}
+.rt-submit{border:none;background:var(--primary);color:var(--on-primary);border-radius:var(--radius-sm);height:48px;font-size:1rem;font-weight:700;cursor:pointer;margin-top:2px}
 .rt-status{min-height:1.2em;font-size:.82rem;color:var(--text-secondary);margin:10px 2px}
 .rt-wait{font-size:.74rem;color:var(--text-secondary)}
 .rt-note{font-size:.74rem;color:var(--text-secondary);margin-top:16px;line-height:1.7}
@@ -64,7 +66,7 @@
 .jm-wrap{margin-top:8px}
 .jm-map{height:260px;border-radius:8px;overflow:hidden}
 .jm-bar{display:flex;align-items:center;gap:8px;margin-top:6px}
-.jm-play{border:none;background:var(--primary,#1565C0);color:#fff;border-radius:50%;width:30px;height:30px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+.jm-play{border:none;background:var(--primary,#1565C0);color:var(--on-primary);border-radius:50%;width:30px;height:30px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
 .jm-slider{flex:1;min-width:0}
 .jm-clock{font-variant-numeric:tabular-nums;font-size:.9rem;min-width:3em;text-align:right}
 
@@ -118,7 +120,7 @@
 .rt-pop-modes{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--border);border-radius:var(--radius-sm);overflow:hidden}
 .rt-pop-modes button{border:none;background:none;color:var(--text);padding:9px 0;font-size:.9rem;cursor:pointer}
 .rt-pop-modes button+button{border-left:1px solid var(--border)}
-.rt-pop-modes button.active{background:var(--primary);color:#fff;font-weight:700}
+.rt-pop-modes button.active{background:var(--primary);color:var(--on-primary);font-weight:700}
 /* 回して選ぶ日付・時・分（wheel-picker.js．1 項目 40px，5 項目分の高さで中央が選択）*/
 .rt-wheels{position:relative;display:flex;align-items:center;gap:2px}
 .rt-wheel-band{position:absolute;left:0;right:0;top:80px;height:40px;border-top:1px solid var(--border);border-bottom:1px solid var(--border);background:rgba(21,101,192,.07);pointer-events:none;border-radius:6px}
@@ -135,7 +137,7 @@
 .rt-pop-actions{display:flex;gap:8px}
 .rt-pop-actions button{flex:1;height:42px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--card);color:var(--text);font-size:.9rem;cursor:pointer}
 .rt-pop-actions .rt-pop-now{color:var(--primary);font-weight:600}
-.rt-pop-actions .rt-pop-ok{background:var(--primary);border-color:var(--primary);color:#fff;font-weight:700}
+.rt-pop-actions .rt-pop-ok{background:var(--primary);border-color:var(--primary);color:var(--on-primary);font-weight:700}
 /* 表示順のタブ */
 .rt-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) minmax(0,1.3fr);margin:4px 0 10px;border-bottom:2px solid var(--border)}
 .rt-tabs[hidden]{display:none}
