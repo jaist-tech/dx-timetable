@@ -42,7 +42,7 @@
     'route.hour': '時', 'route.minute': '分', 'route.nowLabel': '現在時刻',
     'route.mode.depart': '出発', 'route.mode.arrive': '到着', 'route.mode.first': '始発', 'route.mode.last': '終電',
     'route.tab.fast': '早', 'route.tab.cheap': '安', 'route.tab.easy': '楽', 'route.tab.time': '到着時刻順', 'route.tab.fare': '運賃順',
-    'route.tab.transfers': '乗換回数順', 'route.tab.more': 'その他の順', 'route.fareOff': '運賃表の準備中',
+    'route.tab.transfers': '乗換回数順', 'route.tab.more': 'その他の順', 'route.fareOff': '運賃表の準備中', 'route.tab.fareOff': '準備中',
     'route.favs': 'お気に入り', 'route.favSave': 'お気に入りに保存', 'route.favDup': 'この条件は保存済みです．',
     'route.favSaved': 'お気に入りに保存しました．メイン画面の星の一覧にも表示されます．', 'route.favNeed': '出発と到着を入力してから保存してください．',
     'route.walkBoard': '徒歩${n}分・${s}から乗車', 'route.walkAlight': '${s}で降りて徒歩${n}分',
@@ -92,7 +92,7 @@
     'route.hour': 'Hour', 'route.minute': 'Minute', 'route.nowLabel': 'now',
     'route.mode.depart': 'Depart', 'route.mode.arrive': 'Arrive', 'route.mode.first': 'First', 'route.mode.last': 'Last',
     'route.tab.fast': 'Fast', 'route.tab.cheap': 'Cheap', 'route.tab.easy': 'Easy', 'route.tab.time': 'by arrival', 'route.tab.fare': 'by fare',
-    'route.tab.transfers': 'by transfers', 'route.tab.more': 'Other order', 'route.fareOff': 'fare table pending',
+    'route.tab.transfers': 'by transfers', 'route.tab.more': 'Other order', 'route.fareOff': 'fare table pending', 'route.tab.fareOff': 'pending',
     'route.favs': 'Favorites', 'route.favSave': 'Save to favorites', 'route.favDup': 'This search is already saved.',
     'route.favSaved': 'Saved to favorites. It also appears in the star list on the main screen.', 'route.favNeed': 'Enter the origin and destination before saving.',
     'route.walkBoard': 'Walk ${n} min, board at ${s}', 'route.walkAlight': 'Get off at ${s}, walk ${n} min',
@@ -136,14 +136,12 @@
   }
 
   // ---- 停留所の入力 ----
-  function fillStops() {
-    const dl = $('rt-stops'); dl.innerHTML = '';
-    for (const n of places) {
-      const o = document.createElement('option');
-      o.value = n;
-      if (currentLang !== 'ja' && tStop(n) !== n) o.label = tStop(n);
-      dl.appendChild(o);
-    }
+  // 入力欄を押すと開く停留所の一覧（stop-suggest.js）の候補．英語名でも絞り込めるようにし，英語の表示では英語名を主に出す
+  function stopItems() {
+    return places.map(n => {
+      const en = STOP_NAMES_EN[n] || null, tn = tStop(n);
+      return tn !== n ? { value: n, label: tn, sub: n, en } : { value: n, en };
+    });
   }
   // 入力を停留所名（または座標）に解決する．曖昧なときは null
   function resolveInput(text) {
@@ -620,7 +618,8 @@
     const o = $('rt-prio-fare');
     o.disabled = !hasFare;
     o.textContent = t(hasFare ? 'route.prio.fare' : 'route.prio.fareOff');
-    const tab = $('rt-tab-fare'); tab.disabled = !hasFare; tab.title = hasFare ? '' : t('route.fareOff');
+    const tab = $('rt-tab-fare'); tab.disabled = !hasFare;
+    tab.querySelector('small').textContent = t(hasFare ? 'route.tab.fare' : 'route.tab.fareOff');   // 使えない理由はマウスを重ねなくても見えるようタブの中に出す
   }
   function updateClock() {
     const n = nowDate();
@@ -633,7 +632,7 @@
     applyStaticTranslations();
     setPlaceholders();
     const keep = $('rt-date').value; buildDateSelect(keep);
-    fillStops(); updateFareOption(!!(net && net.fares));
+    updateFareOption(!!(net && net.fares));
     // 乗換の選び直しをした一覧は再検索せず，今の経路のまま描き直す（言語だけが変わる）
     renderFavs(); updateWhen(); updateTabs(); updateAdvSum();
     if (!$('rt-adv-pop').hidden) renderAdv();
@@ -657,7 +656,8 @@
       try { await net.ensureDate(o.value); Planner.listPlaces(net, o.value).forEach(x => set.add(x)); } catch (e) { /* その日だけ飛ばす */ }
     }
     places = [...set].sort((a, b) => a.localeCompare(b, 'ja'));
-    fillStops(); updateFareOption(!!net.fares);
+    updateFareOption(!!net.fares);
+    ['rt-from', 'rt-to'].forEach(id => StopSuggest.attach($(id), stopItems));
     $('rt-status').textContent = '';
     const u = applyUrlParams();
     if (!u) restoreMemory();

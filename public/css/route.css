@@ -48,7 +48,15 @@
 @media (max-width:340px){.rt-row.rt-datetime{grid-template-columns:minmax(0,1fr)}}
 
 /* 出発・到着の選択（路線→停留所／地図） */
-.rt-inp{display:flex;gap:8px;align-items:center}
+.rt-inp{display:flex;gap:8px;align-items:center;position:relative}
+/* 停留所の一覧（stop-suggest.js）．入力欄の下に重ねて開き，指で送れる高さの行にする */
+.stop-suggest{position:absolute;top:calc(100% + 4px);left:0;right:0;z-index:1500;max-height:min(50vh,320px);overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;background:var(--card);border:1px solid var(--border);border-radius:var(--radius-sm);box-shadow:0 6px 18px rgba(0,0,0,.18)}
+.stop-suggest[hidden]{display:none}
+.stop-suggest-item{display:flex;align-items:baseline;gap:8px;min-height:44px;padding:10px 14px;box-sizing:border-box;font-size:.95rem;color:var(--text);cursor:pointer;border-bottom:1px solid var(--border)}
+.stop-suggest-item:last-child{border-bottom:none}
+.stop-suggest-item small{font-size:.75rem;color:var(--text-secondary)}
+.stop-suggest-item.current{font-weight:700;color:var(--primary)}
+.stop-suggest-item.active,.stop-suggest-item:active{background:var(--bg)}
 .rt-pick{flex:0 0 auto;border:1px solid var(--border);background:var(--bg);color:var(--primary);border-radius:var(--radius-sm);width:44px;height:44px;display:flex;align-items:center;justify-content:center;cursor:pointer}
 .rp-ov{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:2000;display:flex;align-items:flex-end;justify-content:center}
 .rp-sheet{background:var(--card);color:var(--text);width:100%;max-width:640px;height:85vh;height:85dvh;border-radius:14px 14px 0 0;display:flex;flex-direction:column;overflow:hidden}
