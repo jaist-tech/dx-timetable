@@ -518,3 +518,31 @@ test('重視する条件の値を加えた 4 点で他に劣る候補を一覧�
     assert.ok(counts.fare <= counts.time * 1.3, `${from}→${to}: 早い順 ${counts.time} 件，安い順 ${counts.fare} 件`);
   }
 });
+
+test('一度通った停留所へ別の便で戻る経路を返さない（待ちの上限を避けて先へ乗って戻る経路など）', async () => {
+  const net = await getNet();
+  await net.ensureDate(WK);
+  // 区間ごとの停留所（乗換の停留所は前の区間の最後と次の区間の最初で 1 回と数える）
+  const revisit = j => {
+    const seen = new Set();
+    for (const l of j.legs) {
+      const names = l.type === 'trip' ? l.stops.map(s => s.name) : [l.from, l.to];
+      const again = names.slice(1).find(n => seen.has(n));
+      if (again) return again;
+      names.forEach(n => seen.add(n));
+    }
+    return null;
+  };
+  let n = 0;
+  for (const [from, to] of [['G-Hills前', '粟津駅'], ['JAIST', '金沢駅'], ['JAIST', '小松駅'], ['辰口福祉会館', '能美根上駅'], ['野々市工大前駅', '小松駅']]) {
+    for (const maxWaitMin of [20, 40, 120]) {
+      const r = Planner.plan(net, { date: WK, from, to, depart: '05:00', window: 19 * 60, results: 1000, maxWaitMin });
+      for (const j of r.journeys) {
+        n++;
+        const p = revisit(j);
+        assert.ok(!p, `${from}→${to}（待ち ${maxWaitMin} 分まで）${j.depStr}→${j.arrStr} が ${p} を 2 回通る`);
+      }
+    }
+  }
+  assert.ok(n > 100, `調べた経路 ${n} 件`);
+});
