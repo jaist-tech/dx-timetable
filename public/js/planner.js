@@ -438,10 +438,15 @@
 
   function sigOf(legs) { return legs.filter(l => l.type === 'trip').map(l => l.routeId + '@' + l.dep + '>' + l.to).join('/'); }
 
-  function dominated(a, b) { // b が a を支配する（出発が遅く，到着が早く，乗換が少ない．どれかは厳密に良い）
-    return b.dep >= a.dep && b.arr <= a.arr && b.transfers <= a.transfers &&
-      (b.dep > a.dep || b.arr < a.arr || b.transfers < a.transfers);
+  // b が a を支配する（出発が遅く，到着が早く，乗換が少ない．どれかは厳密に良い）．
+  // extra（小さいほど良い値．運賃・待ち時間・乗車時間）を渡すと，その値も含む 4 点で判定する
+  function dominated(a, b, extra) {
+    const ea = extra ? extra(a) : 0, eb = extra ? extra(b) : 0;
+    return b.dep >= a.dep && b.arr <= a.arr && b.transfers <= a.transfers && eb <= ea &&
+      (b.dep > a.dep || b.arr < a.arr || b.transfers < a.transfers || eb < ea);
   }
+  // 重視する条件ごとに支配の判定に加える値（時間・乗換は 3 点に含まれるため無し）
+  const DOMINANCE_EXTRA = { fare: j => (j.fare === null ? Infinity : j.fare), wait: j => j.wait, ride: j => j.ride };
 
   // 重視する条件で並べ替える（辞書式．list を直接並べ替える）
   function sortJourneys(list, pr, arriveMode) {
@@ -522,8 +527,10 @@
     }
     let list = [...found.values()];
     list = list.filter(j => arriveMode ? (j.arr <= T && j.arr >= T - o.window - 240) : (j.dep >= T && j.dep <= T + o.window));
-    // 出発・到着・乗換の 3 点で他に劣る候補を除く（待ち時間・乗車時間・金額を重視するときは，その差が出るため除かない）
-    if (o.priority === 'time' || o.priority === 'transfers') list = list.filter(j => !list.some(x => x !== j && dominated(j, x)));
+    // 出発・到着・乗換の 3 点で他に劣る候補を除く．運賃・待ち時間・乗車時間を重視するときは，その値を加えた 4 点で劣る候補だけを除く
+    // （遅くても安い経路は残し，遅くて安くもない経路は除く．2026-12-08 までは 4 点目の比較が無く，すべてで劣る候補も一覧に残っていた）
+    const extra = DOMINANCE_EXTRA[o.priority];
+    list = list.filter(j => !list.some(x => x !== j && dominated(j, x, extra)));
     if (o.minGainPerTransfer > 0 && (o.priority === 'time' || o.priority === 'transfers')) {
       // 乗換が増えても 3 分/回 以上は短くならない候補を除く
       // 比較の相手は，出発が同じか遅く，到着が 3 分/回 の範囲を超えて遅くはならない経路に限る（離れた時刻の経路とは比べない）
