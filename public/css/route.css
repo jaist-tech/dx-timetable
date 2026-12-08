@@ -67,6 +67,11 @@
 .jm-bar{display:flex;align-items:center;gap:8px;margin-top:6px}
 .jm-play{border:none;background:var(--primary,#1565C0);color:var(--on-primary);border-radius:50%;width:30px;height:30px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
 .jm-slider{flex:1;min-width:0}
+/* 今の位置のボタン: 今の位置を出している間は塗る */
+.jm-live{border:1px solid var(--border);background:none;color:var(--text-secondary);border-radius:50%;width:30px;height:30px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0;flex-shrink:0}
+.jm-live[aria-pressed=true]{background:var(--primary);border-color:var(--primary);color:var(--on-primary)}
+.jm-livenote{font-size:.74rem;color:var(--text-secondary);margin-top:4px}
+.jm-pin{background:none;border:none}
 .jm-clock{font-variant-numeric:tabular-nums;font-size:.9rem;min-width:3em;text-align:right}
 
 /* 結果の一覧（検索タブの trip-item を流用）．各行は経路の詳細ページ（route-detail.html）へのリンク */
@@ -82,9 +87,24 @@
 .rt-detail{position:relative;padding:12px 16px}
 #rd-status:empty{display:none}
 .rt-sum{font-size:.78rem;color:var(--text-secondary);margin-top:8px}
+/* 見出しのカードの時刻の行: 右端に地図のボタン（2026-12-08．地図はこのカードの中に開く） */
+.rd-timerow{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.rd-head .rt-mapbtn{margin:0;width:40px;height:40px;padding:0;justify-content:center;flex-shrink:0}
+.rd-head .rt-mapbtn svg{width:20px;height:20px}
+.rd-head .jm-wrap{margin-top:12px}
+/* 便をずらす: ずらす時間（15 分刻み）の行と，最速とその後の 2 本 */
+.rt-shift{display:flex;align-items:center;gap:6px;padding:6px 8px 6px 10px;border-bottom:1px solid var(--border);font-size:.8rem;color:var(--text-secondary)}
+.rt-shift-label{margin-right:auto;white-space:nowrap;--lift:.04em}   /* 小さい文字の上げ量は align.py の測定で決定した値 */
+.rt-shift-btn{width:40px;height:36px;border:1px solid var(--border);border-radius:8px;background:var(--card);color:var(--text);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
+.rt-shift-btn:disabled{opacity:.35;cursor:default}
+.rt-shift-val{min-width:5em;text-align:center;font-size:.9rem;font-weight:700;color:var(--text);font-variant-numeric:tabular-nums;white-space:nowrap}
+/* 時刻の並びの中では，左の時刻の列と線の幅まで広げて読みやすくし，線を隠す */
+.rd-node-sub .rt-alts{margin-left:calc(-1 * (var(--rd-x0) + 36px));background:var(--card);position:relative;z-index:2}
+.rt-alt{flex-wrap:wrap}
+@media (max-width:360px){.rt-shift{flex-wrap:wrap}.rt-shift-label{flex-basis:100%}.rt-shift-val{flex:1}}
+.rt-shift-label,.rt-shift-val{position:relative;top:calc(-1 * var(--lift))}   /* 文字を行の中心へ上げる（tools/ui/align.py で測る） */
+.rt-alt-tag{font-size:.7rem;font-weight:700;color:var(--primary);border:1px solid currentColor;border-radius:4px;padding:0 4px;line-height:1.5;white-space:nowrap}
 
-/* 徒歩の乗車・降車の添え書き */
-.rt-walkmeta{font-size:.78rem;color:var(--text-secondary)}
 .rt-alt-btn{border:1px solid var(--border);background:none;color:var(--text-secondary);border-radius:8px;padding:calc(2px - var(--lift)) 8px calc(2px + var(--lift));font-size:.74rem;cursor:pointer;display:inline-flex;align-items:center;gap:4px;margin-top:4px}
 .rt-alt-btn[aria-expanded=true]{color:var(--primary);border-color:currentColor}
 .rt-alts{margin:6px 0 2px;border:1px solid var(--border);border-radius:8px;overflow:hidden}

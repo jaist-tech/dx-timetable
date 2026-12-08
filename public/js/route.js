@@ -331,7 +331,7 @@
     const badge = edge ? `<span class="next-dep-badge">${esc(t('route.mode.' + q.mode))}</span>`
       : (i === 0 && q.ref == null && q.mode !== 'first' && q.mode !== 'last' ? `<span class="next-dep-badge">${esc(t('route.best'))}</span>` : '');
     const href = 'route-detail.html?' + RouteCommon.toParams(lastState, RouteCommon.sigOf(j.legs));
-    return `<div class="${cls}" data-idx="${i}"><a class="trip-header rt-jlink" href="${esc(href)}"><div class="trip-header-content"><div class="trip-times"><span class="trip-dep">${j.depStr}</span><span class="trip-arrow">&rarr;</span><span class="trip-arr">${j.arrStr}</span>${badge}</div><div class="trip-meta">${RouteCommon.metaHtml(j, q, endLabel)}</div></div><span class="trip-expand-btn">${CHEVRON_RIGHT}</span></a></div>`;
+    return `<div class="${cls}" data-idx="${i}"><a class="trip-header rt-jlink" href="${esc(href)}"><div class="trip-header-content"><div class="trip-times"><span class="trip-dep">${j.depStr}</span><span class="trip-arrow">&rarr;</span><span class="trip-arr">${j.arrStr}</span>${badge}</div><div class="trip-meta">${RouteCommon.metaHtml(j)}</div></div><span class="trip-expand-btn">${CHEVRON_RIGHT}</span></a></div>`;
   }
 
   // ---- お気に入り（route-favorites.js．保存先はメイン画面と同じ localStorage の favorites）----

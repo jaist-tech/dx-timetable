@@ -237,3 +237,19 @@ test('一覧の URL: 詳細ページの戻り先と一覧が書く URL を route
   assert.deepStrictEqual([d.date, d.depart, d.arrive, d.mode, d.maxtr, d.gain], [null, '8:05', null, null, null, null]);
   assert.strictEqual(RQ.parse('?' + RC.listParams(st({ mode: 'arrive', time: '9:30' }))).arrive, '9:30');
 });
+
+test('経路の取り出し: 便をずらして選んだ経路（1〜5 時間後）も sig から作り直せる', async () => {
+  const net = await getNet(); await net.ensureDate(WK);
+  const { q, r } = RC.plan(Planner, net, st(), 'JAIST', '金沢駅');
+  const j = r.journeys.find(x => x.transfers >= 1 && x.legs[0].type === 'trip' && x.dep < 10 * 60);
+  let n = 0;
+  for (const s of [60, 135, 300]) {
+    for (const a of Planner.alternatives(net, q, j, 0, 3, s)) {
+      const got = RC.findJourney(Planner, net, q, r.journeys, RC.sigOf(a.legs));
+      assert.ok(got, s + ' 分ずらした ' + RC.sigOf(a.legs));
+      assert.strictEqual(RC.sigOf(got.legs), RC.sigOf(a.legs));
+      n++;
+    }
+  }
+  assert.ok(n >= 6);
+});

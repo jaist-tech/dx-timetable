@@ -562,7 +562,9 @@
 
   // 経路 j の k 番目の区間（乗車）で降りた停留所から先を，乗換の時刻以降で選び直す候補（前半は j のまま）
   // 乗換回数の上限は全体から前半の乗車回数を引いた値，待ち・乗換回数・運賃は結合後に計算し直す
-  function alternatives(net, q, j, k, n) {
+  // shiftMin: 降りた停留所で過ごす時間（分．省略は 0）．次に乗るのは「降りた時刻 + shiftMin」以降にし，
+  // 乗換の最小時間・徒歩の余裕のほうが長ければそちらを空ける（詳細ページの「便をずらす」．2026-12-08）
+  function alternatives(net, q, j, k, n, shiftMin) {
     const l = j.legs[k];
     if (!l || l.type !== 'trip' || k >= j.legs.length - 1) return [];
     const day = net.day(q.date);
@@ -575,8 +577,11 @@
     // 降りた時刻から数える．同じ停留所の便は乗換の最小時間，隣の停留所へ歩く場合は徒歩の余裕（margin）を空ける
     const pi = day.placeIdx.get(l.to);
     const stay = pi !== undefined ? day.sameMin[pi] : DEFAULTS_TRANSFER_MIN;
-    const dep = Math.floor(l.arr / 60) + ':' + String(l.arr % 60).padStart(2, '0');
-    const r = plan(net, Object.assign({}, q, { from: l.to, depart: dep, arrive: undefined, window: 180, results: n, priority: 'time', maxTransfers: mt, _diag: true, _lag: { stay, via: Object.assign({}, DEFAULTS.walk, q.walk || {}).margin } }));
+    const margin = Object.assign({}, DEFAULTS.walk, q.walk || {}).margin;
+    const s = Math.max(0, Math.round(shiftMin || 0));
+    const t0 = l.arr + s;
+    const dep = Math.floor(t0 / 60) + ':' + String(t0 % 60).padStart(2, '0');
+    const r = plan(net, Object.assign({}, q, { from: l.to, depart: dep, arrive: undefined, window: 180, results: n, priority: 'time', maxTransfers: mt, _diag: true, _lag: { stay: Math.max(0, stay - s), via: Math.max(0, margin - s) } }));
     const cur = sigOf(j.legs);
     return r.journeys.map(x => {
       const legs = prefix.concat(x.legs);

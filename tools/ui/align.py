@@ -67,8 +67,9 @@ DETAIL = [
     ('乗車・降車の印', '.rd-node .rd-node-name:has(.rd-tag)', ['.rd-node-text', '.rd-tag'], 'baseline'),
     ('途中の停留所のボタン', '.rd-mid-btn', ['span', 'svg'], 'same'),
     ('途中の停留所の点', '.rd-mid', ['.rd-mid-stop:first-child .rd-mid-name', '.rd-mid-stop:first-child .rd-mid-dot'], 'same'),
-    ('後の便のボタン', '.rt-detail .rt-alt-btn', ['svg', 'TEXT'], 'center'),
-    ('地図で見るのボタン', '.rt-detail .rt-mapbtn', ['svg'], 'center'),
+    ('便をずらすのボタン', '.rt-detail .rt-alt-btn', ['svg', 'TEXT'], 'center'),
+    ('ずらす時間の行', '.rt-shift', ['.rt-shift-label', '.rt-shift-val', '.rt-shift-btn svg'], 'center'),
+    ('地図で見るのボタン', '.rd-head .rt-mapbtn', ['svg'], 'center'),
 ]
 SUGGEST = [('停留所の一覧の行', '#rt-to-suggest .stop-suggest-item:nth-child(-n+10)', ['TEXT'], 'center'),
            # 記号は 1 行の名前の行だけで測る（3 行目は 2 行に折り返す名前で，文字を「0日」に置き換えると行の数が変わり比べられない）
@@ -291,6 +292,8 @@ async def main():
         await p.evaluate('document.fonts.ready.then(() => 0)')
         for b in await p.query_selector_all('.rd-mid-btn'):   # 途中の停留所を開いて測る
             await b.click()
+        await p.locator('.rt-alt-btn').first.click()   # 便をずらすの欄を開いて測る
+        await p.wait_for_selector('.rt-shift', timeout=30000)
         # 点の間の線（前の点から次の点の上端まで伸びる）は測る部分に重なるため，詳細では見えなくして測る
         await p.add_style_tag(content='.rd-seg::before{visibility:hidden!important}')
         await run_checks(p, DETAIL, a.tol, out, '詳細')
