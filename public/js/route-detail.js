@@ -54,18 +54,13 @@
     return tStop(v);
   }
 
-  // 徒歩の根拠: road=OSM の歩行者の道のり，approx=直線距離からの概算，fixed=個別に決めた値
-  function walkBasis(l) {
-    if (!l.basis) return '';
-    return ' · ' + esc(t('route.basis.' + l.basis, { m: l.meters == null ? '' : Math.round(l.meters / 10) * 10 }));
-  }
   const CLOSE_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>';
   const MAP_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.106 5.553a2 2 0 0 0 1.788 0l3.659-1.83A1 1 0 0 1 21 4.619v12.764a1 1 0 0 1-.553.894l-4.553 2.277a2 2 0 0 1-1.788 0l-4.212-2.106a2 2 0 0 0-1.788 0l-3.659 1.83A1 1 0 0 1 3 19.381V6.618a1 1 0 0 1 .553-.894l4.553-2.277a2 2 0 0 1 1.788 0z"/><path d="M15 5.764v15"/><path d="M9 3.236v15"/></svg>';
   const CLOCK_SVG = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
 
   // ---- 経路の時刻の並び（トップの「詳細」の時刻の並びと同じ形．経路検索の画面だけ線の種類を分ける）----
-  // 停留所ごとに点を置き，点の間の線を区間の種類で描き分ける（電車は線路，バスは道路，徒歩は点線，同じ停留所での待ちは破線）．
-  // 停留所の名前の横には駅・バス停・施設などの記号（stop-icons.js）を付ける．乗る停留所は「乗車」，最後に降りる停留所は「降車」．
+  // 停留所ごとに点を置き，点の間の線を区間の種類で描き分ける（電車は線路，バスは道路，徒歩は点線．同じ停留所での待ちは点 1 つで線を引かない）．
+  // 停留所の名前の横には駅・バス停・施設などの記号（stop-icons.js）を付ける．
   // 途中の停留所は「途中 n 駅」のボタンで開く．乗換の停留所から乗る行には「後の便」のボタンを置く．
   const CHEV_SVG = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
   // 出発地・目的地（座標）の記号: 現在地，名前の付いた地点（JAIST MAP の施設など），名前の無い座標
@@ -75,12 +70,12 @@
     return RouteQuery.parseCoord(v) ? (state[side + 'Name'] ? 'place' : 'point') : null;
   }
   // 点の列は route-common.js の timelineNodes が作る（試験は tests/route-common.test.js）．ここでは添え書きを HTML にする
+  // 待ちの分（「乗換（11分待）」）は出さない．着いた時刻と次に出る時刻の 2 つで分かるため（2026-12-08 のユーザーの指示）．
+  // 乗換が 3 分以下のときだけ「乗り遅れに注意」を残す
   function subHtml(sub) {
-    if (sub.type === 'wait') {
-      const tight = sub.tight ? ' <span class="rt-warn">' + esc(t('route.tight')) + '</span>' : '';
-      return esc(sub.transfer ? t('status.waitTransfer', { n: sub.min }) : t('route.waitMin', { n: sub.min })) + tight;
-    }
-    if (sub.type === 'walk') return esc(t('route.walkLeg')) + ' ' + sub.leg.minutes + esc(t('route.min')) + walkBasis(sub.leg);
+    if (sub.type === 'wait') return '<span class="rt-warn">' + esc(t('route.tight')) + '</span>';
+    // 徒歩の分はどの根拠（道のり・直線の概算・個別の値）でも「（概算）」とだけ添える（2026-12-08 のユーザーの指示．距離と出典は出さない）
+    if (sub.type === 'walk') return esc(t('route.walkLeg')) + ' ' + sub.leg.minutes + esc(t('route.min')) + esc(t('route.approx'));
     if (sub.type === 'alt') return `<button type="button" class="rt-alt-btn" data-leg="${sub.leg}" aria-expanded="false" title="${esc(t('route.altBtn'))}">${CLOCK_SVG}${esc(t('route.altBtn'))}</button>`;
     const l = sub.leg;
     const rname = RouteCommon.legRouteName(l, currentLang !== 'ja');   // 電車は行き先を添える
@@ -96,12 +91,17 @@
       h += `<div class="rd-node"><span class="rd-dot"></span>`
         + `<div class="rd-node-head"><span class="rd-node-name">${StopIcons.html(n.kinds)}<span class="rd-node-text">${esc(placeName(n.name))}</span></span>`
         + `<span class="rd-node-time" aria-label="${esc(f(n.time) + ' ' + t(n.lab))}">${f(n.time)}</span></div>`   // 発・着は画面に出さない（2026-12-08 のユーザーの指示）．読み上げには付ける
-        + n.subs.map((x, i) => {
+        + (() => {
           // 待ってから出る時刻は，待ちの次の行（乗る路線名・徒歩）の左の時刻の列に置く
-          const dep = n.dep !== null && i > 0 && n.subs[i - 1].type === 'wait'
-            ? `<span class="rd-dep-time" aria-label="${esc(f(n.dep) + ' ' + t('trip.dep'))}">${f(n.dep)}</span>` : '';
-          return `<div class="rd-node-sub rd-sub-${x.type}">${dep}${subHtml(x)}</div>`;
-        }).join('') + '</div>';
+          let afterWait = false;
+          return n.subs.map(x => {
+            if (x.type === 'wait') { afterWait = true; return x.tight ? `<div class="rd-node-sub rd-sub-wait">${subHtml(x)}</div>` : ''; }
+            const dep = n.dep !== null && afterWait
+              ? `<span class="rd-dep-time" aria-label="${esc(f(n.dep) + ' ' + t('trip.dep'))}">${f(n.dep)}</span>` : '';
+            afterWait = false;
+            return `<div class="rd-node-sub rd-sub-${x.type}">${dep}${subHtml(x)}</div>`;
+          }).join('');
+        })() + '</div>';
       if (n.mid) {
         const mids = n.mid.stops.slice(1, -1);
         const label = t(n.mid.kind === 'train' ? 'route.midTrain' : 'route.midBus', { n: mids.length });
