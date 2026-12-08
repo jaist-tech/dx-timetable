@@ -12,3 +12,4 @@ tools/parsers/__pycache__/
 tools/nomibus/cache/
 tools/nomibus/intermediate/
 tools/watch/events.json
+tools/route/osm_walkgraph_cache/

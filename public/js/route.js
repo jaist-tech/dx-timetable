@@ -175,6 +175,8 @@
     nearMin = RouteCommon.NEAR_MIN;
     setStatus('route.loading');
     try { await net.ensureDate(date); } catch (e) { if (my === searchSeq) setStatus('route.dayErr'); return; }
+    // 座標の地点（現在地・地図の地点）から停留所までは歩行者の経路網の道のりで求める（読めなければ直線距離の近似．詳細ページも同じ）
+    if (typeof from === 'object' || typeof to === 'object') await net.loadWalkGraph();
     if (my !== searchSeq) return;
     const o = options();
     // 探索の条件は route-common.js で組み立てる（詳細ページも同じ条件で探し直す）

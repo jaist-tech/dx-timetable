@@ -73,10 +73,21 @@
   // 区間ごとに，[時刻, 座標] の折れ線（時刻の昇順）を作る．座標の無い停留所は前後から補間される
   // JAIST↔小松駅の直通シャトル（小松線）の区間か
   const isKomatsuShuttle = l => [l.from, l.to].sort().join('|') === ['JAIST', '小松駅'].sort().join('|');
-  function buildTracks(j, day, q, shapes) {
+  // 徒歩の区間: 歩行者の経路網（net.walkGraph．planner.js の net.loadWalkGraph が読む）があれば道路に沿った形，無ければ直線．
+  // 時刻は道のりに比例して割り振る（人の記号の位置）
+  function walkPts(l, a, b, net) {
+    const g = net.walkGraph;
+    const r = g && a && b ? g.route({ lat: a[0], lon: a[1] }, { lat: b[0], lon: b[1] }, 4000) : null;
+    if (!r || !isFinite(r.meters) || r.pts.length < 2) return [[l.dep, a], [l.arr, b]];
+    const cum = [0];
+    for (let i = 1; i < r.pts.length; i++) cum.push(cum[i - 1] + dkm(r.pts[i - 1], r.pts[i]));
+    const tot = cum[cum.length - 1] || 1;
+    return r.pts.map((c, i) => [l.dep + (l.arr - l.dep) * (cum[i] / tot), c]);
+  }
+  function buildTracks(j, day, q, shapes, net) {
     return j.legs.map(l => {
       let pts;
-      if (l.type === 'walk') pts = [[l.dep, coordOf(day, l.from, q)], [l.arr, coordOf(day, l.to, q)]];
+      if (l.type === 'walk') pts = walkPts(l, coordOf(day, l.from, q), coordOf(day, l.to, q), net);
       else {
         pts = l.stops.map(s => [s.time, coordOf(day, s.name, q)]);
         if (!pts.length) pts = [[l.dep, coordOf(day, l.from, q)], [l.arr, coordOf(day, l.to, q)]];
@@ -106,11 +117,13 @@
   // opts.nowMin: 今の時刻を経路の日の分で返す関数（経路が今日・前日でなければ null を返す）
   function attach(box, j, net, date, q, onFail, opts) {
     let inner = null, dead = false;
-    loadShapes().then(shapes => { if (!dead) inner = attachWith(box, j, net, date, q, onFail, shapes, opts || {}); });
+    // 徒歩の区間があれば経路網も読む（読めなければ直線で描く）
+    const graph = j.legs.some(l => l.type === 'walk') && net.loadWalkGraph ? net.loadWalkGraph() : null;
+    Promise.all([loadShapes(), graph]).then(([shapes]) => { if (!dead) inner = attachWith(box, j, net, date, q, onFail, shapes, opts || {}); });
     return { destroy() { dead = true; if (inner) inner.destroy(); } };
   }
   function attachWith(box, j, net, date, q, onFail, shapes, opts) {
-    const day = net.day(date), tracks = buildTracks(j, day, q, shapes);
+    const day = net.day(date), tracks = buildTracks(j, day, q, shapes, net);
     const t0 = j.legs[0].dep, t1 = j.legs[j.legs.length - 1].arr;
     box.innerHTML = '<div class="jm-map"></div>';
     const el = box.querySelector('.jm-map');
