@@ -1,22 +1,19 @@
-// ===== route.html: 経路の地図（バス・電車・人の記号が時刻に合わせて動く）=====
-// 時刻は 1 つの時計（行程の出発〜到着，分単位）で進め，バス・電車・徒歩・待機のどれも同じ縮尺にする．
-// 徒歩の区間の長さは planner が歩く速さから決めた分数（leg.minutes）であるため，その時間で線に沿って進む．
-// 乗換の待ちの間は，人の記号が直前の停留所・駅に止まる．
-// 経路が今日（日をまたぐ便は前日）なら，開いたときは今の時刻での推定の位置を出し，5 秒ごとに動かす（2026-12-08 のユーザーの指示）．
-// 出発前は出発地，到着後は目的地に止まる．再生・つまみを動かすと今の位置から離れ，「今の位置」のボタンで戻る．
-// 出発地と目的地には地図のピンを立てる．
+// ===== 経路の詳細ページの地図（経路の線・出発地と目的地のピン・今の位置）=====
+// 経路が今日（日をまたぐ便は前日）なら，今の時刻から時刻表で推定した位置にバス・電車・人の記号を置き，5 秒ごとに動かす．
+// 徒歩の区間は planner が歩く速さから決めた分数（leg.minutes）で線に沿って進み，乗換の待ちの間は直前の停留所・駅に止まる．
+// 出発前は出発地，到着後は目的地に置く．今日以外の経路は記号を置かない．
+// 地図の右下の「今の位置」のボタンで記号の位置へ移り，地図を動かすまで記号を追う．
+// 出発から到着までを早送りで見せる再生のバーと，位置の説明の文は除いた（2026-12-08 のユーザーの指示）．
 (function () {
   'use strict';
-  Object.assign(TRANSLATIONS.ja, { 'route.map': '地図で見る', 'route.mapPlay': '再生', 'route.mapPause': '停止', 'route.mapUnverified': 'JAIST↔小松駅のシャトルの経路は未確認（線は目安）',
-    'route.mapLive': '今の位置', 'route.mapNow': '今の位置（時刻表からの推定）', 'route.mapBefore': '出発前（出発地で表示）', 'route.mapAfter': '到着済み（目的地で表示）', 'route.mapFrom': '出発地', 'route.mapTo': '目的地' });
-  Object.assign(TRANSLATIONS.en, { 'route.map': 'Show on map', 'route.mapPlay': 'Play', 'route.mapPause': 'Pause', 'route.mapUnverified': 'JAIST–Komatsu Station shuttle route is unverified (line is approximate)',
-    'route.mapLive': 'Current position', 'route.mapNow': 'Current position (estimated from the timetable)', 'route.mapBefore': 'Before departure (shown at the start)', 'route.mapAfter': 'Arrived (shown at the destination)', 'route.mapFrom': 'Start', 'route.mapTo': 'Destination' });
-  const SEC_PER_MIN = 0.5, MIN_SEC = 8; // 1 分を 0.5 秒で再生（短い行程は 8 秒以上）
+  Object.assign(TRANSLATIONS.ja, { 'route.map': '地図で見る', 'route.mapUnverified': 'JAIST↔小松駅のシャトルの経路は未確認（線は目安）',
+    'route.mapLive': '今の位置（時刻表からの推定）', 'route.mapFrom': '出発地', 'route.mapTo': '目的地' });
+  Object.assign(TRANSLATIONS.en, { 'route.map': 'Show on map', 'route.mapUnverified': 'JAIST–Komatsu Station shuttle route is unverified (line is approximate)',
+    'route.mapLive': 'Current position (estimated from the timetable)', 'route.mapFrom': 'Start', 'route.mapTo': 'Destination' });
   const COLORS = { bus: '#43A047', train: '#1976D2', walk: '#E65100' };
-  const ICON_PLAY = '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M6 4v16l14-8z"/></svg>';
-  const ICON_PAUSE = '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>';
+  const FOLLOW_ZOOM = 15, TICK_MS = 5000;
   // 今の位置（Lucide の locate-fixed．ISC ライセンス）
-  const ICON_LIVE = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 12h3M19 12h3M12 2v3M12 19v3"/><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="3"/></svg>';
+  const ICON_LIVE = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 12h3M19 12h3M12 2v3M12 19v3"/><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="3"/></svg>';
   // 出発地・目的地のピン（色の付いた雫の形に白い丸）
   const pinIcon = color => L.divIcon({
     html: `<svg viewBox="0 0 24 32" width="26" height="34"><path d="M12 1C5.9 1 1 5.9 1 12c0 8.3 11 19 11 19s11-10.7 11-19C23 5.9 18.1 1 12 1Z" fill="${color}" stroke="#fff" stroke-width="2"/><circle cx="12" cy="12" r="4.2" fill="#fff"/></svg>`,
@@ -115,11 +112,8 @@
   function attachWith(box, j, net, date, q, onFail, shapes, opts) {
     const day = net.day(date), tracks = buildTracks(j, day, q, shapes);
     const t0 = j.legs[0].dep, t1 = j.legs[j.legs.length - 1].arr;
-    const dur = Math.max(MIN_SEC, (t1 - t0) * SEC_PER_MIN) * 1000;
-    box.innerHTML = '<div class="jm-map"></div><div class="jm-bar"><button type="button" class="jm-live" hidden></button><button type="button" class="jm-play"></button>'
-      + '<input type="range" class="jm-slider" min="0" max="1000" value="0"><span class="jm-clock"></span></div><div class="jm-livenote" hidden></div>';
-    const el = box.querySelector('.jm-map'), btn = box.querySelector('.jm-play'), sl = box.querySelector('.jm-slider'), clk = box.querySelector('.jm-clock');
-    const liveBtn = box.querySelector('.jm-live'), note = box.querySelector('.jm-livenote');
+    box.innerHTML = '<div class="jm-map"></div>';
+    const el = box.querySelector('.jm-map');
     const map = L.map(el, { center: [36.5, 136.57], zoom: 11, attributionControl: true });
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '&copy; OpenStreetMap', maxZoom: 18 }).addTo(map);
     const all = []; let unverified = false;
@@ -145,10 +139,9 @@
     map.fitBounds(all, { padding: [30, 30], maxZoom: 15 });
     setTimeout(() => map.invalidateSize(), 50);
 
-    let state = '', marker = null, frac = 0, playing = false, last = 0, raf = 0;
-    // tm: 表示する時刻（分）．省略は f（出発 0〜到着 1）から求める
-    function render(f, tm) {
-      const t = tm !== undefined ? tm : t0 + (t1 - t0) * f;
+    let state = '', marker = null;
+    // t（経路の日の分）の位置に記号を置く．走っている区間はその乗り物，乗換の待ちは直前の区間の終点
+    function render(t) {
       let st = 'wait', pos = null;
       for (let k = 0; k < tracks.length; k++) {
         const tr = tracks[k], l = tr.leg;
@@ -156,51 +149,41 @@
         if (t > l.arr) pos = endPos(tracks, k) || pos;           // 直前の区間の終点で待つ
         else if (k === 0) pos = tr.pts ? tr.pts[0][1] : pos;
       }
-      if (!pos) return;
+      if (!pos) return null;
       if (st !== state) {
         state = st;
         const icon = st === 'bus' ? MapIcons.bus(COLORS.bus, 38) : st === 'train' ? MapIcons.train(COLORS.train, 38) : MapIcons.person(st === 'walk', 32);
         if (marker) marker.setIcon(icon); else marker = L.marker(pos, { icon, keyboard: false, zIndexOffset: 1000 }).addTo(map);
       }
       marker.setLatLng(pos);
-      clk.textContent = Planner.fmtTime(Math.floor(t));
-      sl.value = Math.round(f * 1000);
+      return pos;
     }
-    function tick(ts) {
-      if (!playing) return;
-      if (last && ts - last < 33) { raf = requestAnimationFrame(tick); return; }   // 約 30fps（スマホの負荷を抑える）
-      frac = Math.min(1, frac + (last ? ts - last : 0) / dur); last = ts;
-      render(frac);
-      if (frac >= 1) return setPlaying(false);
-      raf = requestAnimationFrame(tick);
-    }
-    function setPlaying(p) {
-      playing = p; last = 0;
-      btn.innerHTML = p ? ICON_PAUSE : ICON_PLAY; btn.title = t(p ? 'route.mapPause' : 'route.mapPlay');
-      if (p) { if (frac >= 1) frac = 0; raf = requestAnimationFrame(tick); } else cancelAnimationFrame(raf);
-    }
-    // 今の位置: 経路の日の今の時刻の位置を出し，5 秒ごとに動かす
+    // 今の位置: 経路の日の今の時刻の位置を出し，5 秒ごとに動かす．今日以外の経路（nowMin が null）は記号もボタンも出さない
     const nowMin = typeof opts.nowMin === 'function' ? opts.nowMin : () => null;
-    let following = false, timer = 0;
+    if (nowMin() === null) return { destroy() { map.remove(); } };
+    let following = false, liveBtn = null;
     function showNow() {
       const m = nowMin();
-      if (m === null) { setFollow(false); return; }
-      frac = Math.min(1, Math.max(0, (m - t0) / ((t1 - t0) || 1)));
-      render(frac, Math.min(Math.max(m, t0), t1));
-      note.textContent = t(m < t0 ? 'route.mapBefore' : m > t1 ? 'route.mapAfter' : 'route.mapNow');
+      const pos = m === null ? null : render(Math.min(Math.max(m, t0), t1));
+      if (pos && following) map.panTo(pos, { animate: true });
     }
     function setFollow(on) {
-      following = on; clearInterval(timer); timer = 0;
-      liveBtn.setAttribute('aria-pressed', String(on)); note.hidden = !on;
-      if (on) { setPlaying(false); showNow(); if (following) timer = setInterval(showNow, 5000); }
+      following = on; liveBtn.setAttribute('aria-pressed', String(on));
+      if (on && marker) map.setView(marker.getLatLng(), Math.max(map.getZoom(), FOLLOW_ZOOM));
     }
-    liveBtn.innerHTML = ICON_LIVE; liveBtn.title = t('route.mapLive'); liveBtn.setAttribute('aria-label', t('route.mapLive'));
-    liveBtn.addEventListener('click', () => setFollow(true));
-    btn.addEventListener('click', () => { if (following) setFollow(false); setPlaying(!playing); });
-    sl.addEventListener('input', () => { if (following) setFollow(false); frac = sl.value / 1000; render(frac); });
-    if (nowMin() !== null) { liveBtn.hidden = false; setPlaying(false); setFollow(true); }   // 今日の経路は今の位置から
-    else { render(0); setPlaying(true); }
-    return { destroy() { playing = false; cancelAnimationFrame(raf); clearInterval(timer); map.remove(); } };
+    // 地図の右下（出典の上）に重ねるボタン
+    const Live = L.Control.extend({ options: { position: 'bottomright' }, onAdd() {
+      const b = L.DomUtil.create('button', 'jm-live');
+      b.type = 'button'; b.innerHTML = ICON_LIVE; b.title = t('route.mapLive'); b.setAttribute('aria-label', t('route.mapLive'));
+      L.DomEvent.disableClickPropagation(b);
+      L.DomEvent.on(b, 'click', () => setFollow(true));
+      return (liveBtn = b);
+    } });
+    new Live().addTo(map);
+    map.on('dragstart', () => { if (following) setFollow(false); });   // 指で地図を動かしたら追わない
+    setFollow(false); showNow();
+    const timer = setInterval(showNow, TICK_MS);
+    return { destroy() { clearInterval(timer); map.remove(); } };
   }
   window.JourneyMap = { attach };
 })();
