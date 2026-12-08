@@ -397,9 +397,14 @@
     const n = nowDate();
     const timeTxt = mode === 'first' || mode === 'last' ? '' : (tm || (sel.selectedIndex === TODAY_IDX ? pad(n.getHours()) + ':' + pad(n.getMinutes()) : ''));
     // 2026/12/09(水)   09:05 到着．日付と時刻の間は route.css の #rt-when-text の gap で空ける
-    $('rt-when-date').textContent = o ? o.textContent : '';
+    const full = o ? o.textContent : '', d = $('rt-when-date'), box = $('rt-when-text');
+    d.textContent = full;
     $('rt-when-time').textContent = [timeTxt, t('route.mode.' + mode)].filter(Boolean).join(' ');
+    // 1 行に収まらない幅（英語の 320 px など）では年を省く．以前は時刻が 2 行に折り返していた（2026-12-08）
+    if (box.scrollWidth > box.clientWidth) d.textContent = full.replace(/^\d{4}\//, '');
   }
+  window.addEventListener('resize', () => updateWhen());
+  if (document.fonts) document.fonts.ready.then(() => updateWhen());   // 字体が変わると文字の幅も変わる
   let popMode = 'depart', wheels = null;
   function setPopMode(m) {
     popMode = m;

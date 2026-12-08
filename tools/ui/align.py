@@ -39,6 +39,7 @@ HEADER = [
 HEADER_PAGES = ['index.html', 'timetable.html', 'about.html']
 FORM = HEADER + [
     ('設定のボタン', '#settings-dropdown-btn', ['svg.settings-icon-lang', '.settings-sep', 'svg.settings-icon-sun'], 'center'),
+    ('出発・到着の見出し', '.rt-flabel', ['ALL'], 'center'),
     ('出発の欄', '#rt-from', ['ALL'], 'center'),
     ('到着の欄', '#rt-to', ['ALL'], 'center'),
     ('現在地のボタン', '#rt-here', ['svg'], 'center'),
@@ -90,7 +91,7 @@ ADV_POP = [
 ]
 
 # 1 行で出す部品（折り返すと崩れる）．狭い画面（320 px）と Pixel 7 の幅で，文字の行が 2 つ以上になったものを挙げる
-ONE_LINE = ['.rd-node-time', '.rd-mid-time', '.rd-tag', '.rt-pager-num', '.stop-suggest-item small', '#rt-when-date', '#rt-when-time', '.rt-adv>span', '.rt-tab b', '.rt-tab small',
+ONE_LINE = ['.rt-flabel', '.rd-node-time', '.rd-mid-time', '.rd-tag', '.rt-pager-num', '.stop-suggest-item small', '#rt-when-date', '#rt-when-time', '#rt-when-text', '.rt-adv>span', '.rt-tab b', '.rt-tab small',
             '.rt-seg button', '.rt-pop-modes button', '.rt-pop-actions button', '.settings-option']
 
 
@@ -311,8 +312,9 @@ async def main():
                 out.append((f'詳細 {lang} {w}px', '1 行の部品', '-', 0.0, ''))
             await p.set_viewport_size({'width': 412, 'height': 839})
         await p.evaluate("localStorage.setItem('lang', 'ja')")
-        # 折り返しの検査（経路検索のページ．地点の一覧・日時・詳細設定・設定の一覧を開いた状態で）
-        for w in (412, 320):
+        # 折り返しの検査（経路検索のページ．地点の一覧・日時・詳細設定・設定の一覧を開いた状態で．日本語と英語）
+        for lang, w in (('ja', 412), ('ja', 320), ('en', 412), ('en', 320)):
+            await p.evaluate(f"localStorage.setItem('lang', '{lang}')")
             await p.set_viewport_size({'width': w, 'height': 800})
             await p.goto(base + 'route.html?from=JAIST&to=' + urllib.parse.quote('金沢駅') + '&depart=06:30')
             await p.wait_for_selector('.rt-j', timeout=30000)
@@ -327,8 +329,9 @@ async def main():
             await p.click('#rt-when'); await p.wait_for_timeout(300); found += await wrapped(p); await p.click('#rt-pop-cancel')
             await p.click('#rt-adv'); await p.wait_for_timeout(300); found += await wrapped(p); await p.click('#rt-adv-cancel')
             for sel, text in dict.fromkeys(map(tuple, found)):
-                out.append((f'折り返し {w}px', sel, text, 99.0, ''))
-            out.append((f'折り返し {w}px', '1 行の部品', '-', 0.0, ''))
+                out.append((f'折り返し {lang} {w}px', sel, text, 99.0, ''))
+            out.append((f'折り返し {lang} {w}px', '1 行の部品', '-', 0.0, ''))
+        await p.evaluate("localStorage.setItem('lang', 'ja')")
         await p.set_viewport_size({'width': 412, 'height': 839})
         for pg in HEADER_PAGES:
             await p.goto(base + pg)
