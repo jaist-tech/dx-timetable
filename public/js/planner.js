@@ -323,9 +323,11 @@
           const pl = a1 && a2 ? (a2.ready < a1.ready ? a2 : a1) : (a1 || a2);
           if (pl && marked.has(p)) {
             const r = pl.ready;
-            // r 以降で最も早く出る便（同じ時刻なら pat.trips の前の便）．待ちの上限を超えれば乗らない
+            // r 以降で最も早く出る便（同じ時刻なら pat.trips の前の便）．待ちの上限を超えれば乗らない．
+            // 乗っている便にこの停留所からも乗れるなら，ここから乗り直す（着く時刻は同じで乗る時間が短い．
+            // 先の停留所まで乗って同じ停留所を通って戻る経路を作らない．revisits を参照．2026-12-08）
             const bt = firstTripFrom(pat, i, r);
-            if (bt && !(pl.kind !== 'org' && bt[i] - r > o.maxWaitMin) && (!trip || bt[i] < trip[i])) { trip = bt; tripBoard = pl; bPos = i; }
+            if (bt && !(pl.kind !== 'org' && bt[i] - r > o.maxWaitMin) && (!trip || bt[i] <= trip[i])) { trip = bt; tripBoard = pl; bPos = i; }
           }
         }
       }
@@ -373,6 +375,19 @@
       }
     }
     return legs;
+  }
+
+  // 一度通った停留所へ別の便で戻る経路か．待ちの上限（既定 40 分）を超えないように，先の駅まで乗って同じ線で戻る経路
+  // （能美根上駅で 46 分待つ代わりに美川駅まで往復する等）が見つかるため除く．通った停留所で待てば同じ便に乗れる（2026-12-08）．
+  // 乗換の停留所は前の区間の最後と次の区間の最初で 1 回と数え，1 つの便の中で同じ停留所を 2 回通る循環の系統は除かない
+  function revisits(legs) {
+    const seen = new Set();
+    for (const l of legs) {
+      const names = l.type === 'trip' ? l.stops.map(s => s.name) : [l.from, l.to];
+      for (let i = 1; i < names.length; i++) if (seen.has(names[i])) return true;
+      names.forEach(n => seen.add(n));
+    }
+    return false;
   }
 
   // ---------- 運賃 ----------
@@ -510,6 +525,7 @@
         }
         if (!best) return;
         const legs = legsFrom(day, best.l);
+        if (revisits(legs)) return;
         const org = (function () { let x = best.l; while (x.prev) x = x.prev; return x; })();
         const access = org.access || 0;
         const si = srcInfo.get(org.p), di = dstInfo.get(best.l.p);
