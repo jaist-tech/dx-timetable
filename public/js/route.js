@@ -226,8 +226,9 @@
     const deps = r.journeys.map(j => j.dep);
     q.edgeIdx = deps.indexOf(mode === 'last' ? Math.max(...deps) : Math.min(...deps));
     // 一覧は 5 件ずつのページにし，過ぎた経路とこれから出る経路を別のページに分けて，これから出る最初のページを開く（RouteCommon.paginate）
+    // 安・楽などは各ページの中を時刻順に並べ直すため，印の位置（終電・最上位）は並べ直した後の位置にする
     const pg = RouteCommon.paginate(r.journeys, q);
-    q.nextIdx = pg.nextIdx;
+    q.nextIdx = pg.nextIdx; q.edgeIdx = pg.edgeIdx; q.bestIdx = pg.bestIdx;
     cur = { journeys: pg.journeys, pages: pg.pages, date, q, head: out.innerHTML, page: pg.start };
     renderList();
     restoreScroll();
@@ -331,7 +332,7 @@
     // 始発・終電は，一覧で出発が最も早い・遅い経路に印を付ける（search が edgeIdx を求める）
     const edge = (q.mode === 'first' || q.mode === 'last') && i === q.edgeIdx;
     const badge = edge ? `<span class="next-dep-badge">${esc(t('route.mode.' + q.mode))}</span>`
-      : (i === 0 && q.ref == null && q.mode !== 'first' && q.mode !== 'last' ? `<span class="next-dep-badge">${esc(t('route.best'))}</span>` : '');
+      : (i === q.bestIdx && q.ref == null && q.mode !== 'first' && q.mode !== 'last' ? `<span class="next-dep-badge">${esc(t('route.best'))}</span>` : '');
     const href = 'route-detail.html?' + RouteCommon.toParams(lastState, RouteCommon.sigOf(j.legs));
     return `<div class="${cls}" data-idx="${i}"><a class="trip-header rt-jlink" href="${esc(href)}"><div class="trip-header-content"><div class="trip-times"><span class="trip-dep">${j.depStr}</span><span class="trip-arrow">&rarr;</span><span class="trip-arr">${j.arrStr}</span>${badge}</div><div class="trip-meta">${RouteCommon.metaHtml(j)}</div></div><span class="trip-expand-btn">${CHEVRON_RIGHT}</span></a></div>`;
   }

@@ -105,6 +105,26 @@ test('一覧のページ: 過ぎた経路とこれから出る経路を別のペ
   assert.deepStrictEqual(RC.paginate([], { mode: 'depart', ref: 600 }).pages, [[0, 0]]);
 });
 
+test('一覧のページ: 安・楽などは表示順で 5 件ずつに分けた後，各ページの中を出発の時刻順に並べる（早はそのまま）', () => {
+  // 安い順に並んだ一覧（fare の昇順）．19:58 発が最も安い
+  const js = [[1198, 320], [735, 370], [795, 370], [855, 370], [975, 370], [1035, 370], [1095, 370], [1153, 1310]]
+    .map(([dep, fare], i) => ({ dep, arr: dep + 60, fare, id: i }));
+  const p = RC.paginate(js, { mode: 'depart', priority: 'fare', ref: 731 });
+  assert.deepStrictEqual(p.pages, [[0, 5], [5, 8]]);
+  // 1 ページ目は最も安い 5 件で，中は時刻順（19:58 発は 5 件目）．2 ページ目も時刻順
+  assert.deepStrictEqual(p.journeys.map(j => j.id), [1, 2, 3, 4, 0, 5, 6, 7]);
+  assert.strictEqual(p.bestIdx, 4);
+  // 時刻の指定が無い日（印は最上位の経路に付く）と，終電の印の位置
+  const q = RC.paginate(js, { mode: 'last', priority: 'fare', ref: null, edgeIdx: 0 });
+  assert.deepStrictEqual([q.start, q.edgeIdx, q.journeys[q.edgeIdx].id], [0, 4, 0]);
+  // 早は表示順のまま
+  const t = RC.paginate(js, { mode: 'depart', priority: 'time', ref: 731 });
+  assert.deepStrictEqual([t.journeys.map(j => j.id).join(), t.bestIdx], [js.map(j => j.id).join(), 0]);
+  // 過ぎた経路のページも中は時刻順
+  const r = RC.paginate(js, { mode: 'depart', priority: 'fare', ref: 1000 });
+  assert.deepStrictEqual(r.journeys.slice(0, r.nextIdx).map(j => j.dep), [735, 795, 855, 975]);
+});
+
 const StopIcons = require('../public/js/stop-icons.js');
 const pick = n => ({ name: n.name, kinds: n.kinds.join('+'), line: n.line, lab: n.lab, subs: n.subs.map(s => s.type + (s.type === 'alt' ? s.leg : '')).join(','), dep: n.dep !== null });
 
