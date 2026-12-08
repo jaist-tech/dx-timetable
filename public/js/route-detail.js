@@ -10,6 +10,14 @@
   const { esc, dur } = RouteCommon;
   const pad = n => String(n).padStart(2, '0');
   const nowDate = () => (typeof _getDebugDatetimeNow === 'function' && _getDebugDatetimeNow()) || new Date();
+  const ymd = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+  // 今の時刻を経路の日の分（0 時からの分．日をまたぐ便は 24 時以降）で返す．経路が今日・前日でなければ null（地図の今の位置に使う）
+  function nowMin() {
+    const n = nowDate(), m = n.getHours() * 60 + n.getMinutes() + n.getSeconds() / 60;
+    if (state.date === ymd(n)) return m;
+    const y = new Date(n.getFullYear(), n.getMonth(), n.getDate() - 1);
+    return state.date === ymd(y) ? m + 1440 : null;
+  }
   let net = null, state = null, q = null, journey = null, mapHandle = null;
   let netReady = null;   // 時刻表の読み込み（後の便・地図・徒歩なしとの比較が待つ）
   let endLabel = { from: null, to: null };
@@ -104,7 +112,6 @@
     if (j.walk) sum.push([t('route.walkMin'), j.walk]);
     h += `<div class="rt-sum">${sum.map(([k, v]) => esc(k) + ' ' + esc(dur(v))).join(' · ')}</div>`;
     h += '<div class="rt-sum rd-nowalk" hidden></div>';   // 徒歩なしとの比較（fillNoWalk が時刻表を読んだ後に埋める）
-    h += `<button type="button" class="rt-mapbtn" aria-expanded="false" title="${esc(t('route.map'))}">${MAP_SVG}</button>`;
     return h;
   }
   // 途中の停留所の開閉
@@ -127,8 +134,9 @@
     if (mapHandle) { mapHandle.destroy(); mapHandle = null; }
     const title = esc(sideName(state.from, state.fromName, '出発地')) + ' → ' + esc(sideName(state.to, state.toName, '目的地'));
     $('rd-body').innerHTML = `<div class="card rd-head"><div class="rd-route">${title}</div><div class="rd-date">${esc(RouteCommon.dateLabel(state.date))}</div>`
-      + `<div class="trip-times rd-times"><span class="trip-dep">${j.depStr}</span><span class="trip-arrow">&rarr;</span><span class="trip-arr">${j.arrStr}</span></div>`
-      + `<div class="trip-meta">${RouteCommon.metaHtml(j, q, endLabel)}</div></div>`
+      + `<div class="rd-timerow"><div class="trip-times rd-times"><span class="trip-dep">${j.depStr}</span><span class="trip-arrow">&rarr;</span><span class="trip-arr">${j.arrStr}</span></div>`
+      + `<button type="button" class="rt-mapbtn" aria-expanded="false" aria-label="${esc(t('route.map'))}" title="${esc(t('route.map'))}">${MAP_SVG}</button></div>`   // 地図は見出しのカードの中に開く（2026-12-08 のユーザーの指示）
+      + `<div class="trip-meta">${RouteCommon.metaHtml(j)}</div></div>`
       + `<div class="card rt-detail">${renderDetail(j)}</div>`;
     $('rd-body').querySelectorAll('.rt-alt-btn').forEach(b => b.addEventListener('click', () => toggleAlts(b)));
     $('rd-body').querySelectorAll('.rd-mid-btn').forEach(b => b.addEventListener('click', () => toggleMid(b)));
@@ -145,6 +153,43 @@
   }
 
   // 乗換の停留所から先の後の便を 5 件まで出し，選ぶと経路を入れ替える（URL の j も書き換える）
+  // ---- 便をずらす（2026-12-08 のユーザーの指示．旧「後の便」）----
+  // 乗換の停留所で降りた後に乗る便を，最速の便とその後の 2 本から選ぶ．降りた停留所で過ごす時間（店に入るなど）を
+  // 15 分刻みで指定すると，降りた時刻からその時間をずらした以降の 3 本を出す（Planner.alternatives の shiftMin）．
+  // ずらす時間は乗換ごとにこのページの中だけで覚える（URL には選んだ経路だけを入れる）
+  const ALT_COUNT = 3, SHIFT_STEP = 15, SHIFT_MAX = 6 * 60;
+  const shiftByLeg = new Map();
+  const MINUS_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg>';
+  const PLUS_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg>';
+  function shiftText(m) {
+    if (!m) return t('route.shiftNone');
+    const h = Math.floor(m / 60), mm = m % 60;
+    return '+' + (currentLang === 'ja' ? (h ? h + '時間' : '') + (mm ? mm + '分' : '') : [h ? h + ' h' : '', mm ? mm + ' min' : ''].filter(Boolean).join(' '));
+  }
+  function renderAlts(el, k, focusD) {
+    const s = shiftByLeg.get(k) || 0;
+    const alts = Planner.alternatives(net, q, journey, k, ALT_COUNT, s);
+    const step = (d, svg, key, off) => `<button type="button" class="rt-shift-btn" data-d="${d}" aria-label="${esc(t(key))}" title="${esc(t(key))}"${off ? ' disabled' : ''}>${svg}</button>`;
+    el.innerHTML = `<div class="rt-shift"><span class="rt-shift-label">${esc(t('route.shift'))}</span>${step(-SHIFT_STEP, MINUS_SVG, 'route.shiftLess', s <= 0)}`
+      + `<span class="rt-shift-val" aria-live="polite">${esc(shiftText(s))}</span>${step(SHIFT_STEP, PLUS_SVG, 'route.shiftMore', s >= SHIFT_MAX)}</div>`
+      + (alts.length ? alts.map((a, n) => {
+        const tag = n === 0 && s === 0 ? `<span class="rt-alt-tag">${esc(t('route.fastest'))}</span>` : '';
+        return `<button type="button" class="rt-alt" data-n="${n}"${a.same ? ' aria-current="true"' : ''}><span>${Planner.fmtTime((a.legs.slice(k + 1).find(x => x.type === 'trip') || a.legs[k + 1]).dep)}</span><span>${a.arrStr} ${esc(t('route.altArr'))}</span>${tag}`
+          + `<small>${esc(dur(a.total))}${a.transfers ? ' · ' + esc(t('route.transfers', { n: a.transfers })) : ''}</small></button>`;
+      }).join('') : `<div class="rt-alt-empty">${esc(t('route.altNone'))}</div>`);
+    el.querySelectorAll('.rt-shift-btn').forEach(btn => btn.addEventListener('click', () => {
+      const d = +btn.dataset.d;
+      shiftByLeg.set(k, Math.min(SHIFT_MAX, Math.max(0, s + d)));
+      renderAlts(el, k, d);
+    }));
+    if (focusD) { const f = el.querySelector(`.rt-shift-btn[data-d="${focusD}"]:not([disabled])`) || el.querySelector('.rt-shift-btn:not([disabled])'); if (f) f.focus(); }
+    el.querySelectorAll('.rt-alt').forEach(btn => btn.addEventListener('click', () => {
+      journey = alts[+btn.dataset.n];
+      for (const key of [...shiftByLeg.keys()]) if (key > k) shiftByLeg.delete(key);   // 後ろの乗換は経路が変わるため覚えた時間を消す
+      history.replaceState(null, '', '?' + RouteCommon.toParams(state, RouteCommon.sigOf(journey.legs)));
+      render();
+    }));
+  }
   async function toggleAlts(b) {
     const k = +b.dataset.leg, box = b.nextElementSibling;
     if (box && box.classList.contains('rt-alts')) { box.remove(); b.setAttribute('aria-expanded', 'false'); return; }
@@ -156,16 +201,9 @@
       if (!b.isConnected) return;
       if (!net) { setStatus('route.dayErr'); return; }
     }
-    const alts = Planner.alternatives(net, q, journey, k, 5);
     const el = document.createElement('div'); el.className = 'rt-alts';
-    el.innerHTML = alts.length ? alts.map((a, n) => `<button type="button" class="rt-alt" data-n="${n}"${a.same ? ' aria-current="true"' : ''}><span>${Planner.fmtTime(a.legs[k + 1].dep)}</span><span>${a.arrStr} ${esc(t('route.altArr'))}</span><small>${esc(dur(a.total))}${a.transfers ? ' · ' + esc(t('route.transfers', { n: a.transfers })) : ''}</small></button>`).join('')
-      : `<div class="rt-alt-empty">${esc(t('route.altNone'))}</div>`;
     b.after(el); b.setAttribute('aria-expanded', 'true');
-    el.querySelectorAll('.rt-alt').forEach(btn => btn.addEventListener('click', () => {
-      journey = alts[+btn.dataset.n];
-      history.replaceState(null, '', '?' + RouteCommon.toParams(state, RouteCommon.sigOf(journey.legs)));
-      render();
-    }));
+    renderAlts(el, k);
   }
 
   // 地図（押すと開き，もう一度押すと閉じる．開いている間だけ動かす）
@@ -193,7 +231,7 @@
     if (!b) return;
     if (typeof JourneyMap === 'undefined') { b.remove(); return; }
     b.addEventListener('click', async () => {
-      const card = b.closest('.rt-detail'), ex = card.querySelector('.jm-wrap');
+      const card = b.closest('.rd-head'), ex = card.querySelector('.jm-wrap');
       if (ex) { if (mapHandle) { mapHandle.destroy(); mapHandle = null; } ex.remove(); b.setAttribute('aria-expanded', 'false'); return; }
       if (b.getAttribute('aria-busy') === 'true') return;
       b.setAttribute('aria-busy', 'true');
@@ -207,7 +245,7 @@
       mapHandle = JourneyMap.attach(box, journey, net, state.date, q, () => {
         if (mapHandle) { mapHandle.destroy(); mapHandle = null; }   // 座標が無く開けなかったとき．前の地図を残さない
         box.remove(); b.setAttribute('aria-expanded', 'false');
-      });
+      }, { nowMin });
     });
   }
 

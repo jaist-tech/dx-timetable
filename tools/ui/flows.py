@@ -13,12 +13,16 @@
 7. 開いたまま 0 時を過ぎると，日付の選択肢の今日と見出しの日付が新しい日になり，選んでいた日はそのまま．
 8. 入れ替えのボタンで，直近の選択の記憶も入れ替わる．
 9. 位置情報を待つ間に出発欄を書き換えると，その入力を「現在地」で上書きしない．URL の from=here&auto=0 では探さない．
+10. 一覧の行と詳細の見出しの添え書きは所要時間・乗換回数・運賃だけ（乗車・降車の徒歩を書かない）．
+11. 「便をずらす」の欄は 3 本を出し，ずらす時間を 1 時間にすると出る便が変わり，選んだ経路は再読み込みしても同じ．
+12. 見出しのカードの地図のボタンで地図を開くと，出発地・目的地のピンと，今日の経路では今の位置（推定）を出す．
 
 使い方: uv run tools/ui/flows.py --exe <chrome-headless-shell のパス> [public のパス]
 """
 import argparse
 import asyncio
 import os
+import re
 import sys
 import urllib.parse
 
@@ -197,6 +201,64 @@ async def check_here_wait(br, pw, base):
     return bad
 
 
+async def check_meta(br, pw, base):
+    c, p = await page(br, pw)
+    await p.goto(base + 'route.html?from=' + urllib.parse.quote('辰口温泉') + '&to=' + urllib.parse.quote('小松駅'))
+    await p.wait_for_selector('.rt-j', timeout=20000)
+    metas = [await x.inner_text() for x in await p.locator('.rt-j .trip-meta').all()]
+    await c.close()
+    bad = [m for m in metas if re.search('徒歩|乗車|降りて|Walk|board', m)]
+    return [f'一覧の添え書きに徒歩の説明: {bad[0]}'] if bad else []
+
+
+async def check_shift_and_map(br, pw, base):
+    import datetime
+    bad = []
+    c, p = await page(br, pw)
+    await p.clock.install(time=datetime.datetime(2026, 12, 8, 10, 12, 0))
+    await p.goto(base + 'route.html?from=JAIST&to=' + urllib.parse.quote('金沢駅') + '&depart=09:00')
+    await p.wait_for_selector('.rt-j', timeout=20000)
+    rows = p.locator('.rt-j')
+    for i in range(await rows.count()):
+        if '乗換' in await rows.nth(i).inner_text():
+            break
+    await rows.nth(i).locator('a').click()
+    await p.wait_for_selector('.rd-node', timeout=20000)
+    await p.wait_for_timeout(1200)
+    if '徒歩' in await p.inner_text('.rd-head .trip-meta'):
+        bad.append('詳細の見出しの添え書きに徒歩の説明')
+    b = p.locator('.rt-alt-btn').first
+    if (await b.inner_text()).strip() != '便をずらす':
+        bad.append('乗換のボタンの名前: ' + await b.inner_text())
+    await b.click()
+    await p.wait_for_selector('.rt-shift')
+    first0 = [await x.inner_text() for x in await p.locator('.rt-alts .rt-alt').all()]
+    for _ in range(4):
+        await p.click('.rt-shift-btn[data-d="15"]')
+    val = await p.inner_text('.rt-shift-val')
+    first1 = [await x.inner_text() for x in await p.locator('.rt-alts .rt-alt').all()]
+    if len(first0) != 3 or val != '+1時間' or first0 == first1 or '最速' not in first0[0]:
+        bad.append(f'便をずらすの欄: ずらさない {len(first0)} 本，値 {val}，ずらした後に変わる {first0 != first1}')
+    await p.locator('.rt-alts .rt-alt').nth(1).click()
+    await p.wait_for_selector('.rd-node')
+    want = await p.inner_text('.rd-times')
+    await p.evaluate('sessionStorage.clear()')
+    await p.reload()
+    await p.wait_for_selector('.rd-node', timeout=20000)
+    if await p.inner_text('.rd-times') != want:
+        bad.append('ずらして選んだ経路が再読み込みで変わる')
+    await p.click('.rd-head .rt-mapbtn')
+    await p.wait_for_selector('.rd-head .jm-wrap .leaflet-tile-pane', state='attached', timeout=30000)
+    await p.wait_for_timeout(1500)
+    pins = await p.locator('.rd-head .jm-pin').count()
+    live = await p.get_attribute('.rd-head .jm-live', 'aria-pressed')
+    note = await p.inner_text('.rd-head .jm-livenote')
+    if pins != 2 or live != 'true' or '今の位置' not in note:
+        bad.append(f'地図: ピン {pins}，今の位置 {live}，注記 {note}')
+    await c.close()
+    return bad
+
+
 async def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--exe', required=True)
@@ -209,7 +271,7 @@ async def main():
         n, bad = await check_handoff(br, pw, base)
         bad += await check_here_lang(br, pw, base)
         bad += await check_long_task(br, pw, base)
-        for f in (check_url_and_back, check_fare_theme, check_loading_lang, check_midnight, check_swap, check_here_wait):
+        for f in (check_url_and_back, check_fare_theme, check_loading_lang, check_midnight, check_swap, check_here_wait, check_meta, check_shift_and_map):
             bad += await f(br, pw, base)
         await br.close()
     for b in bad:

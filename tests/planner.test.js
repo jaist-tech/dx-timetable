@@ -474,3 +474,24 @@ test('複数の日を同時に読み込んでも，同じファイルは 1 回�
   assert.deepStrictEqual(twice, []);
   assert.ok([...count.keys()].some(u => u.includes('/regular/')));
 });
+
+// 便をずらす（2026-12-08）: 降りた停留所で過ごす時間 shiftMin を指定すると，次に乗る便はその時間の後
+test('便をずらす: 過ごす時間の後に乗る便だけを出し，0 は指定しないときと同じ', async () => {
+  const net = await getNet(); await net.ensureDate(WK);
+  const q = { date: WK, from: 'JAIST', to: '金沢駅', depart: '00:00', window: 2000, results: 1000, maxTransfers: 3 };
+  const j = Planner.plan(net, q).journeys.find(x => x.transfers >= 1 && x.legs[0].type === 'trip' && x.dep < 12 * 60);
+  assert.ok(j, '朝の乗換のある経路');
+  const sig = a => a.legs.map(l => l.type + (l.routeId || '') + l.dep + '>' + l.to).join('/');
+  assert.deepStrictEqual(Planner.alternatives(net, q, j, 0, 3, 0).map(sig), Planner.alternatives(net, q, j, 0, 3).map(sig));
+  for (const s of [15, 60, 180]) {
+    const alts = Planner.alternatives(net, q, j, 0, 3, s);
+    assert.ok(alts.length > 0, s + ' 分ずらした便がある');
+    for (const a of alts) {
+      const next = a.legs.slice(1).find(l => l.type === 'trip');
+      const firstMove = a.legs[1];
+      assert.ok(firstMove.dep >= j.legs[0].arr + s, `${s} 分ずらすと ${Planner.fmtTime(j.legs[0].arr + s)} 以降に動く（${Planner.fmtTime(firstMove.dep)}）`);
+      assert.ok(next.dep >= j.legs[0].arr + s);
+      assert.deepEqual(a.legs[0], j.legs[0]);
+    }
+  }
+});
