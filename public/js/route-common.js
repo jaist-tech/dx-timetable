@@ -39,14 +39,14 @@
       'route.farStops': '徒歩 15 分以内に停留所が無いため，徒歩 30 分以内の停留所から探しました．',
       'route.noNearbyFar': '徒歩 30 分以内に停留所がありません．', 'route.gmaps': 'Google マップで経路を見る',
       'route.walkOnlyMax': '表示する徒歩のみ経路の時間上限', 'route.walkOnlyOff': '表示しない', 'route.walkOnly': '歩くだけ 約 ${n} 分',
-      'route.whenTitle': '日時を指定', 'route.now': '現在時刻', 'route.cancel': 'キャンセル', 'route.ok': '決定',
+      'route.whenTitle': '日時を指定', 'route.now': '現在時刻', 'route.cancel': 'キャンセル', 'route.close': '閉じる', 'route.ok': '決定',
       'route.hour': '時', 'route.minute': '分',
       'route.mode.depart': '出発', 'route.mode.arrive': '到着', 'route.mode.first': '始発', 'route.mode.last': '終電',
       'route.tab.fast': '早', 'route.tab.cheap': '安', 'route.tab.easy': '楽', 'route.tab.time': '到着時刻順', 'route.tab.fare': '運賃順',
       'route.tab.transfers': '乗換回数順', 'route.tab.more': 'その他の順', 'route.tab.fareOff': '準備中',
       'route.favSave': 'お気に入りに保存', 'route.favDup': 'この条件は保存済みです．',
       'route.favSaved': 'お気に入りに保存しました．メイン画面の星の一覧にも表示されます．', 'route.favNeed': '出発と到着を入力してから保存してください．',
-      'route.altBtn': '便をずらす', 'route.altNone': 'この時刻以降に乗れる便がありません', 'route.altArr': '着',
+      'route.altBtn': '便をずらす', 'route.altNone': 'この時刻以降に乗れる便がありません', 'route.shiftFrom': '${time} 以降の便',
       'route.shift': 'ずらす時間', 'route.shiftNone': 'なし', 'route.shiftLess': '15分短く', 'route.shiftMore': '15分長く', 'route.fastest': '最速',
       'route.gain': '時間がほとんど縮まない乗換を除く',
       'route.advReset': '既定に戻す', 'route.advDefault': '既定', 'route.advSumTr': '乗換 ${v} 回まで', 'route.advSumWait': '乗換待ち ${v}まで',
@@ -83,14 +83,14 @@
       'route.farStops': 'No stop within a 15-minute walk, so routes from stops within a 30-minute walk are shown.',
       'route.noNearbyFar': 'No stop within a 30-minute walk.', 'route.gmaps': 'Open directions in Google Maps',
       'route.walkOnlyMax': 'Max time for walk-only routes', 'route.walkOnlyOff': 'Hide', 'route.walkOnly': 'Walk only: about ${n} min',
-      'route.whenTitle': 'Choose date and time', 'route.now': 'Now', 'route.cancel': 'Cancel', 'route.ok': 'OK',
+      'route.whenTitle': 'Choose date and time', 'route.now': 'Now', 'route.cancel': 'Cancel', 'route.close': 'Close', 'route.ok': 'OK',
       'route.hour': 'Hour', 'route.minute': 'Minute',
       'route.mode.depart': 'Depart', 'route.mode.arrive': 'Arrive', 'route.mode.first': 'First', 'route.mode.last': 'Last',
       'route.tab.fast': 'Fast', 'route.tab.cheap': 'Cheap', 'route.tab.easy': 'Easy', 'route.tab.time': 'by arrival', 'route.tab.fare': 'by fare',
       'route.tab.transfers': 'by transfers', 'route.tab.more': 'Other order', 'route.tab.fareOff': 'pending',
       'route.favSave': 'Save to favorites', 'route.favDup': 'This search is already saved.',
       'route.favSaved': 'Saved to favorites. It also appears in the star list on the main screen.', 'route.favNeed': 'Enter the origin and destination before saving.',
-      'route.altBtn': 'Shift trip', 'route.altNone': 'No trips after this time', 'route.altArr': 'arr.',
+      'route.altBtn': 'Shift trip', 'route.altNone': 'No trips after this time', 'route.shiftFrom': 'Trips from ${time}',
       'route.shift': 'Stay for', 'route.shiftNone': 'none', 'route.shiftLess': '15 min less', 'route.shiftMore': '15 min more', 'route.fastest': 'Fastest',
       'route.gain': 'Skip transfers that barely save time',
       'route.advReset': 'Reset', 'route.advDefault': 'Default', 'route.advSumTr': 'up to ${v} transfers', 'route.advSumWait': 'transfer wait up to ${v}',
@@ -295,8 +295,9 @@
   function timelineNodes(legs, ends, stopKinds) {
     const L = legs, nodes = [], E = ends || {};
     const tripIdx = L.map((l, k) => (l.type === 'trip' ? k : -1)).filter(k => k >= 0);
-    const firstTrip = tripIdx[0], lastTrip = tripIdx[tripIdx.length - 1];
-    const node = (name, time, lab) => ({ name, time, lab, kinds: [], tag: null, subs: [], line: null, mid: null });
+    // time は着いた（出発点では出る）時刻，dep は同じ停留所で待ってから出る時刻（待たなければ null）
+    // 乗車・降車の印は付けない（2026-12-08 のユーザーの指示）
+    const node = (name, time, lab) => ({ name, time, lab, dep: null, kinds: [], subs: [], line: null, mid: null });
     const endKinds = name => (name === '出発地' && E.from ? [E.from] : name === '目的地' && E.to ? [E.to] : []);
     L.forEach((l, k) => {
       const prev = L[k - 1];
@@ -306,16 +307,15 @@
         start = nodes[nodes.length - 1];
         const w = l.dep - prev.arr;
         if (w > 0) {
-          // 同じ停留所で待つ: 着いた点に待ちの時間を書き，破線で乗る点へつなぐ
+          // 同じ停留所で待つ: 点は 1 つのまま，着いた時刻の下に待ちの時間を書き，出る時刻は次の区間の行に置く．
+          // 点と点を結ぶ線は移動だけを表す（待ちを 2 点と破線で描かない．2026-12-08 のユーザーの指示）
           start.subs.push({ type: 'wait', min: w, transfer: tripIdx.some(i => i < k), tight: w <= 3 && prev.type === 'trip' && l.type === 'trip' });
-          start.line = 'wait';
-          start = node(l.from, l.dep, 'trip.dep');
-          nodes.push(start);
+          start.dep = l.dep;
         } else if (l.type === 'trip') start.lab = 'trip.dep';
       }
       if (l.type === 'trip') {
-        if (!endKinds(l.from).length) start.kinds = [l.kind];
-        if (k === firstTrip) start.tag = 'status.boarding';
+        // 記号は着いた区間と乗る区間の種類を合わせる（小松駅でバスから電車に乗り換えるとバス停と駅の 2 つ）
+        if (!endKinds(l.from).length) start.kinds = [...new Set([...start.kinds, l.kind])];
         start.subs.push({ type: 'route', leg: l });
         // 乗換の停留所から乗る点には，前の乗車の後の便を選ぶボタンを置く（前が徒歩なら，その前の乗車）
         const pk = prev && prev.type === 'trip' ? k - 1 : prev && prev.type === 'walk' && L[k - 2] && L[k - 2].type === 'trip' ? k - 2 : -1;
@@ -328,7 +328,6 @@
       }
       const end = node(l.to, l.arr, 'trip.arr');
       end.kinds = endKinds(l.to).length ? endKinds(l.to) : l.type === 'trip' ? [l.kind] : [];
-      if (k === lastTrip) end.tag = 'status.alighting';
       nodes.push(end);
     });
     // 徒歩で着いて待つ停留所は，そこから乗る区間の種類．徒歩で始まる・終わる停留所は，その停留所に止まる路線の種類
@@ -351,6 +350,16 @@
   function dateLabel(ymd) {
     const [y, m, d] = ymd.split('-').map(Number), dt = new Date(y, m - 1, d);
     return y + '/' + pad(m) + '/' + pad(d) + '(' + t('header.dow.' + dt.getDay()) + ')';
+  }
+  // 区間の路線名．電車は行き先（その便の終点）を添えて「北陸鉄道 石川線（鶴来行）」にする（駅の行先表示で電車を見分けるため．2026-12-08 のユーザーの指示）．
+  // 終点が時刻表の端の駅で，その先へ直通しうる便（IR の大聖寺・金沢・倶利伽羅）は「方面」にする．バスは今までどおり系統名
+  const baseName = s => s.replace(/\s*[（(][^（）()]*[→⇒][^（）()]*[）)]\s*$/, '').trim();
+  function legRouteName(l, en) {
+    const ja = l.routeName || l.routeId;
+    const full = en ? ((typeof SEG_ROUTE_NAMES_EN !== 'undefined' && SEG_ROUTE_NAMES_EN[ja]) || ja) : ja;
+    if (l.kind !== 'train' || !l.terminal) return full;
+    if (en) return `${baseName(full)} (${l.terminalOpen ? 'toward' : 'for'} ${tStop(l.terminal).replace(/\s*Sta\.?$/, '')})`;
+    return `${baseName(full)}（${l.terminal.replace(/駅$/, '')}${l.terminalOpen ? '方面' : '行'}）`;
   }
   // 経路の要約の行（所要・乗換・運賃）．一覧と詳細で同じ
   function metaHtml(j) {
@@ -382,7 +391,7 @@
   }
 
   const api = { DEFAULTS, NEAR_MIN, FAR_MAX_MIN, WALK_MAX_METERS, PAGE_SIZE, toParams, fromParams, makeQuery, plan, sigOf, findJourney, paginate, timelineNodes,
-    esc, dur, placeName, dateLabel, metaHtml, handoffPut, handoffTake, listParams };
+    esc, dur, placeName, dateLabel, metaHtml, legRouteName, handoffPut, handoffTake, listParams };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.RouteCommon = api;
 })(typeof window !== 'undefined' ? window : this);

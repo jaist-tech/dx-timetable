@@ -15,7 +15,8 @@
 9. 位置情報を待つ間に出発欄を書き換えると，その入力を「現在地」で上書きしない．URL の from=here&auto=0 では探さない．
 10. 一覧の行と詳細の見出しの添え書きは所要時間・乗換回数・運賃だけ（乗車・降車の徒歩を書かない）．
 11. 「便をずらす」の欄は 3 本を出し，ずらす時間を 1 時間にすると出る便が変わり，選んだ経路は再読み込みしても同じ．
-12. 見出しのカードの地図のボタンで地図を開くと，出発地・目的地のピンと，今日の経路では今の位置（推定）を出す．
+12. 見出しのカードの地図のボタンでポップアップの地図を開くと，出発地・目的地のピンと，今日の経路では今の位置（推定）の記号と，地図の右下に重ねた今の位置のボタンを出し，再生のバーは無い．
+13. 時刻の並びは同じ停留所の点を 2 つ続けず，乗換の待ちの後に乗る時刻を路線名の行に出す．
 
 使い方: uv run tools/ui/flows.py --exe <chrome-headless-shell のパス> [public のパス]
 """
@@ -239,6 +240,9 @@ async def check_shift_and_map(br, pw, base):
     first1 = [await x.inner_text() for x in await p.locator('.rt-alts .rt-alt').all()]
     if len(first0) != 3 or val != '+1時間' or first0 == first1 or '最速' not in first0[0]:
         bad.append(f'便をずらすの欄: ずらさない {len(first0)} 本，値 {val}，ずらした後に変わる {first0 != first1}')
+    since = await p.inner_text('.rt-shift-from')
+    if not re.fullmatch(r'\d{1,2}:\d\d 以降の便', since.strip()):
+        bad.append('ずらした時刻の目安: ' + since)
     await p.locator('.rt-alts .rt-alt').nth(1).click()
     await p.wait_for_selector('.rd-node')
     want = await p.inner_text('.rd-times')
@@ -248,13 +252,18 @@ async def check_shift_and_map(br, pw, base):
     if await p.inner_text('.rd-times') != want:
         bad.append('ずらして選んだ経路が再読み込みで変わる')
     await p.click('.rd-head .rt-mapbtn')
-    await p.wait_for_selector('.rd-head .jm-wrap .leaflet-tile-pane', state='attached', timeout=30000)
+    await p.wait_for_selector('.jm-pop .leaflet-tile-pane', state='attached', timeout=30000)
     await p.wait_for_timeout(1500)
-    pins = await p.locator('.rd-head .jm-pin').count()
-    live = await p.get_attribute('.rd-head .jm-live', 'aria-pressed')
-    note = await p.inner_text('.rd-head .jm-livenote')
-    if pins != 2 or live != 'true' or '今の位置' not in note:
-        bad.append(f'地図: ピン {pins}，今の位置 {live}，注記 {note}')
+    pins = await p.locator('.jm-pop .jm-pin').count()
+    live = await p.locator('.jm-pop .leaflet-bottom.leaflet-right .jm-live').count()
+    bar = await p.locator('.jm-pop .jm-play, .jm-pop .jm-slider, .jm-pop .jm-livenote').count()
+    if pins != 2 or live != 1 or bar:
+        bad.append(f'地図: ピン {pins}，右下の今の位置のボタン {live}，再生のバーなど {bar}')
+    names = await p.locator('.rd-node .rd-node-text').all_inner_texts()
+    if any(a == b for a, b in zip(names, names[1:])):
+        bad.append('同じ停留所の点が 2 つ続く: ' + ' / '.join(names))
+    if await p.locator('.rd-sub-wait').count() and not await p.locator('.rd-sub-wait + .rd-node-sub > .rd-dep-time').count():
+        bad.append('待ちの後に乗る時刻が無い')
     await c.close()
     return bad
 

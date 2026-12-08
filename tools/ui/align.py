@@ -65,7 +65,7 @@ DETAIL = [
     ('時刻の並びの点', '.rd-node', ['.rd-node-text', '.rd-dot'], 'same'),
     ('時刻の並びの記号', '.rd-node .rd-node-name', ['.rd-node-text', '.si-set'], 'same'),
     ('時刻の並びの時刻', '.rd-node .rd-node-head', ['.rd-node-text', '.rd-node-time'], 'baseline'),
-    ('乗車・降車の印', '.rd-node .rd-node-name:has(.rd-tag)', ['.rd-node-text', '.rd-tag'], 'baseline'),
+    ('待ちの後に乗る時刻', '.rd-sub-route:has(>.rd-dep-time)', ['TEXT', '.rd-dep-time'], 'baseline'),
     ('途中の停留所のボタン', '.rd-mid-btn', ['span', 'svg'], 'same'),
     ('途中の停留所の点', '.rd-mid', ['.rd-mid-stop:first-child .rd-mid-name', '.rd-mid-stop:first-child .rd-mid-dot'], 'same'),
     ('便をずらすのボタン', '.rt-detail .rt-alt-btn', ['svg', 'TEXT'], 'center'),
@@ -91,7 +91,7 @@ ADV_POP = [
 ]
 
 # 1 行で出す部品（折り返すと崩れる）．狭い画面（320 px）と Pixel 7 の幅で，文字の行が 2 つ以上になったものを挙げる
-ONE_LINE = ['.rt-flabel', '.rd-node-time', '.rd-mid-time', '.rd-tag', '.rt-pager-num', '.stop-suggest-item small', '#rt-when-date', '#rt-when-time', '#rt-when-text', '.rt-adv>span', '.rt-tab b', '.rt-tab small',
+ONE_LINE = ['.rt-flabel', '.rd-node-time', '.rd-dep-time', '.rd-mid-time', '.rt-alt-times', '.rt-pager-num', '.stop-suggest-item small', '#rt-when-date', '#rt-when-time', '#rt-when-text', '.rt-adv>span', '.rt-tab b', '.rt-tab small',
             '.rt-seg button', '.rt-pop-modes button', '.rt-pop-actions button', '.settings-option']
 
 

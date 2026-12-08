@@ -66,17 +66,17 @@
 /* 経路の地図（journey-map.js） */
 .rt-mapbtn{margin:8px 0 0;border:1px solid var(--border);background:none;color:var(--text-secondary);border-radius:8px;padding:4px 8px;cursor:pointer;display:inline-flex;align-items:center}
 .rt-mapbtn[aria-expanded=true]{color:var(--primary,#1565C0);border-color:currentColor}
-.jm-wrap{margin-top:8px}
-.jm-map{height:260px;border-radius:8px;overflow:hidden}
-.jm-bar{display:flex;align-items:center;gap:8px;margin-top:6px}
-.jm-play{border:none;background:var(--primary,#1565C0);color:var(--on-primary);border-radius:50%;width:30px;height:30px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
-.jm-slider{flex:1;min-width:0}
+.jm-map{height:min(70vh,560px);border-radius:8px;overflow:hidden}
+/* 地図のポップアップ（日時・詳細設定と同じ rt-pop の枠で，幅を広げる） */
+.jm-card{width:min(640px,calc(100% - 24px));padding:10px 12px 12px;gap:8px}
+.jm-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.jm-head h3{margin:0;font-size:1rem;min-width:0;overflow-wrap:anywhere}
+.jm-close{width:40px;height:40px;flex-shrink:0;border:none;border-radius:50%;background:none;color:var(--text-secondary);display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
 /* 今の位置のボタン: 今の位置を出している間は塗る */
-.jm-live{border:1px solid var(--border);background:none;color:var(--text-secondary);border-radius:50%;width:30px;height:30px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0;flex-shrink:0}
-.jm-live[aria-pressed=true]{background:var(--primary);border-color:var(--primary);color:var(--on-primary)}
-.jm-livenote{font-size:.74rem;color:var(--text-secondary);margin-top:4px}
 .jm-pin{background:none;border:none}
-.jm-clock{font-variant-numeric:tabular-nums;font-size:.9rem;min-width:3em;text-align:right}
+/* 今の位置のボタン（地図の右下に重ねる．押すと記号の位置へ移り，地図を動かすまで追う） */
+.jm-live{width:40px;height:40px;padding:0;border:2px solid rgba(0,0,0,.2);border-radius:8px;background:#fff;background-clip:padding-box;color:var(--primary,#1565C0);display:flex;align-items:center;justify-content:center;cursor:pointer}
+.jm-live[aria-pressed=true]{background:var(--primary,#1565C0);color:var(--on-primary)}
 
 /* 結果の一覧（検索タブの trip-item を流用）．各行は経路の詳細ページ（route-detail.html）へのリンク */
 .rt-list{padding:8px 12px;margin-bottom:0}
@@ -95,7 +95,6 @@
 .rd-timerow{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .rd-head .rt-mapbtn{margin:0;width:40px;height:40px;padding:0;justify-content:center;flex-shrink:0}
 .rd-head .rt-mapbtn svg{width:20px;height:20px}
-.rd-head .jm-wrap{margin-top:12px}
 /* 便をずらす: ずらす時間（15 分刻み）の行と，最速とその後の 2 本 */
 .rt-shift{display:flex;align-items:center;gap:6px;padding:6px 8px 6px 10px;border-bottom:1px solid var(--border);font-size:.8rem;color:var(--text-secondary)}
 .rt-shift-label{margin-right:auto;white-space:nowrap;--lift:.04em}   /* 小さい文字の上げ量は align.py の測定で決定した値 */
@@ -116,6 +115,10 @@
 .rt-alt:last-child{border-bottom:none}
 .rt-alt[aria-current=true]{background:var(--bg);font-weight:700}
 .rt-alt small{color:var(--text-secondary);margin-left:auto}
+.rt-alt-times{display:inline-flex;gap:6px;font-variant-numeric:tabular-nums}
+.rt-alt-arrow{color:var(--text-secondary)}
+.rt-shift-from{font-size:.78rem;color:var(--text-secondary);padding:0 10px 6px;border-bottom:1px solid var(--border)}
+.rt-shift-from:empty{display:none}
 .rt-alt-empty{padding:8px 10px;font-size:.8rem;color:var(--text-secondary)}
 .rt-walkonly{display:flex;flex-direction:column;gap:2px;padding:12px 16px;margin-bottom:10px}
 .rt-wo-title{font-weight:600}
@@ -196,8 +199,8 @@
 
 /* 経路の詳細の時刻の並び（route-detail.js の renderDetail）．点の間の線を区間の種類で描き分ける */
 /* 線路と道路は背景との差を揃える．線路は細い線の集まりのため，太い帯の道路より少しだけ濃くして同じ濃さに見せる */
-:root{--rd-road:#CDD1D6;--rd-road-mark:#fff;--rd-rail:#B7BCC2;--rd-walk:#E65100;--rd-wait:#A0A6AD;--rd-dot:#A0A6AD}
-[data-theme="dark"]{--rd-road:#454B53;--rd-road-mark:#9AA0A8;--rd-rail:#676D75;--rd-walk:#FFB74D;--rd-wait:#757B83;--rd-dot:#8A9099}
+:root{--rd-road:#CDD1D6;--rd-road-mark:#fff;--rd-rail:#B7BCC2;--rd-walk:#E65100;--rd-dot:#A0A6AD}
+[data-theme="dark"]{--rd-road:#454B53;--rd-road-mark:#9AA0A8;--rd-rail:#676D75;--rd-walk:#FFB74D;--rd-dot:#8A9099}
 /* 左から時刻の列（幅 --rd-tw），点と線（中心は --rd-x0 + 15px），停留所の名前の順に並べる */
 .rd-tl{position:relative;margin:4px 0 6px;--rd-tw:46px;--rd-x0:50px}
 .rd-seg{position:relative}
@@ -214,17 +217,18 @@
 .rd-ln-train::before{left:calc(var(--rd-x0) + 10px);width:10px;background:linear-gradient(var(--rd-rail),var(--rd-rail)) left/2px 100% no-repeat,linear-gradient(var(--rd-rail),var(--rd-rail)) right/2px 100% no-repeat,repeating-linear-gradient(to bottom,var(--rd-rail) 0 2px,transparent 2px 7px)}
 /* 徒歩: 丸い点の点線．同じ停留所での待ち: 細い破線 */
 .rd-ln-walk::before{left:calc(var(--rd-x0) + 13px);width:4px;background:radial-gradient(circle,var(--rd-walk) 1.6px,transparent 2px) center top/4px 8px repeat-y}
-.rd-ln-wait::before{left:calc(var(--rd-x0) + 14px);width:2px;background:repeating-linear-gradient(to bottom,var(--rd-wait) 0 4px,transparent 4px 8px)}
 /* 名前・乗車の印・時刻は基準線で揃える．小さい文字（乗車・降車の印）の行の高さは 1 にし，名前の行（26 px）を押し広げない */
 .rd-node-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px;min-height:26px;line-height:26px}
 .rd-node-name{display:flex;align-items:baseline;gap:6px;min-width:0;font-size:.95rem;font-weight:700;color:var(--text)}
 /* 記号は名前の文字の中央に合わせる（文字は行の中央より --lift だけ下に描かれる） */
 .rd-node-name .si-set{align-self:center;position:relative;top:var(--lift)}
 .rd-node-text{overflow-wrap:anywhere}
-.rd-tag{font-size:.7rem;font-weight:700;color:var(--primary);white-space:nowrap;line-height:1}
 /* 時刻は線の左の列に右寄せで置く（名前の行と同じ高さ 26 px の行） */
 .rd-node-time{position:absolute;left:0;top:0;width:var(--rd-tw);text-align:right;line-height:26px;font-size:.95rem;font-weight:700;font-variant-numeric:tabular-nums;color:var(--text);white-space:nowrap}
 .rd-node-sub{font-size:.8rem;color:var(--text-secondary);margin-top:3px}
+/* 同じ停留所で待ってから出る時刻（点は着いた時刻の 1 つだけで，出る時刻は乗る路線名の行の左に置く）．
+   行の中の inline-block にして路線名と基準線をそろえ，左右の余白の和を 0 にして路線名の位置を変えない */
+.rd-dep-time{display:inline-block;width:var(--rd-tw);margin-left:calc(-1 * (var(--rd-x0) + 36px));margin-right:calc(var(--rd-x0) + 36px - var(--rd-tw));text-align:right;line-height:1;font-size:.95rem;font-weight:700;font-variant-numeric:tabular-nums;color:var(--text);white-space:nowrap}
 .rd-node-sub a{color:var(--primary);text-decoration:underline;margin-left:6px;white-space:nowrap}
 .rd-sub-wait,.rd-sub-walk{color:#E65100}
 [data-theme="dark"] .rd-sub-wait,[data-theme="dark"] .rd-sub-walk{color:#FFB74D}

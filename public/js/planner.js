@@ -69,6 +69,7 @@
     return (a && a[n]) || n;
   }
   function kindOf(base) { return /^(ir_|ishikawa_line)/.test(base) ? 'train' : 'bus'; }
+  const OPEN_END = /^ir_/;
 
   // ---------- ネットワーク ----------
   // raw: { manifest, routes, holidays:[], stopsExtra, fares, regular:{file:json}, special:{file:json} }
@@ -154,8 +155,10 @@
             const ch = chains.find(c => { const last = c[c.length - 1]; return tr.every((v, i) => v >= last[i]); });
             if (ch) ch.push(tr); else chains.push([tr]);
           }
+          // 便の終点（行き先）が時刻表の端の駅で，その先へ直通する便がありうる路線（IR は大聖寺・金沢・倶利伽羅で表が切れる）か
+          const openEnd = OPEN_END.test(base) && keep[keep.length - 1] === stops.length - 1;
           for (const ch of chains) {
-            patterns.push({ id: r.id, name: r.name, base, kind: kindOf(base), stops: keep.map(i => stops[i]), trips: ch });
+            patterns.push({ id: r.id, name: r.name, base, kind: kindOf(base), stops: keep.map(i => stops[i]), trips: ch, openEnd });
           }
         }
       }
@@ -360,6 +363,8 @@
         for (let i = l.bPos; i <= l.aPos; i++) if (l.trip[i] !== null) stopsPassed.push({ name: day.places[pat.stops[i]].name, time: l.trip[i] });
         legs.push({
           type: 'trip', kind: pat.kind, routeId: pat.id, routeName: pat.name, base: pat.base,
+          // 便の終点（電車の行き先の表示に使う）と，その先へ直通しうるか
+          terminal: day.places[pat.stops[pat.stops.length - 1]].name, terminalOpen: !!pat.openEnd,
           from: day.places[pat.stops[l.bPos]].name, to: day.places[pat.stops[l.aPos]].name,
           dep: l.trip[l.bPos], arr: l.trip[l.aPos], stops: stopsPassed,
         });
