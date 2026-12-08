@@ -495,3 +495,26 @@ test('便をずらす: 過ごす時間の後に乗る便だけを出し，0 は�
     }
   }
 });
+
+// 安い順・待ち時間順・乗車時間順は，出発・到着・乗換に加えてその値でも他に劣る候補を残さない
+// （2026-12-08 までは JAIST → 能美根上駅の安い順の 55 件のうち 26 件が，時間・乗換・運賃のすべてで他に劣っていた）
+test('重視する条件の値を加えた 4 点で他に劣る候補を一覧に残さない', async () => {
+  const net = await getNet();
+  await net.ensureDate(WK);
+  const val = { fare: j => (j.fare === null ? Infinity : j.fare), wait: j => j.wait, ride: j => j.ride, time: () => 0 };
+  for (const [from, to] of [['JAIST', '能美根上駅'], ['JAIST', '金沢駅']]) {
+    const counts = {};
+    for (const priority of ['time', 'fare', 'wait', 'ride']) {
+      const r = Planner.plan(net, { date: WK, from, to, depart: '06:00', window: 18 * 60, results: 1000, priority });
+      const v = val[priority];
+      for (const a of r.journeys) {
+        const b = r.journeys.find(x => x !== a && x.dep >= a.dep && x.arr <= a.arr && x.transfers <= a.transfers && v(x) <= v(a)
+          && (x.dep > a.dep || x.arr < a.arr || x.transfers < a.transfers || v(x) < v(a)));
+        assert.ok(!b, `${from}→${to} ${priority}: ${a.depStr}→${a.arrStr}（乗換 ${a.transfers}）が ${b && b.depStr}→${b && b.arrStr} に劣る`);
+      }
+      counts[priority] = r.journeys.length;
+    }
+    // 安い順は早い順に「遅いが安い経路」を加えた程度の件数になる（すべてで劣る候補が残ると 2 倍近くになる）
+    assert.ok(counts.fare <= counts.time * 1.3, `${from}→${to}: 早い順 ${counts.time} 件，安い順 ${counts.fare} 件`);
+  }
+});

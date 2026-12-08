@@ -18,7 +18,7 @@ const st = o => Object.assign({}, RC.DEFAULTS, { from: 'JAIST', to: '金沢駅',
 test('URL の変換: 既定の値は省き，戻すと同じ条件になる', () => {
   assert.strictEqual(RC.toParams(st()), 'from=JAIST&to=%E9%87%91%E6%B2%A2%E9%A7%85&date=2026-10-09');
   const s = st({ from: '36.45,136.59', fromName: '若竹', mode: 'arrive', time: '9:30', prio: 'fare', maxtr: 'unlimited',
-    maxwait: '60', speed: '100', walkonly: '0', gain: false });
+    maxwait: '20', speed: '100', walkonly: '0', gain: false });
   const back = RC.fromParams(RC.toParams(s, 'a@1>b/c@2>d'));
   assert.deepStrictEqual(back.state, s);
   assert.strictEqual(back.sig, 'a@1>b/c@2>d');
@@ -234,11 +234,11 @@ test('早・楽の切り替え: 使い回した一覧は探し直した一覧と
 
 test('一覧の URL: 詳細ページの戻り先と一覧が書く URL を route-query.js が同じ条件に読む', () => {
   const RQ = require('../public/js/route-query.js');
-  const s = st({ from: '36.45,136.59', fromName: '若竹', mode: 'last', prio: 'transfers', maxtr: 'unlimited', maxwait: '60', speed: '100', walkonly: '0', gain: false });
+  const s = st({ from: '36.45,136.59', fromName: '若竹', mode: 'last', prio: 'transfers', maxtr: 'unlimited', maxwait: '20', speed: '100', walkonly: '0', gain: false });
   const u = RQ.parse('?' + RC.listParams(s));
   assert.deepStrictEqual(u.from, { kind: 'coord', value: { lat: 36.45, lon: 136.59 }, label: '若竹' });
   assert.strictEqual(u.to.value, '金沢駅');
-  assert.deepStrictEqual([u.date, u.mode, u.prio, u.maxtr, u.maxwait, u.speed, u.walkonly, u.gain, u.auto], [WK, 'last', 'transfers', 'unlimited', '60', '100', '0', false, true]);
+  assert.deepStrictEqual([u.date, u.mode, u.prio, u.maxtr, u.maxwait, u.speed, u.walkonly, u.gain, u.auto], [WK, 'last', 'transfers', 'unlimited', '20', '100', '0', false, true]);
   const d = RQ.parse('?' + RC.listParams(st({ mode: 'depart', time: '8:05' }), true));
   assert.deepStrictEqual([d.date, d.depart, d.arrive, d.mode, d.maxtr, d.gain], [null, '8:05', null, null, null, null]);
   assert.strictEqual(RQ.parse('?' + RC.listParams(st({ mode: 'arrive', time: '9:30' }))).arrive, '9:30');
@@ -288,5 +288,18 @@ test('訳語の差し込みは ${名前} の書式だけを使う（{名前} は
     for (const m of src.matchAll(/'route\.[\w.]+': '((?:[^'\\]|\\.)*)'/g)) {
       assert.doesNotMatch(m[1], /(^|[^$])\{\w+\}/, `${f}: ${m[0]}`);
     }
+  }
+});
+
+// 詳細設定の画面の既定（route.html の selected）と URL の省略時の既定（RouteCommon.DEFAULTS）がずれると，
+// 一覧が省いた値を詳細ページが別の値で探し直す．選択肢を変えたときに両方を揃えるための照合
+test('詳細設定: route.html の既定の選択肢と RouteCommon.DEFAULTS が一致する', () => {
+  const html = require('fs').readFileSync(require('path').join(__dirname, '../public/route.html'), 'utf8');
+  for (const [id, key] of [['rt-maxtr', 'maxtr'], ['rt-maxwait', 'maxwait'], ['rt-speed', 'speed'], ['rt-walkonly', 'walkonly'], ['rt-prio', 'prio']]) {
+    const sel = html.match(new RegExp(`<select id="${id}"[^>]*>([\\s\\S]*?)</select>`));
+    assert.ok(sel, id + ' が無い');
+    const opts = [...sel[1].matchAll(/<option value="([^"]*)"([^>]*)>/g)];
+    const def = (opts.find(o => /\bselected\b/.test(o[2])) || opts[0])[1];
+    assert.strictEqual(def, String(RC.DEFAULTS[key]), id);
   }
 });

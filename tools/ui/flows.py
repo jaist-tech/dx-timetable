@@ -262,7 +262,14 @@ async def check_shift_and_map(br, pw, base):
     names = await p.locator('.rd-node .rd-node-text').all_inner_texts()
     if any(a == b for a, b in zip(names, names[1:])):
         bad.append('同じ停留所の点が 2 つ続く: ' + ' / '.join(names))
-    if await p.locator('.rd-sub-wait').count() and not await p.locator('.rd-sub-wait + .rd-node-sub > .rd-dep-time').count():
+    subs = await p.locator('.rd-node-sub').all_inner_texts()
+    if any(re.search(r'分待|待ち\s*\d|Wait \d|min wait', s) for s in subs):
+        bad.append('待ちの分の行が残る: ' + ' / '.join(s for s in subs if '待' in s))
+    walks = await p.locator('.rd-sub-walk').all_inner_texts()
+    if any(not re.fullmatch(r'徒歩 \d+分（概算）', w.strip()) for w in walks):
+        bad.append('徒歩の行が「徒歩 n分（概算）」でない: ' + ' / '.join(walks))
+    summ = await p.inner_text('.rt-sum')
+    if '待ち' in summ and not await p.locator('.rd-node-sub > .rd-dep-time').count():
         bad.append('待ちの後に乗る時刻が無い')
     await c.close()
     return bad
