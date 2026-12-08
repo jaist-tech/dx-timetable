@@ -466,7 +466,7 @@
     o.walk = Object.assign({}, DEFAULTS.walk, q.walk || {});
     const day = net.day(q.date);
     const walks = walksFor(day, o.walk);
-    const src = resolvePlaces(day, q.from, o.walk, o.nearMaxMin), dst = resolvePlaces(day, q.to, o.walk, o.nearMaxMin);
+    const src = resolvePlaces(day, q.from, o.walk, o.nearMaxMin, net.walkGraph), dst = resolvePlaces(day, q.to, o.walk, o.nearMaxMin, net.walkGraph);
     if (!src.length || !dst.length) return { apiVersion: API_VERSION, date: q.date, journeys: [], error: 'unknown-place' };
     // 停留所名で指定した出発地・到着地は，徒歩の上限（既定 400 m）以内の隣の停留所も候補にする
     addNeighbors(src, walks, false); addNeighbors(dst, walks, true);
@@ -628,7 +628,8 @@
     list.push(...add);
   }
 
-  function resolvePlaces(day, spec, w, nearMaxMin) {
+  // 座標の地点から歩く分: 歩行者の経路網（graph．net.walkGraph，walk-graph.js）があれば道のり，無いか道路に結べなければ直線距離×迂回係数
+  function resolvePlaces(day, spec, w, nearMaxMin, graph) {
     const arr = Array.isArray(spec) ? spec : [spec];
     const out = new Map();
     for (const s of arr) {
@@ -636,13 +637,27 @@
         const n = normName(s);
         if (day.placeIdx.has(n)) out.set(day.placeIdx.get(n), 0);
       } else if (s && typeof s.lat === 'number') {
-        const cand = [];
-        day.coords.forEach((c, i) => {
-          if (!c) return;
-          const d = distM(s, c);
-          const m = Math.max(1, Math.ceil((d * w.detour) / w.speed));
-          if (m <= nearMaxMin) cand.push({ p: i, walk: m, d });
-        });
+        const maxM = nearMaxMin * w.speed;
+        const reach = graph ? graph.reach(s, maxM) : null;
+        let cand = [];
+        if (reach) {
+          day.coords.forEach((c, i) => {
+            if (!c || distM(s, c) > maxM) return;   // 道のりは直線距離より短くならない
+            const d = reach.to(c);
+            if (d === null) return;
+            const m = Math.max(1, Math.ceil(d / w.speed));
+            if (m <= nearMaxMin) cand.push({ p: i, walk: m, d });
+          });
+        }
+        // 経路網の範囲の外（停留所から遠い地点）・道路に結べない地点は近似（経路網で 1 つも届かないときも近似で探す）
+        if (!cand.length) {
+          day.coords.forEach((c, i) => {
+            if (!c) return;
+            const d = distM(s, c);
+            const m = Math.max(1, Math.ceil((d * w.detour) / w.speed));
+            if (m <= nearMaxMin) cand.push({ p: i, walk: m, d });
+          });
+        }
         cand.sort((a, b) => a.d - b.d).slice(0, 5).forEach(c => out.set(c.p, Math.min(c.walk, out.has(c.p) ? out.get(c.p) : Infinity)));
       }
     }
@@ -666,10 +681,23 @@
     };
     const a = pt(q.from), b = pt(q.to);
     if (!a || !b || (a.p >= 0 && a.p === b.p)) return null;
-    const rd = a.p >= 0 && b.p >= 0 ? day.road.get(a.p * 100000 + b.p) : undefined;
+    let rd = a.p >= 0 && b.p >= 0 ? day.road.get(a.p * 100000 + b.p) : undefined;
+    // 座標を含むときは歩行者の経路網（net.walkGraph）の道のり．上限の距離までに着かなければ歩くだけの候補にしない
+    if (rd == null && net.walkGraph) {
+      const r = net.walkGraph.route(a.c, b.c, lim * w.speed);
+      if (r && !isFinite(r.meters)) return null;
+      if (r) rd = Math.round(r.meters);
+    }
     const meters = rd != null ? rd : Math.round(distM(a.c, b.c) * w.detour);
     const minutes = Math.max(1, Math.ceil(meters / w.speed));
     return minutes <= lim ? { minutes, meters, basis: rd != null ? 'road' : 'approx' } : null;
+  }
+
+  // 徒歩の区間の形（地図の線）．a・b は { lat, lon }．経路網が無い・道路に結べない・maxM（既定 4000 m）以内に着かないときは null
+  function walkPath(net, a, b, maxM) {
+    if (!net.walkGraph || !a || !b) return null;
+    const r = net.walkGraph.route(a, b, maxM || 4000);
+    return r && isFinite(r.meters) ? r : null;
   }
 
   // 運行のある停留所名（画面の選択肢用）
@@ -760,10 +788,23 @@
       await net.fetchDate(dateStr);
       return net.day(dateStr);
     };
+    // 歩行者の経路網（route/walkgraph.json．約 1.7 MB・圧縮後 約 0.6 MB のため，座標の地点を探すときと地図を開くときだけ読む）．
+    // 読めたら net.walkGraph に置く．失敗しても例外を出さず null（直線距離の近似のまま探す）
+    let graphP = null;
+    net.loadWalkGraph = function () {
+      if (net.walkGraph) return Promise.resolve(net.walkGraph);
+      const WG = typeof WalkGraph !== 'undefined' ? WalkGraph : (typeof require === 'function' ? require('./walk-graph.js') : null);
+      if (!WG) return Promise.resolve(null);
+      if (!graphP) {
+        graphP = fj(base + 'route/walkgraph.json').then(raw => (net.walkGraph = WG.build(raw)))
+          .catch(() => { graphP = null; return null; });
+      }
+      return graphP;
+    };
     return net;
   }
 
-  const Planner = { alternatives, walkOnly, sortJourneys, _addNeighbors: addNeighbors, _firstTripFrom: firstTripFrom, API_VERSION, DEFAULTS, load, createNetwork, plan, listPlaces, listLines, listRoutes, parseTime, fmtTime, pickRegularEntry, dayKeyFor, normName };
+  const Planner = { alternatives, walkOnly, walkPath, sortJourneys, _addNeighbors: addNeighbors, _firstTripFrom: firstTripFrom, API_VERSION, DEFAULTS, load, createNetwork, plan, listPlaces, listLines, listRoutes, parseTime, fmtTime, pickRegularEntry, dayKeyFor, normName };
   if (typeof module !== 'undefined' && module.exports) module.exports = Planner;
   else root.Planner = Planner;
 })(typeof window !== 'undefined' ? window : globalThis);

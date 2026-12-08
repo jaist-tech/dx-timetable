@@ -318,6 +318,7 @@
     if (state.from === 'here') setStatus('route.hereWait');
     const [from, to] = await Promise.all([resolvePlace(state.from), resolvePlace(state.to)]);
     if (!from || !to) { fail(state.from === 'here' && !from ? 'route.hereErr' : 'route.detail.missing'); return; }
+    if (typeof from === 'object' || typeof to === 'object') await net.loadWalkGraph();   // 一覧と同じ道のりで探し直す（route.js の search）
     const pr = RouteCommon.plan(Planner, net, state, from, to);
     q = pr.q;
     if (pr.r.error) { fail('route.detail.missing'); return; }

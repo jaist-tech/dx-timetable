@@ -17,6 +17,8 @@
 11. 「便をずらす」の欄は 3 本を出し，ずらす時間を 1 時間にすると出る便が変わり，選んだ経路は再読み込みしても同じ．
 12. 見出しのカードの地図のボタンでポップアップの地図を開くと，出発地・目的地のピンと，今日の経路では今の位置（推定）の記号と，地図の右下に重ねた今の位置のボタンを出し，再生のバーは無い．
 13. 時刻の並びは同じ停留所の点を 2 つ続けず，乗換の待ちの後に乗る時刻を路線名の行に出す．
+14. 停留所名だけの検索では歩行者の経路網（walkgraph.json）を読まず，座標の地点の検索では 1 回だけ読む．
+    地図の徒歩の線は道路に沿った折れ線（3 点以上）になる．
 
 使い方: uv run tools/ui/flows.py --exe <chrome-headless-shell のパス> [public のパス]
 """
@@ -275,6 +277,33 @@ async def check_shift_and_map(br, pw, base):
     return bad
 
 
+async def check_walk_graph(br, pw, base):
+    c, p = await page(br, pw)
+    got = []
+    p.on('request', lambda r: got.append(r.url) if 'walkgraph.json' in r.url else None)
+    bad = []
+    await p.goto(base + 'route.html?from=JAIST&to=' + urllib.parse.quote('金沢駅'))
+    await p.wait_for_selector('.rt-j', timeout=20000)
+    if got:
+        bad.append('停留所名だけの検索で経路網を読む')
+    await p.goto(base + 'route.html?from=36.5155,136.6195&to=' + urllib.parse.quote('小松駅') + '&depart=15:00')
+    await p.wait_for_selector('.rt-j', timeout=30000)
+    if len(got) != 1:
+        bad.append(f'座標の地点の検索で経路網を読んだ回数 {len(got)}')
+    await p.locator('.rt-j').first.locator('a').click()
+    await p.wait_for_selector('.rd-node', timeout=20000)
+    await p.click('.rd-head .rt-mapbtn')
+    await p.wait_for_selector('.jm-pop .leaflet-tile-pane', state='attached', timeout=30000)
+    await p.wait_for_timeout(1500)
+    # 徒歩の線（橙の点線）の点の数
+    n = await p.evaluate("""() => [...document.querySelectorAll('.jm-pop path.leaflet-interactive')]
+        .filter(e => e.getAttribute('stroke') === '#E65100').map(e => (e.getAttribute('d') || '').split(/[ML]/).length - 1)""")
+    if not n or min(n) < 3:
+        bad.append(f'地図の徒歩の線が道路に沿わない（点の数 {n}）')
+    await c.close()
+    return bad
+
+
 async def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--exe', required=True)
@@ -287,7 +316,7 @@ async def main():
         n, bad = await check_handoff(br, pw, base)
         bad += await check_here_lang(br, pw, base)
         bad += await check_long_task(br, pw, base)
-        for f in (check_url_and_back, check_fare_theme, check_loading_lang, check_midnight, check_swap, check_here_wait, check_meta, check_shift_and_map):
+        for f in (check_url_and_back, check_fare_theme, check_loading_lang, check_midnight, check_swap, check_here_wait, check_meta, check_shift_and_map, check_walk_graph):
             bad += await f(br, pw, base)
         await br.close()
     for b in bad:
