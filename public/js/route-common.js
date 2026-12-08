@@ -264,24 +264,37 @@
   }
 
   // 一覧を 5 件ずつのページに分ける．
-  // 出発の時刻の指定（今日は今の時刻）q.ref があれば，過ぎた経路と，これから出る経路を別のページに分け（それぞれの中は表示順のまま），
+  // 出発の時刻の指定（今日は今の時刻）q.ref があれば，過ぎた経路と，これから出る経路を別のページに分け，
   // これから出る経路の最初のページを開く．過ぎた経路は前のページに残す（乗った経路の確認用）．全部過ぎていれば最後のページを開く．
   // 時刻の指定が無ければ表示順のまま分け，始発・終電は印を付けた経路（q.edgeIdx）のページ，それ以外は 1 ページ目を開く．
-  // 戻り値: { journeys: 並べ直した経路, pages: [[始め, 終わり（含まない）]], start: 開くページ（0 から）, nextIdx: これから出る最初の経路（無ければ -1）}
+  // 安・楽・待ち時間順・乗車時間順は，表示順で分けた後に各ページの中を出発の時刻順に並べる．1 ページ目は条件の最も良い 5 件になり，
+  // ページの中は時刻順に読める（2026-12-08 のユーザーの指示．1 日全体を運賃順に並べると 12 時台に探して 19:58 発が先頭に来たため）．早はそのまま
+  // 戻り値: { journeys: 並べ直した経路, pages: [[始め, 終わり（含まない）]], start: 開くページ（0 から）, nextIdx: これから出る最初の経路（無ければ -1），
+  //   bestIdx: 表示順で最上位の経路の位置，edgeIdx: q.edgeIdx の経路の並べ直した後の位置（無ければ -1）}
   // 2026-12-08，楽（乗換回数順）で最初のページに過ぎた便が並んだ指摘から，表示順によらず分けるようにした
   const PAGE_SIZE = 5;
   function paginate(journeys, q) {
     const chunk = (s, e) => { const out = []; for (let i = s; i < e; i += PAGE_SIZE) out.push([i, Math.min(e, i + PAGE_SIZE)]); return out; };
     const n = journeys.length;
+    let out, pages, start, nextIdx = -1;
     if (q.ref != null) {
       const past = journeys.filter(j => j.dep < q.ref), up = journeys.filter(j => j.dep >= q.ref);
-      const pages = chunk(0, past.length).concat(chunk(past.length, n));
-      return { journeys: past.concat(up), pages: pages.length ? pages : [[0, 0]],
-        start: up.length ? Math.ceil(past.length / PAGE_SIZE) : Math.max(0, pages.length - 1), nextIdx: up.length ? past.length : -1 };
+      out = past.concat(up);
+      pages = chunk(0, past.length).concat(chunk(past.length, n));
+      start = up.length ? Math.ceil(past.length / PAGE_SIZE) : Math.max(0, pages.length - 1);
+      nextIdx = up.length ? past.length : -1;
+    } else {
+      out = journeys.slice();
+      pages = chunk(0, n);
+      const s = (q.mode === 'first' || q.mode === 'last') && q.edgeIdx >= 0 ? Math.floor(q.edgeIdx / PAGE_SIZE) : 0;
+      start = Math.min(s, Math.max(0, pages.length - 1));
     }
-    const pages = chunk(0, n);
-    const start = (q.mode === 'first' || q.mode === 'last') && q.edgeIdx >= 0 ? Math.floor(q.edgeIdx / PAGE_SIZE) : 0;
-    return { journeys: journeys.slice(), pages: pages.length ? pages : [[0, 0]], start: Math.min(start, Math.max(0, pages.length - 1)), nextIdx: -1 };
+    if (q.priority && q.priority !== 'time') {
+      for (const [s, e] of pages) out.splice(s, e - s, ...out.slice(s, e).sort((a, b) => a.dep - b.dep || a.arr - b.arr));
+    }
+    const edge = q.edgeIdx >= 0 ? journeys[q.edgeIdx] : null;
+    return { journeys: out, pages: pages.length ? pages : [[0, 0]], start, nextIdx,
+      bestIdx: n ? out.indexOf(journeys[0]) : -1, edgeIdx: edge ? out.indexOf(edge) : -1 };
   }
 
   // ---- 経路の詳細の時刻の並び（route-detail.js）----
@@ -380,7 +393,7 @@
     const names = new Set();
     for (const l of journey.legs) { names.add(l.from); names.add(l.to); (l.stops || []).forEach(x => names.add(x.name)); }
     const k = [...names].filter(n => kinds.has(n)).map(n => [n, [...kinds.get(n)]]);
-    const { ref, edgeIdx, nextIdx, ...rest } = q;   // 一覧の表示だけに使う項目は渡さない
+    const { ref, edgeIdx, nextIdx, bestIdx, ...rest } = q;   // 一覧の表示だけに使う項目は渡さない
     try { store.setItem(HANDOFF_KEY, JSON.stringify({ params, at: now, journey, q: rest, kinds: k })); return true; } catch (e) { return false; }
   }
   function handoffTake(store, params, now) {
