@@ -125,7 +125,7 @@
   //   from / to: 停留所名 | '緯度,経度' | 'here'（現在地．座標は URL に入れず，詳細ページで取り直す）
   //   fromName / toName: 座標の地点の表示名，date: YYYY-MM-DD，mode: depart | arrive | first | last，time: 到着の指定の時刻
   const DEFAULTS = { from: '', fromName: null, to: '', toName: null, date: '', mode: 'depart', time: '', prio: 'time',
-    maxtr: '3', maxwait: '60', speed: '80', gain: true, walkonly: '20' };
+    maxtr: '3', maxwait: '40', speed: '80', gain: true, walkonly: '20' };
 
   const clean = s => { const v = [...String(s || '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim()].slice(0, 60).join('').trim(); return v || null; };
 
