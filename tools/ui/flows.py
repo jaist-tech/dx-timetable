@@ -140,8 +140,27 @@ async def check_fare_theme(br, pw, base):
     await p.click('.settings-option[data-setting="theme"][data-value="dark"]')
     await p.wait_for_timeout(300)
     after = await p.text_content('#rt-tab-fare small')
+    out = [] if before == after == '準備中' else [f'運賃の表が無いときのタブの文が テーマ切替の前 {before}，後 {after}']
+    # 暗いテーマで，select の開いた一覧の文字と背景のコントラスト比が 4.5 以上か（背景が透明なら color-scheme の Canvas の色）
+    low = await p.evaluate("""() => {
+      const rgb = c => (c.match(/[\\d.]+/g) || []).map(Number);
+      const lum = ([r, g, b]) => [r, g, b].map(v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }).reduce((s, v, i) => s + v * [.2126, .7152, .0722][i], 0);
+      const out = [document.documentElement.style.colorScheme || getComputedStyle(document.documentElement).colorScheme];
+      for (const s of document.querySelectorAll('select')) for (const o of s.options) {
+        if (o.hidden) continue;
+        let bg = rgb(getComputedStyle(o).backgroundColor);
+        if (bg.length > 3 && bg[3] === 0) bg = rgb(getComputedStyle(s).backgroundColor);
+        if (bg.length > 3 && bg[3] === 0) { const d = document.createElement('div'); d.style.background = 'Canvas'; s.parentNode.appendChild(d); bg = rgb(getComputedStyle(d).backgroundColor); d.remove(); }
+        const a = lum(rgb(getComputedStyle(o).color)), b = lum(bg), r = (Math.max(a, b) + .05) / (Math.min(a, b) + .05);
+        if (r < 4.5) out.push(`${s.id || s.className}/${o.value}: ${r.toFixed(2)}`);
+      }
+      return out;
+    }""")
+    if low[0] != 'dark':
+        out.append(f'暗いテーマの color-scheme: {low[0]}')
+    out += [f'暗いテーマの select の一覧の文字のコントラスト比が 4.5 未満: {x}' for x in low[1:]]
     await c.close()
-    return [] if before == after == '準備中' else [f'運賃の表が無いときのタブの文が テーマ切替の前 {before}，後 {after}']
+    return out
 
 
 async def check_loading_lang(br, pw, base):
@@ -622,16 +641,32 @@ async def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--exe', required=True)
     ap.add_argument('pub', nargs='?', default=align.PUB_DEFAULT)
+    ap.add_argument('--only', default='', help='名前に含む語で検査を選ぶ（コンマ区切り．例 two,mid,shift）．空なら全部')
+    ap.add_argument('--jobs', type=int, default=4, help='同時に走らせる検査の数')
     a = ap.parse_args()
     srv = align.serve(a.pub)
     base = f'http://127.0.0.1:{srv.server_address[1]}/'
+    checks = [check_here_lang, check_url_and_back, check_fare_theme, check_loading_lang, check_midnight, check_swap, check_here_wait, check_meta,
+              check_shift_and_map, check_now_marker, check_map_motion, check_walk_wait, check_two_times, check_walk_graph]
+    want = [w for w in a.only.split(',') if w]
+    pick = (lambda f: not want or any(w in f.__name__ for w in want))
     async with async_playwright() as pw:
         br = await pw.chromium.launch(executable_path=a.exe)
-        n, bad = await check_handoff(br, pw, base)
-        bad += await check_here_lang(br, pw, base)
-        bad += await check_long_task(br, pw, base)
-        for f in (check_url_and_back, check_fare_theme, check_loading_lang, check_midnight, check_swap, check_here_wait, check_meta, check_shift_and_map, check_now_marker, check_map_motion, check_walk_wait, check_two_times, check_walk_graph):
-            bad += await f(br, pw, base)
+        # 長い処理の検査は計算の時間を測るため，ほかの検査と重ねずに先に 1 つだけ走らせる
+        bad = await check_long_task(br, pw, base) if pick(check_long_task) else []
+        # ほかの検査はそれぞれ別のブラウザの文脈で動くため，同時に走らせる（2026-12-09．1 つずつでは 62 秒かかった）
+        sem = asyncio.Semaphore(a.jobs)
+
+        async def run(f):
+            async with sem:
+                return await f(br, pw, base)
+        n = 0
+        res = await asyncio.gather(*([run(check_handoff)] if pick(check_handoff) else []), *[run(f) for f in checks if pick(f)])
+        if pick(check_handoff):
+            (n, b0), res = res[0], res[1:]
+            bad += b0
+        for r in res:
+            bad += r
         await br.close()
     for b in bad:
         print('NG', b)
