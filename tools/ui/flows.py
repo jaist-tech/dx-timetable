@@ -18,7 +18,7 @@
     1 時間以上後の便を選ぶと履歴を 1 つ進めてその経路を出し，戻る・進むで行き来でき，選んだ経路は再読み込みしても同じで，「検索の結果へ戻る」で一覧へ戻る．
 12. 見出しのカードの地図のボタンでポップアップの地図を開くと，出発地・目的地のピン（文字 S・G）と，今日の経路では今の位置（推定）の記号と，地図の右下に重ねた今の位置のボタンを出し，再生のバーは無い．
 13. 時刻の並びは同じ停留所の点を 2 つ続けず（電車とバスの乗換は駅とバス停の記号の違う 2 点），同じ停留所で待つ点は着いた時刻と出る時刻を上下に並べ（路線名の行には時刻を置かない），徒歩で着いて待つ点は出る時刻だけを出す．
-14. 途中の停留所のボタンは時刻の列の中央に ▲・数・▼ を縦に並べ（開いている間は三角を逆向き），閉じているときの上下の時刻の真ん中に置き，開いても動かず，時刻とは重ならず，数と上下の三角の間隔がそろう．途中の停留所の名前は停留所の名前と同じ本文の色で，路線名の灰色と違う．
+14. 途中の停留所のボタンは時刻の列の中央に ▲・数・▼ を縦に並べ（開いている間は三角を逆向き），閉じているときの上下の時刻の真ん中に置き（字形との間は画素で 6 px 以上，上下の差 2 px 以内），開いても動かず，時刻とは重ならず，数と上下の三角の間隔がそろう．途中の停留所の名前は停留所の名前と同じ本文の色で，路線名の灰色と違う．
     詳細ページの今の位置の印は出発前は出さず，乗っている間は前後の点の間を時計に合わせて下へ動き，到着後は消える．
     地図の今の位置の記号は移動中だけ影と明るさが強弱し（miMoving），出発前・乗換の待ち・到着後は動かない．
 15. 停留所名だけの検索では歩行者の経路網（walkgraph.json）を読まず，座標の地点の検索では 1 回だけ読む．
@@ -44,7 +44,8 @@ CASES = [('JAIST', '金沢駅', ''), ('JAIST', '小松空港', '&prio=fare'), ('
 async def detail_html(p):
     await p.wait_for_selector('.rd-node', timeout=20000)
     await p.wait_for_timeout(1500)   # 時刻表の読み込みと徒歩なしとの比較を待つ
-    return await p.evaluate("document.getElementById('rd-body').innerHTML")
+    # 今の位置の印は時計で動き，2 回の読み込みの間に位置が変わるため，位置を除いて比べる（2026-12-09．移動中の経路で 0.1 px 違った）
+    return await p.evaluate("(() => { const b = document.getElementById('rd-body').cloneNode(true); b.querySelectorAll('.rd-now').forEach(e => e.removeAttribute('style')); return b.innerHTML; })()")
 
 
 async def check_handoff(br, pw, base):
@@ -316,6 +317,7 @@ async def check_shift_and_map(br, pw, base):
     zs = await p.evaluate("() => { const all = [...document.querySelectorAll('.jm-pop .leaflet-marker-icon')], z = e => +e.style.zIndex; return [Math.min(...all.filter(e => e.classList.contains('jm-pin')).map(z)), Math.max(...all.filter(e => !e.classList.contains('jm-pin')).map(z))]; }")
     if not zs[0] > zs[1]:
         bad.append(f'地図のピンの重なり: ピンの最小 {zs[0]}，ほかの記号の最大 {zs[1]}')
+    await p.keyboard.press('Escape')   # 地図を閉じる（下の時刻の並びの画素の測定に重ならないように）
     # 同じ名前の点が続いてよいのは，電車とバスの乗換で駅とバス停の記号が違うときだけ（2026-12-09 のユーザーの指示）
     names = await p.locator('.rd-node .rd-node-head').evaluate_all("els => els.map(e => [e.querySelector('.rd-node-text').textContent, [...e.querySelectorAll('.si')].map(x => x.className).join(' ')])")
     if any(a == b for a, b in zip(names, names[1:])):
@@ -356,7 +358,6 @@ async def check_shift_and_map(br, pw, base):
     if await p.locator('.rt-sum, .rd-nowalk').count() or re.search(r'徒歩なしの最良|乗車 \d', await p.inner_text('#rd-body')):
         bad.append('詳細に待ち・乗車・徒歩の合計か徒歩なしの比較が残る')
     # 「検索の結果へ戻る」は，便を選んで進めた詳細（再読み込みの後も）からでも一覧へ戻る
-    await p.keyboard.press('Escape')   # 地図を閉じる
     await p.click('#rd-back')
     await p.wait_for_selector('.rt-j', timeout=20000)
     if not p.url.split('?')[0].endswith('/route.html'):
@@ -384,9 +385,38 @@ async def mid_buttons(p):
     for b in got:
         if not (len(b['kids']) == 3 and b['kids'][0] == b['kids'][2] == 'svg' and re.fullmatch(r'span\d+', b['kids'][1])
                 and b['top'][0] < b['top'][1] < b['top'][2] and max(abs(x - b['col']) for x in b['cx']) < 1.0 and re.fullmatch(r'途中\d+(駅|停留所)', b['label'] or '')
-                and abs(b['off']) < 1.0 and not b['hit'] and b['flip'] == [b['open'], b['open']]):
+                and not b['hit'] and b['flip'] == [b['open'], b['open']]):
             bad.append(f'途中の停留所のボタン: {b}')
-    return {'n': len(got), 'bad': bad}
+    return {'n': len(got), 'bad': bad + await mid_gaps(p)}
+
+
+async def mid_gaps(p):
+    # ボタンと上下の時刻の字形（下線を含む）の間を画素で測る（2026-12-09 のユーザーの指示．近すぎた）．どちらも 6 px 以上あけ，
+    # 閉じているときは上下の差を 2 px 以内にする（上下の時刻の真ん中．位置は数字の高さと下線から計算し，画素の字形とは縁のぼかしの分 1 px 程度違う）．開いているときの下は最初の途中の停留所の時刻
+    import io
+    from PIL import Image
+    out = []
+    for i in range(await p.locator('.rd-mid-btn').count()):
+        b = p.locator('.rd-mid-btn').nth(i)
+        await b.evaluate("e => e.scrollIntoView({ block: 'center' })")
+        top, bot, left, right, dpr, open_ = await b.evaluate("b => { const r = b.getBoundingClientRect(), c = b.closest('.rd-tl').querySelector('.rd-node-time').getBoundingClientRect(); return [r.top, r.bottom, c.left, c.right, devicePixelRatio, b.getAttribute('aria-expanded') === 'true']; }")
+        y0, y1 = max(0.0, top - 150), bot + 150   # 150 px より遠い時刻は十分に離れているとみなす
+        vh = await p.evaluate('innerHeight')
+        im = Image.open(io.BytesIO(await p.screenshot(clip={'x': left, 'y': y0, 'width': right - left, 'height': min(y1, vh) - y0}))).convert('L')
+        w, h = im.size
+        px = im.load()
+        bg = max(px[x, y] for x in range(w) for y in range(h))
+        dark = [max(bg - px[x, y] for x in range(w)) > 80 for y in range(h)]
+        t, bt = int((top - y0) * dpr), int((bot - y0) * dpr + 0.999)
+        above = [y for y in range(0, t) if dark[y]]
+        below = [y for y in range(bt, h) if dark[y]]
+        up = (t - above[-1] - 1) / dpr if above else 150.0
+        down = (below[0] - bt) / dpr if below else 150.0
+        if max(up, down) >= 150:
+            continue
+        if min(up, down) < 6 or (not open_ and abs(up - down) > 2):
+            out.append(f'途中の停留所のボタン {i}（{"開" if open_ else "閉"}）と時刻の字形の間: 上 {up:.1f} px，下 {down:.1f} px')
+    return out
 
 
 async def mid_ink(p):
