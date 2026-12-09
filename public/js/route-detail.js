@@ -75,6 +75,7 @@
   function subHtml(sub) {
     if (sub.type === 'wait') return '<span class="rt-warn">' + esc(t('route.tight')) + '</span>';
     // 徒歩の分はどの根拠（道のり・直線の概算・個別の値）でも「（概算）」とだけ添える（2026-12-08 のユーザーの指示．距離と出典は出さない）
+    if (sub.type === 'move') return esc(t('route.moveStop'));   // 電車とバスの乗換の駅とバス停の間（RouteCommon.timelineNodes）
     if (sub.type === 'walk') return esc(t('route.walkLeg')) + ' ' + sub.leg.minutes + esc(t('route.min')) + esc(t('route.approx'));
     if (sub.type === 'alt') return `<button type="button" class="rt-alt-btn" data-leg="${sub.leg}" aria-expanded="false" title="${esc(t('route.altBtn'))}">${CLOCK_SVG}${esc(t('route.altBtn'))}</button>`;
     const l = sub.leg;
