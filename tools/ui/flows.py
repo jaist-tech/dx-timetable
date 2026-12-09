@@ -17,7 +17,7 @@
 11. 「便をずらす」の欄は 3 本を出し，ずらす時間を 1 時間にすると出る便が変わり，選んだ経路は再読み込みしても同じ．
 12. 見出しのカードの地図のボタンでポップアップの地図を開くと，出発地・目的地のピン（文字 S・G）と，今日の経路では今の位置（推定）の記号と，地図の右下に重ねた今の位置のボタンを出し，再生のバーは無い．
 13. 時刻の並びは同じ停留所の点を 2 つ続けず（電車とバスの乗換は駅とバス停の記号の違う 2 点），乗換の待ちの後に乗る時刻を路線名の行に出す．
-14. 途中の停留所のボタンは時刻の列の中央に △・数・▽ を縦に並べる．
+14. 途中の停留所のボタンは時刻の列の中央に △・数・▽ を縦に並べ，路線名などの行に重ねて，時刻とは重ならない．
     詳細ページの今の位置の印は出発前は出さず，乗っている間は前後の点の間を時計に合わせて下へ動き，到着後は消える．
 15. 停留所名だけの検索では歩行者の経路網（walkgraph.json）を読まず，座標の地点の検索では 1 回だけ読む．
     地図の徒歩の線は道路に沿った折れ線（3 点以上）になる．
@@ -305,6 +305,7 @@ async def check_shift_and_map(br, pw, base):
     walks = await p.locator('.rd-sub-walk').all_inner_texts()
     if any(not re.fullmatch(r'徒歩 \d+分（概算）', w.strip()) for w in walks):
         bad.append('徒歩の行が「徒歩 n分（概算）」でない: ' + ' / '.join(walks))
+    bad += (await mid_buttons(p))['bad']   # 待った後に出る時刻の行がある詳細で，途中の停留所のボタンが時刻と重ならない
     # 1 時間ずらして選んだ経路は乗換で待つため，待ちの後に乗る時刻を出す
     if not await p.locator('.rd-node-sub > .rd-dep-time').count():
         bad.append('ずらして待ちのある経路で，待ちの後に乗る時刻が無い')
@@ -313,6 +314,24 @@ async def check_shift_and_map(br, pw, base):
         bad.append('詳細に待ち・乗車・徒歩の合計か徒歩なしの比較が残る')
     await c.close()
     return bad
+
+
+async def mid_buttons(p):
+    # 途中の停留所のボタン: 時刻の列の中央に △・数・▽ を上から縦に並べ，路線名などの行に重ねて行の高さを増やさず，
+    # 時刻（点の時刻・待った後に出る時刻・途中の停留所の時刻）とは重ならない（2026-12-09 のユーザーの指示）
+    got = await p.evaluate("""() => { const boxes = [...document.querySelectorAll('.rd-node-time, .rd-dep-time')].map(e => { const r = e.getBoundingClientRect(), q = document.createRange(); q.selectNodeContents(e); const g = q.getBoundingClientRect(); return [g.top, g.bottom, r.left, r.right]; });
+      return [...document.querySelectorAll('.rd-mid-btn')].map(b => {
+        const col = b.closest('.rd-tl').querySelector('.rd-node-time').getBoundingClientRect(), k = [...b.children].map(e => e.getBoundingClientRect()), r = b.getBoundingClientRect(), row = b.parentElement.getBoundingClientRect();
+        return { kids: [...b.children].map(e => e.tagName.toLowerCase() + (e.textContent || '')), cx: k.map(q => q.left + q.width / 2), top: k.map(q => q.top), col: col.left + col.width / 2,
+          label: b.getAttribute('aria-label'), inRow: b.parentElement.classList.contains('rd-node-sub') && Math.abs(r.top - row.top + 3) < 1,
+          hit: boxes.filter(([t, bo, l, ri]) => t < r.bottom && bo > r.top && l < r.right && ri > r.left).length }; }); }""")
+    bad = []
+    for b in got:
+        if not (len(b['kids']) == 3 and b['kids'][0] == b['kids'][2] == 'svg' and re.fullmatch(r'span\d+', b['kids'][1])
+                and b['top'][0] < b['top'][1] < b['top'][2] and max(abs(x - b['col']) for x in b['cx']) < 1.0 and re.fullmatch(r'途中\d+(駅|停留所)', b['label'] or '')
+                and b['inRow'] and not b['hit']):
+            bad.append(f'途中の停留所のボタン: {b}')
+    return {'n': len(got), 'bad': bad}
 
 
 async def check_now_marker(br, pw, base):
@@ -329,14 +348,9 @@ async def check_now_marker(br, pw, base):
     s0 = await p.evaluate(state)
     nodes = s0['nodes']
     # 途中の停留所のボタンは時刻の列に △・数・▽ を上から縦に並べ，左右の中央を時刻の列の中央にそろえる（2026-12-09 のユーザーの指示）
-    mb = await p.evaluate("""() => [...document.querySelectorAll('.rd-mid-btn')].map(b => {
-      const col = b.closest('.rd-tl').querySelector('.rd-node-time').getBoundingClientRect(), k = [...b.children].map(e => e.getBoundingClientRect());
-      return { kids: [...b.children].map(e => e.tagName.toLowerCase() + (e.textContent || '')), cx: k.map(r => r.left + r.width / 2), top: k.map(r => r.top), col: col.left + col.width / 2, label: b.getAttribute('aria-label') }; })""")
-    for b in mb:
-        if not (len(b['kids']) == 3 and b['kids'][0] == b['kids'][2] == 'svg' and re.fullmatch(r'span\d+', b['kids'][1])
-                and b['top'][0] < b['top'][1] < b['top'][2] and max(abs(x - b['col']) for x in b['cx']) < 1.0 and re.fullmatch(r'途中\d+(駅|停留所)', b['label'] or '')):
-            bad.append(f'途中の停留所のボタン: {b}')
-    if not mb:
+    mb = await mid_buttons(p)
+    bad += mb['bad']
+    if not mb['n']:
         bad.append('途中の停留所のボタンが無い')
     if s0['shown'] and nodes[0][0] > 7 * 60 + 55:
         bad.append('出発前に今の位置の印が出る')
