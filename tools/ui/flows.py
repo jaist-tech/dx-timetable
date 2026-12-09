@@ -17,7 +17,7 @@
 11. 「便をずらす」の欄は 3 本を出し，ずらす時間を 1 時間にすると出る便が変わり，選んだ経路は再読み込みしても同じ．
 12. 見出しのカードの地図のボタンでポップアップの地図を開くと，出発地・目的地のピン（文字 S・G）と，今日の経路では今の位置（推定）の記号と，地図の右下に重ねた今の位置のボタンを出し，再生のバーは無い．
 13. 時刻の並びは同じ停留所の点を 2 つ続けず（電車とバスの乗換は駅とバス停の記号の違う 2 点），乗換の待ちの後に乗る時刻を路線名の行に出す．
-14. 途中の停留所のボタンは時刻の列の中央に △・数・▽ を縦に並べ，路線名などの行に重ねて，時刻とは重ならない．
+14. 途中の停留所のボタンは時刻の列の中央に ▲・数・▼ を縦に並べ（開いている間は三角を逆向き），上下の時刻の真ん中に置き，時刻とは重ならない．
     詳細ページの今の位置の印は出発前は出さず，乗っている間は前後の点の間を時計に合わせて下へ動き，到着後は消える．
 15. 停留所名だけの検索では歩行者の経路網（walkgraph.json）を読まず，座標の地点の検索では 1 回だけ読む．
     地図の徒歩の線は道路に沿った折れ線（3 点以上）になる．
@@ -317,19 +317,23 @@ async def check_shift_and_map(br, pw, base):
 
 
 async def mid_buttons(p):
-    # 途中の停留所のボタン: 時刻の列の中央に △・数・▽ を上から縦に並べ，路線名などの行に重ねて行の高さを増やさず，
-    # 時刻（点の時刻・待った後に出る時刻・途中の停留所の時刻）とは重ならない（2026-12-09 のユーザーの指示）
-    got = await p.evaluate("""() => { const boxes = [...document.querySelectorAll('.rd-node-time, .rd-dep-time')].map(e => { const r = e.getBoundingClientRect(), q = document.createRange(); q.selectNodeContents(e); const g = q.getBoundingClientRect(); return [g.top, g.bottom, r.left, r.right]; });
+    # 途中の停留所のボタン: 時刻の列の中央に ▲・数・▼ を上から縦に並べ，上の時刻（点の時刻．待った後に出る時刻があればそれ）と
+    # 下の時刻（次の点の時刻．一覧を開いていれば最初の途中の停留所の時刻）の中心の真ん中に置き，見えている時刻とは重ならない（2026-12-09 のユーザーの指示）
+    got = await p.evaluate("""() => { const vis = e => e.getClientRects().length > 0, c = r => (r.top + r.bottom) / 2;
+      const glyph = e => { const q = document.createRange(); q.selectNodeContents(e); const g = q.getBoundingClientRect(), r = e.getBoundingClientRect(); return [g.top, g.bottom, r.left, r.right]; };
+      const boxes = [...document.querySelectorAll('.rd-node-time, .rd-dep-time, .rd-mid-time')].filter(vis).map(glyph), nodes = [...document.querySelectorAll('.rd-node')];
       return [...document.querySelectorAll('.rd-mid-btn')].map(b => {
-        const col = b.closest('.rd-tl').querySelector('.rd-node-time').getBoundingClientRect(), k = [...b.children].map(e => e.getBoundingClientRect()), r = b.getBoundingClientRect(), row = b.parentElement.getBoundingClientRect();
+        const col = b.closest('.rd-tl').querySelector('.rd-node-time').getBoundingClientRect(), k = [...b.children].map(e => e.getBoundingClientRect()), r = b.getBoundingClientRect();
+        const node = b.closest('.rd-node'), ups = [...node.querySelectorAll('.rd-node-time, .rd-dep-time')], open = b.getAttribute('aria-expanded') === 'true';
+        const low = open ? document.getElementById(b.getAttribute('aria-controls')).querySelector('.rd-mid-time') : nodes[nodes.indexOf(node) + 1].querySelector('.rd-node-time');
         return { kids: [...b.children].map(e => e.tagName.toLowerCase() + (e.textContent || '')), cx: k.map(q => q.left + q.width / 2), top: k.map(q => q.top), col: col.left + col.width / 2,
-          label: b.getAttribute('aria-label'), inRow: b.parentElement.classList.contains('rd-node-sub') && Math.abs(r.top - row.top + 3) < 1,
+          label: b.getAttribute('aria-label'), open, flip: [...b.querySelectorAll('svg')].map(e => getComputedStyle(e).transform !== 'none'), off: c(r) - (c(ups[ups.length - 1].getBoundingClientRect()) + c(low.getBoundingClientRect())) / 2,
           hit: boxes.filter(([t, bo, l, ri]) => t < r.bottom && bo > r.top && l < r.right && ri > r.left).length }; }); }""")
     bad = []
     for b in got:
         if not (len(b['kids']) == 3 and b['kids'][0] == b['kids'][2] == 'svg' and re.fullmatch(r'span\d+', b['kids'][1])
                 and b['top'][0] < b['top'][1] < b['top'][2] and max(abs(x - b['col']) for x in b['cx']) < 1.0 and re.fullmatch(r'途中\d+(駅|停留所)', b['label'] or '')
-                and b['inRow'] and not b['hit']):
+                and abs(b['off']) < 1.0 and not b['hit'] and b['flip'] == [b['open'], b['open']]):
             bad.append(f'途中の停留所のボタン: {b}')
     return {'n': len(got), 'bad': bad}
 
@@ -352,6 +356,11 @@ async def check_now_marker(br, pw, base):
     bad += mb['bad']
     if not mb['n']:
         bad.append('途中の停留所のボタンが無い')
+    await p.locator('.rd-mid-btn').first.click()   # 開いた後は上の時刻と最初の途中の停留所の時刻の真ん中
+    await p.wait_for_timeout(300)
+    bad += (await mid_buttons(p))['bad']
+    await p.locator('.rd-mid-btn').first.click()
+    await p.wait_for_timeout(300)
     if s0['shown'] and nodes[0][0] > 7 * 60 + 55:
         bad.append('出発前に今の位置の印が出る')
     now = 7 * 60 + 55
@@ -364,6 +373,13 @@ async def check_now_marker(br, pw, base):
         ys.append(st['y'] if st['shown'] else None)
     if None in ys or not (nodes[0][2] < ys[0] < ys[1] < nodes[1][2]):
         bad.append(f'乗っている間の今の位置の印: {ys}（前後の点 {nodes[0][2]:.0f}・{nodes[1][2]:.0f}）')
+    # 開閉で並びが変わったときは，移動の効果を待たずにすぐ正しい位置へ置く（2026-12-09 のユーザーの指示）
+    if await p.locator('.rd-mid-btn').count():
+        await p.locator('.rd-mid-btn').first.click()
+        lag = await p.evaluate("() => new Promise(ok => requestAnimationFrame(() => { const mk = document.querySelector('.rd-now'); ok([parseFloat(mk.style.top), mk.getBoundingClientRect().top + mk.offsetHeight / 2 - mk.parentElement.getBoundingClientRect().top]); }))")
+        if abs(lag[0] - lag[1]) > 1:
+            bad.append(f'開いた直後の今の位置の印が正しい位置に無い: 置く位置 {lag[0]:.1f}，描いた位置 {lag[1]:.1f}')
+        await p.locator('.rd-mid-btn').first.click()
     await p.clock.fast_forward(int((nodes[-1][0] - now) * 60000) + 71000)
     if (await p.evaluate(state))['shown']:
         bad.append('到着後も今の位置の印が出る')
