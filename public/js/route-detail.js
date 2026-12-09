@@ -62,9 +62,9 @@
   // 停留所ごとに点を置き，点の間の線を区間の種類で描き分ける（電車は線路，バスは道路，徒歩は点線．同じ停留所での待ちは点 1 つで線を引かない）．
   // 停留所の名前の横には駅・バス停・施設などの記号（stop-icons.js）を付ける．
   // 途中の停留所は「途中 n 駅」のボタンで開く．乗換の停留所から乗る行には「後の便」のボタンを置く．
-  // 途中の停留所の数の上下の三角（△・▽．字体によらず同じ形にするため記号で描く）
-  const TRI_UP = '<svg class="rd-tri" viewBox="0 0 12 10" width="11" height="9" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="M6 1.2L10.8 8.8H1.2Z"/></svg>';
-  const TRI_DOWN = '<svg class="rd-tri" viewBox="0 0 12 10" width="11" height="9" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="M6 8.8L10.8 1.2H1.2Z"/></svg>';
+  // 途中の停留所の数の上下の三角（字体によらず同じ形にするため記号で描く．小さくても形が分かるよう塗る）
+  const TRI_UP = '<svg class="rd-tri" viewBox="0 0 8 5" width="8" height="5" fill="currentColor" aria-hidden="true"><path d="M4 0L8 5H0Z"/></svg>';
+  const TRI_DOWN = '<svg class="rd-tri" viewBox="0 0 8 5" width="8" height="5" fill="currentColor" aria-hidden="true"><path d="M4 5L8 0H0Z"/></svg>';
   // 出発地・目的地（座標）の記号: 現在地，名前の付いた地点（JAIST MAP の施設など），名前の無い座標
   function endKind(side) {
     const v = state[side];
@@ -88,7 +88,11 @@
     const f = Planner.fmtTime;
     let h = '<div class="rd-tl">';
     const nodes = RouteCommon.timelineNodes(j.legs, { from: endKind('from'), to: endKind('to') }, stopKinds);
-    for (const n of nodes) {
+    nodes.forEach((n, ni) => {
+      // 途中の停留所の開閉のボタン（時刻の列の「△ 数 ▽」）と，開く一覧の id
+      const mids = n.mid ? n.mid.stops.slice(1, -1) : [], midId = 'rd-mid-' + ni;
+      const midLabel = n.mid ? t(n.mid.kind === 'train' ? 'route.midTrain' : 'route.midBus', { n: mids.length }) : '';
+      const midBtn = n.mid ? `<button type="button" class="rd-mid-btn" aria-expanded="false" aria-controls="${midId}" aria-label="${esc(midLabel)}" title="${esc(midLabel)}">${TRI_UP}<span class="rd-mid-n">${mids.length}</span>${TRI_DOWN}</button>` : '';
       // 線は区間ごとに 1 本の要素（rd-seg）で描き，乗る点と途中の停留所の行をまたいでも枕木や破線の間隔が途切れないようにする
       if (n.line) h += `<div class="rd-seg rd-ln-${n.line}">`;
       // data-t・data-dep は今の位置の印に使う着・発の時刻（分）
@@ -97,25 +101,26 @@
         + `<span class="rd-node-time" aria-label="${esc(f(n.time) + ' ' + t(n.lab))}">${f(n.time)}</span></div>`   // 発・着は画面に出さない（2026-12-08 のユーザーの指示）．読み上げには付ける
         + (() => {
           // 待ってから出る時刻は，待ちの次の行（乗る路線名・徒歩）の左の時刻の列に置く
-          let afterWait = false;
-          return n.subs.map(x => {
+          // 途中の停留所のボタンは，時刻の列が空いている最初の行（路線名の行．待った後に出る時刻があればその次の行）の時刻の列に重ね，
+          // 行の高さを増やさない（2026-12-09 のユーザーの指示．それまでは路線名の下に別の行を取っていた）
+          let afterWait = false, midDone = !n.mid;
+          const rows = n.subs.map(x => {
             if (x.type === 'wait') { afterWait = true; return x.tight ? `<div class="rd-node-sub rd-sub-wait">${subHtml(x)}</div>` : ''; }
             const dep = n.dep !== null && afterWait
               ? `<span class="rd-dep-time" aria-label="${esc(f(n.dep) + ' ' + t('trip.dep'))}">${f(n.dep)}</span>` : '';
             afterWait = false;
-            return `<div class="rd-node-sub rd-sub-${x.type}">${dep}${subHtml(x)}</div>`;
+            const btn = !midDone && !dep ? midBtn : '';
+            if (btn) midDone = true;
+            return `<div class="rd-node-sub rd-sub-${x.type}${btn ? ' rd-has-mid' : ''}">${btn}${dep}${subHtml(x)}</div>`;
           }).join('');
+          return rows + (midDone ? '' : `<div class="rd-node-sub rd-has-mid rd-sub-midonly">${midBtn}</div>`);
         })() + '</div>';
       if (n.mid) {
-        const mids = n.mid.stops.slice(1, -1);
-        const label = t(n.mid.kind === 'train' ? 'route.midTrain' : 'route.midBus', { n: mids.length });
-        // 途中の停留所の数は時刻の列に「△ 数 ▽」と縦に並べる（2026-12-09 のユーザーの指示．それまでは名前の列の「> 途中n停留所」のボタン）．
-        // 押すと開閉し，読み上げと tooltip は「途中n停留所」
-        h += `<div class="rd-mid"><button type="button" class="rd-mid-btn" aria-expanded="false" aria-label="${esc(label)}" title="${esc(label)}">${TRI_UP}<span class="rd-mid-n">${mids.length}</span>${TRI_DOWN}</button>`
-          + `<div class="rd-mid-list" hidden>${mids.map(s => `<div class="rd-mid-stop" data-t="${s.time}"><span class="rd-mid-dot"></span><span class="rd-mid-name">${esc(tStop(s.name))}</span><span class="rd-mid-time">${f(s.time)}</span></div>`).join('')}</div></div>`;
+        // 途中の停留所の一覧（閉じている間は高さを取らない）
+        h += `<div class="rd-mid" id="${midId}" hidden><div class="rd-mid-list">${mids.map(s => `<div class="rd-mid-stop" data-t="${s.time}"><span class="rd-mid-dot"></span><span class="rd-mid-name">${esc(tStop(s.name))}</span><span class="rd-mid-time">${f(s.time)}</span></div>`).join('')}</div></div>`;
       }
       if (n.line) h += '</div>';
-    }
+    });
     // 今の位置の印は下向きの三角（進む向きが分かるように．2026-12-09 のユーザーの指示）
     h += `<span class="rd-now" hidden role="img" aria-label="${esc(t('route.nowPos'))}" title="${esc(t('route.nowPos'))}"><svg viewBox="0 0 18 16" width="18" height="16" aria-hidden="true"><path d="M2 2.5H16L9 14Z"/></svg></span></div>`;
     // 時刻の並びの下の待ち・乗車・徒歩の合計と「徒歩なしの最良より n 分速い」は出さない（2026-12-09 のユーザーの指示）
@@ -123,7 +128,7 @@
   }
   // 途中の停留所の開閉
   function toggleMid(b) {
-    const list = b.nextElementSibling, open = list.hidden;
+    const list = document.getElementById(b.getAttribute('aria-controls')), open = list.hidden;
     list.hidden = !open;
     b.setAttribute('aria-expanded', String(open));
   }
@@ -153,7 +158,7 @@
     const tl = $('rd-body') && $('rd-body').querySelector('.rd-tl'), mk = tl && tl.querySelector('.rd-now');
     if (!mk) return;
     const top = tl.getBoundingClientRect().top, pts = [];
-    tl.querySelectorAll('.rd-node > .rd-dot, .rd-mid-list:not([hidden]) .rd-mid-dot').forEach(d => {
+    tl.querySelectorAll('.rd-node > .rd-dot, .rd-mid:not([hidden]) .rd-mid-dot').forEach(d => {
       const host = d.parentElement, r = d.getBoundingClientRect(), y = r.top + r.height / 2 - top;
       pts.push([+host.dataset.t, y]);
       if (host.dataset.dep) pts.push([+host.dataset.dep, y]);
