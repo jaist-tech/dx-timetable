@@ -277,6 +277,14 @@ async def check_shift_and_map(br, pw, base):
     names = await p.locator('.rd-node .rd-node-head').evaluate_all("els => els.map(e => [e.querySelector('.rd-node-text').textContent, [...e.querySelectorAll('.si')].map(x => x.className).join(' ')])")
     if any(a == b for a, b in zip(names, names[1:])):
         bad.append('同じ停留所の点が 2 つ続く: ' + ' / '.join(n for n, _ in names))
+    # 徒歩の文は路線名と同じ色で，徒歩の点線はオレンジ（2026-12-09 のユーザーの指示）．開いた経路に徒歩が無くても測れるよう，見えない見本の行で比べる
+    cols = await p.evaluate("""() => {
+      const box = document.querySelector('#rd-body'), mk = cls => { const d = document.createElement('div'); d.className = cls; d.style.visibility = 'hidden'; d.textContent = 'x'; box.appendChild(d); return d; };
+      const ds = ['rd-node-sub rd-sub-route', 'rd-node-sub rd-sub-walk', 'rd-node-sub rd-sub-move', 'rd-seg rd-ln-walk'].map(mk);
+      const out = ds.slice(0, 3).map(d => getComputedStyle(d).color).concat([getComputedStyle(ds[3], '::before').backgroundImage]);
+      ds.forEach(d => d.remove()); return out; }""")
+    if not (cols[0] == cols[1] == cols[2]) or 'rgb(230, 81, 0)' not in cols[3]:
+        bad.append(f'徒歩の文の色 {cols[1]}・{cols[2]}（路線名 {cols[0]}），点線 {cols[3][:60]}')
     # 駅とバス停の間の線に添える文は「徒歩」だけ（2026-12-09 のユーザーの指示）
     moves = await p.locator('.rd-sub-move').all_inner_texts()
     if any(m.strip() != '徒歩' for m in moves):
