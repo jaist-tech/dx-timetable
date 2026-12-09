@@ -29,7 +29,7 @@
       'route.why.window': '指定の時刻から 3 時間以内に便が無いため，範囲を広げて表示しています（最も近い便は ${t}）．',
       'route.count': '${n} 件の候補のうち上位 ${m} 件', 'route.countDay': 'この日の経路 ${n} 件', 'route.countDayNow': 'この日の経路 ${n} 件（${t} 以降は ${m} 件）', 'route.transfers': '乗換${n}回', 'route.direct': '直通',
       'route.basis.road': '道のり約 ${m} m（OSM の歩行者の道）', 'route.basis.approx': '直線距離からの概算 約 ${m} m', 'route.basis.fixed': '個別に決めた値',
-      'route.walkLeg': '徒歩', 'route.waitMin': '待ち${n}分', 'route.tight': '乗り遅れに注意',
+      'route.walkLeg': '徒歩', 'route.waitMin': '待ち${n}分', 'route.tight': '乗り遅れに注意', 'route.moveStop': '徒歩（駅とバス停の間）',
       'route.best': '最上位', 'route.min': '分', 'route.approx': '（概算）', 'route.yen': '円',
       'route.dayErr': 'この日のダイヤを読み込めませんでした',
       'route.here': '現在地', 'route.hereLabel': '現在地', 'route.pinSub': 'J-MAP', 'route.hereWait': '現在地を取得中…',
@@ -71,7 +71,7 @@
       'route.why.window': 'No service within 3 hours of your time, so the search range was widened (nearest: ${t}).',
       'route.count': 'Top ${m} of ${n} candidates', 'route.countDay': '${n} routes on this day', 'route.countDayNow': '${n} routes on this day (${m} from ${t})', 'route.transfers': '${n} transfer(s)', 'route.direct': 'Direct',
       'route.basis.road': 'about ${m} m on OSM walking paths', 'route.basis.approx': 'estimated from straight-line distance, about ${m} m', 'route.basis.fixed': 'set individually',
-      'route.walkLeg': 'Walk', 'route.waitMin': 'Wait ${n} min', 'route.tight': 'Tight connection',
+      'route.walkLeg': 'Walk', 'route.waitMin': 'Wait ${n} min', 'route.tight': 'Tight connection', 'route.moveStop': 'Walk (between station and bus stop)',
       'route.best': 'Top', 'route.min': 'min', 'route.approx': ' (approx.)', 'route.yen': 'JPY',
       'route.dayErr': 'Could not load the timetable for this day',
       'route.here': 'My location', 'route.hereLabel': 'My location', 'route.pinSub': 'J-MAP', 'route.hereWait': 'Getting your location…',
@@ -298,9 +298,11 @@
   //   ends: { from, to } 出発地・目的地（座標）の記号の種類（here・place・point．停留所なら null）
   //   stopKinds: 停留所名 → 種類（bus・train）の集合．徒歩で始まる・終わる停留所の記号に使う
   // 点: { name, time（分）, lab（'trip.dep' | 'trip.arr'）, kinds（記号の種類）, tag（乗車・降車の訳語キー）, subs, line, mid }
-  //   subs: 添え書き [{ type: 'route', leg } | { type: 'alt', leg: 後の便を選ぶ乗車の番号 } | { type: 'walk', leg } | { type: 'wait', min, transfer, tight }]
+  //   subs: 添え書き [{ type: 'route', leg } | { type: 'alt', leg: 後の便を選ぶ乗車の番号 } | { type: 'walk', leg } | { type: 'move' }（駅とバス停の間）| { type: 'wait', min, transfer, tight }]
   //   line: 次の点までの線（bus・train・walk・wait．最後の点は null），mid: 途中の停留所を持つ乗車の区間
   // 乗る停留所と降りる停留所の記号は乗る区間の種類にし，「小松駅」のバス停と駅を分ける
+  // 電車とバスの乗換は，同じ名前でも駅とバス停を別の点にし，間を徒歩の線（move）でつなぐ（2026-12-09 のユーザーの指示．
+  // 駅と同じ名前のバス停が乗換に十分なほど近いとは限らないため．探索は同じ名前の 1 地点のまま routes.json の乗換の分を使い，地図・便検索タブは変えない）
   function timelineNodes(legs, ends, stopKinds) {
     const L = legs, nodes = [], E = ends || {};
     const tripIdx = L.map((l, k) => (l.type === 'trip' ? k : -1)).filter(k => k >= 0);
@@ -315,7 +317,14 @@
       else {
         start = nodes[nodes.length - 1];
         const w = l.dep - prev.arr;
-        if (w > 0) {
+        if (prev.type === 'trip' && l.type === 'trip' && prev.kind !== l.kind) {
+          // 電車とバスの乗換: 着いた点（降りた区間の種類の記号）から徒歩の線で，乗る区間の種類の記号の点へつなぐ．出る時刻は次の点の時刻
+          start.subs.push({ type: 'move' });
+          if (w <= 3) start.subs.push({ type: 'wait', min: w, transfer: true, tight: true });
+          start.line = 'walk';
+          start = node(l.from, l.dep, 'trip.dep');
+          nodes.push(start);
+        } else if (w > 0) {
           // 同じ停留所で待つ: 点は 1 つのまま，着いた時刻の下に待ちの時間を書き，出る時刻は次の区間の行に置く．
           // 点と点を結ぶ線は移動だけを表す（待ちを 2 点と破線で描かない．2026-12-08 のユーザーの指示）
           start.subs.push({ type: 'wait', min: w, transfer: tripIdx.some(i => i < k), tight: w <= 3 && prev.type === 'trip' && l.type === 'trip' });
@@ -323,7 +332,7 @@
         } else if (l.type === 'trip') start.lab = 'trip.dep';
       }
       if (l.type === 'trip') {
-        // 記号は着いた区間と乗る区間の種類を合わせる（小松駅でバスから電車に乗り換えるとバス停と駅の 2 つ）
+        // 記号は着いた区間と乗る区間の種類を合わせる（電車とバスの乗換は上で点を分けるため，ここで合わさるのはバス同士・電車同士）
         if (!endKinds(l.from).length) start.kinds = [...new Set([...start.kinds, l.kind])];
         start.subs.push({ type: 'route', leg: l });
         // 乗換の停留所から乗る点には，前の乗車の後の便を選ぶボタンを置く（前が徒歩なら，その前の乗車）

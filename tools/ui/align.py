@@ -312,6 +312,26 @@ async def main():
                 out.append((f'詳細 {lang} {w}px', '1 行の部品', '-', 0.0, ''))
             await p.set_viewport_size({'width': 412, 'height': 839})
         await p.evaluate("localStorage.setItem('lang', 'ja')")
+        # 待ちの後に乗る時刻は同じ種類の乗換（バス同士・電車同士・歩いて着いた停留所）にだけ出る．電車とバスの乗換は駅とバス停の 2 点に
+        # 分けて出る時刻を次の点に置くため（2026-12-09），2 行目の経路に無ければ，出る経路を一覧の先頭から探して測る
+        dep_item = [x for x in DETAIL if x[0] == '待ちの後に乗る時刻']
+        if not await p.locator(dep_item[0][1]).count():
+            out[:] = [o for o in out if not (o[0] == '詳細' and o[1] == '待ちの後に乗る時刻')]
+            await p.goto(base + 'route.html?from=JAIST&to=' + urllib.parse.quote('金沢駅') + '&depart=06:30')
+            await p.wait_for_selector('.rt-j', timeout=30000)
+            n_rows, hit = await p.locator('.rt-j a.rt-jlink').count(), False
+            for i in range(n_rows):
+                await p.locator('.rt-j a.rt-jlink').nth(i).click()
+                await p.wait_for_selector('.rd-head', timeout=30000)
+                if await p.locator(dep_item[0][1]).count():
+                    await p.add_style_tag(content=CSS + a.css + '.rd-seg::before{visibility:hidden!important}')
+                    await p.evaluate('document.fonts.ready.then(() => 0)')
+                    await run_checks(p, dep_item, a.tol, out, '詳細')
+                    hit = True
+                    break
+                await p.go_back(); await p.wait_for_selector('.rt-j', timeout=30000)
+            if not hit:
+                out.append(('詳細', '待ちの後に乗る時刻', '-', None, f'一覧の 1 ページ目（{n_rows} 件）に出る経路が無い'))
         # 折り返しの検査（経路検索のページ．地点の一覧・日時・詳細設定・設定の一覧を開いた状態で．日本語と英語）
         for lang, w in (('ja', 412), ('ja', 320), ('en', 412), ('en', 320)):
             await p.evaluate(f"localStorage.setItem('lang', '{lang}')")

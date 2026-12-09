@@ -16,7 +16,7 @@
 10. 一覧の行と詳細の見出しの添え書きは所要時間・乗換回数・運賃だけ（乗車・降車の徒歩を書かない）．
 11. 「便をずらす」の欄は 3 本を出し，ずらす時間を 1 時間にすると出る便が変わり，選んだ経路は再読み込みしても同じ．
 12. 見出しのカードの地図のボタンでポップアップの地図を開くと，出発地・目的地のピンと，今日の経路では今の位置（推定）の記号と，地図の右下に重ねた今の位置のボタンを出し，再生のバーは無い．
-13. 時刻の並びは同じ停留所の点を 2 つ続けず，乗換の待ちの後に乗る時刻を路線名の行に出す．
+13. 時刻の並びは同じ停留所の点を 2 つ続けず（電車とバスの乗換は駅とバス停の記号の違う 2 点），乗換の待ちの後に乗る時刻を路線名の行に出す．
 14. 停留所名だけの検索では歩行者の経路網（walkgraph.json）を読まず，座標の地点の検索では 1 回だけ読む．
     地図の徒歩の線は道路に沿った折れ線（3 点以上）になる．
 
@@ -273,9 +273,13 @@ async def check_shift_and_map(br, pw, base):
     bar = await p.locator('.jm-pop .jm-play, .jm-pop .jm-slider, .jm-pop .jm-livenote').count()
     if pins != 2 or live != 1 or bar:
         bad.append(f'地図: ピン {pins}，右下の今の位置のボタン {live}，再生のバーなど {bar}')
-    names = await p.locator('.rd-node .rd-node-text').all_inner_texts()
+    # 同じ名前の点が続いてよいのは，電車とバスの乗換で駅とバス停の記号が違うときだけ（2026-12-09 のユーザーの指示）
+    names = await p.locator('.rd-node .rd-node-head').evaluate_all("els => els.map(e => [e.querySelector('.rd-node-text').textContent, [...e.querySelectorAll('.si')].map(x => x.className).join(' ')])")
     if any(a == b for a, b in zip(names, names[1:])):
-        bad.append('同じ停留所の点が 2 つ続く: ' + ' / '.join(names))
+        bad.append('同じ停留所の点が 2 つ続く: ' + ' / '.join(n for n, _ in names))
+    moves = await p.locator('.rd-sub-move').all_inner_texts()
+    if any(m.strip() != '徒歩（駅とバス停の間）' for m in moves):
+        bad.append('駅とバス停の間の行: ' + ' / '.join(moves))
     subs = await p.locator('.rd-node-sub').all_inner_texts()
     if any(re.search(r'分待|待ち\s*\d|Wait \d|min wait', s) for s in subs):
         bad.append('待ちの分の行が残る: ' + ' / '.join(s for s in subs if '待' in s))
