@@ -254,6 +254,10 @@
    上下は上の時刻と下の時刻の真ん中（route-detail.js の placeMid が top に中心の位置を書く．書く前は点の上下の中央の少し下） */
 .rd-mid-btn{position:absolute;left:calc(var(--rd-tw) / 2 - 12px);top:calc(50% + 13px);transform:translateY(-50%);width:24px;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;gap:1px;padding:3px 0;border:1px solid var(--border);border-radius:12px;background:var(--bg);color:var(--text-secondary);font-size:.7rem;font-weight:600;line-height:1;cursor:pointer;font-variant-numeric:tabular-nums}
 .rd-mid-btn svg{display:block;flex-shrink:0}
+/* 数の箱を数字の字形（大文字の高さから基準線まで）に切り詰め，上下の三角との間隔をそろえる．切り詰めの無いブラウザでは行の箱の下寄りに字形が来るため 1px 上げる（2026-12-09 のユーザーの指示） */
+.rd-mid-n{display:block;margin:1.5px 0}
+@supports (text-box:trim-both cap alphabetic){.rd-mid-n{text-box:trim-both cap alphabetic}}
+@supports not (text-box:trim-both cap alphabetic){.rd-mid-n{position:relative;top:-1px;margin:0}}
 .rd-mid-btn[aria-expanded="true"]{color:var(--primary);border-color:var(--primary)}
 /* 閉じている間は外向き（▲ 数 ▼．開く），開いている間は内向き（▼ 数 ▲．たたむ）にする（2026-12-09 のユーザーの指示） */
 .rd-mid-btn[aria-expanded="true"] svg{transform:rotate(180deg)}

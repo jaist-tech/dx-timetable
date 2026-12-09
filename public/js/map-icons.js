@@ -17,27 +17,28 @@ const MapIcons = (function () {
   }
 
   // 走行中の乗り物（電車区間は電車，バス区間は呼び出し側の既存のバス画像）
-  function train(color, size) {
-    const s = size || 38;
+  // moving: true は移動中（影と明るさの強弱），false は止まっている．省略は便検索タブの選択中の印（map.css の bus-icon-selected）
+  function train(color, size, moving) {
+    const s = size || 38, cls = moving === undefined ? ' bus-icon-selected' : moving ? ' mi-moving' : '';
     return L.divIcon({
       html: `<div class="mi-vehicle" style="background:${color};width:${s}px;height:${s}px">${glyph(TRAIN, Math.round(s * .62))}</div>`,
-      className: 'mi-wrap bus-icon-selected', iconSize: [s, s], iconAnchor: [s / 2, s / 2],
+      className: 'mi-wrap' + cls, iconSize: [s, s], iconAnchor: [s / 2, s / 2],
     });
   }
   const PERSON = '<circle cx="12" cy="5" r="1"/><path d="m9 20 3-6 3 6"/><path d="m6 8 6 2 6-2"/><path d="M12 10v4"/>';
-  function bus(color, size) {
+  function bus(color, size, moving) {
     const s = size || 38;
     return L.divIcon({
       html: `<div class="mi-vehicle" style="background:${color};width:${s}px;height:${s}px">${glyph(BUS, Math.round(s * .62))}</div>`,
-      className: 'mi-wrap', iconSize: [s, s], iconAnchor: [s / 2, s / 2],
+      className: 'mi-wrap' + (moving ? ' mi-moving' : ''), iconSize: [s, s], iconAnchor: [s / 2, s / 2],
     });
   }
-  // 人: 歩いている間は上下に揺れ（moving），待機中は止まる
+  // 人: 歩いている間（moving）は影と明るさが強弱し，待機中は止まる
   function person(moving, size) {
     const s = size || 32;
     return L.divIcon({
-      html: `<div class="mi-vehicle mi-person${moving ? ' mi-walk' : ''}" style="background:#E65100;width:${s}px;height:${s}px">${glyph(PERSON, Math.round(s * .66))}</div>`,
-      className: 'mi-wrap', iconSize: [s, s], iconAnchor: [s / 2, s / 2],
+      html: `<div class="mi-vehicle mi-person" style="background:#E65100;width:${s}px;height:${s}px">${glyph(PERSON, Math.round(s * .66))}</div>`,
+      className: 'mi-wrap' + (moving ? ' mi-moving' : ''), iconSize: [s, s], iconAnchor: [s / 2, s / 2],
     });
   }
   return { stop, train, bus, person };
