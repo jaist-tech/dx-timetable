@@ -62,8 +62,8 @@
   // 停留所の名前の横には駅・バス停・施設などの記号（stop-icons.js）を付ける．
   // 途中の停留所は「途中 n 駅」のボタンで開く．乗換の停留所から乗る行には「後の便」のボタンを置く．
   // 途中の停留所の数の上下の三角（字体によらず同じ形にするため記号で描く．小さくても形が分かるよう塗る）
-  const TRI_UP = '<svg class="rd-tri" viewBox="0 0 8 5" width="8" height="5" fill="currentColor" aria-hidden="true"><path d="M4 0L8 5H0Z"/></svg>';
-  const TRI_DOWN = '<svg class="rd-tri" viewBox="0 0 8 5" width="8" height="5" fill="currentColor" aria-hidden="true"><path d="M4 5L8 0H0Z"/></svg>';
+  const TRI_UP = '<svg class="rd-tri" viewBox="0 0 10 6" width="10" height="6" fill="currentColor" aria-hidden="true"><path d="M5 0L10 6H0Z"/></svg>';
+  const TRI_DOWN = '<svg class="rd-tri" viewBox="0 0 10 6" width="10" height="6" fill="currentColor" aria-hidden="true"><path d="M5 6L10 0H0Z"/></svg>';
   // 出発地・目的地（座標）の記号: 現在地，名前の付いた地点（JAIST MAP の施設など），名前の無い座標
   function endKind(side) {
     const v = state[side];
@@ -152,8 +152,10 @@
     if (nowObs) nowObs.disconnect();
     if (typeof ResizeObserver === 'function') { nowObs = new ResizeObserver(() => { placeMid(); placeNow(false); }); nowObs.observe($('rd-body').querySelector('.rd-tl')); }
   }
-  // 途中の停留所のボタン（時刻の列の「▲ 数 ▼」）は，上の時刻（点の時刻．待った後に出る時刻があればそれ）と下の時刻（次の点の時刻．
-  // 一覧を開いていれば最初の途中の停留所の時刻）の中心の真ん中に置く（2026-12-09 のユーザーの指示）
+  // 途中の停留所のボタン（時刻の列の「▲ 数 ▼」）は，閉じているときの上の時刻（点の時刻．待った後に出る時刻があればそれ）と
+  // 下の時刻（次の点の時刻）の中心の真ん中に置く（2026-12-09 のユーザーの指示）．開いている間も同じ位置に置き（開閉でボタンが動かないように．
+  // 2026-12-09 のユーザーの指示），開いた一覧はボタンの下から始める．閉じているときの次の点の位置は，開いた一覧の高さを引いて求める．
+  // ボタンの上端は画面の整数の px にそろえる（端末の倍率で数と三角の描く位置の丸め方が違い，数が上下に約 1 px ずれるため）
   function placeMid() {
     const tl = $('rd-body') && $('rd-body').querySelector('.rd-tl');
     if (!tl) return;
@@ -161,10 +163,16 @@
     tl.querySelectorAll('.rd-mid-btn').forEach(b => {
       const node = b.parentElement, list = document.getElementById(b.getAttribute('aria-controls'));
       const ups = node.querySelectorAll('.rd-node-time, .rd-dep-time'), up = ups[ups.length - 1];
-      const next = nodes[nodes.indexOf(node) + 1], low = list && !list.hidden ? list.querySelector('.rd-mid-time') : next && next.querySelector('.rd-node-time');
-      if (up && low) b.style.top = ((mid(up) + mid(low)) / 2 - node.getBoundingClientRect().top).toFixed(1) + 'px';
+      const next = nodes[nodes.indexOf(node) + 1], low = next && next.querySelector('.rd-node-time');
+      if (!up || !low) return;
+      const open = list && !list.hidden, nr = node.getBoundingClientRect(), h = b.getBoundingClientRect().height;
+      const lowY = mid(low) - (open ? list.getBoundingClientRect().height : 0);
+      const top = Math.round((mid(up) + lowY) / 2 - h / 2);
+      b.style.top = (top - nr.top).toFixed(2) + 'px';
+      if (open) list.style.paddingTop = Math.max(0, top + h + MID_GAP - nr.bottom).toFixed(2) + 'px';
     });
   }
+  const MID_GAP = 4;   // 開いた一覧の最初の途中の停留所の行とボタンの下端の間（px）
   // 時刻の並びの今の位置の印（2026-12-09 のユーザーの指示）．今日（日をまたぐ便は前日）の経路の出発から到着までの間だけ出し，
   // 停留所の点（着・発）と開いた途中の停留所の時刻の間に比例して置く（RouteCommon.progressY）．10 秒ごとに動かす
   let nowObs = null;
@@ -188,46 +196,25 @@
   }
 
   // 乗換の停留所から先の後の便を 5 件まで出し，選ぶと経路を入れ替える（URL の j も書き換える）
-  // ---- 便をずらす（2026-12-08 のユーザーの指示．旧「後の便」）----
-  // 乗換の停留所で降りた後に乗る便を，最速の便とその後の 2 本から選ぶ．降りた停留所で過ごす時間（店に入るなど）を
-  // 15 分刻みで指定すると，降りた時刻からその時間をずらした以降の 3 本を出す（Planner.alternatives の shiftMin）．
-  // ずらす時間は乗換ごとにこのページの中だけで覚える（URL には選んだ経路だけを入れる）
-  const ALT_COUNT = 3, SHIFT_STEP = 15, SHIFT_MAX = 6 * 60;
-  const shiftByLeg = new Map();
-  const MINUS_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg>';
-  const PLUS_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg>';
-  function shiftText(m) {
-    if (!m) return t('route.shiftNone');
-    const h = Math.floor(m / 60), mm = m % 60;
-    return '+' + (currentLang === 'ja' ? (h ? h + '時間' : '') + (mm ? mm + '分' : '') : [h ? h + ' h' : '', mm ? mm + ' min' : ''].filter(Boolean).join(' '));
-  }
-  function renderAlts(el, k, focusD) {
-    const s = shiftByLeg.get(k) || 0;
-    const alts = Planner.alternatives(net, q, journey, k, ALT_COUNT, s);
-    const step = (d, svg, key, off) => `<button type="button" class="rt-shift-btn" data-d="${d}" aria-label="${esc(t(key))}" title="${esc(t(key))}"${off ? ' disabled' : ''}>${svg}</button>`;
-    el.innerHTML = `<div class="rt-shift"><span class="rt-shift-label">${esc(t('route.shift'))}</span>${step(-SHIFT_STEP, MINUS_SVG, 'route.shiftLess', s <= 0)}`
-      + `<span class="rt-shift-val" aria-live="polite">${esc(shiftText(s))}</span>${step(SHIFT_STEP, PLUS_SVG, 'route.shiftMore', s >= SHIFT_MAX)}</div>`
-      // ずらすときは何時以降の便かを出す（15 分ずらしても次の便が同じなら候補は変わらないため，変わらない理由が分かるようにする）
-      + `<div class="rt-shift-from">${s ? esc(t('route.shiftFrom', { time: Planner.fmtTime(journey.legs[k].arr + s) })) : ''}</div>`
-      + (alts.length ? alts.map((a, n) => {
-        const tag = n === 0 && s === 0 ? `<span class="rt-alt-tag">${esc(t('route.fastest'))}</span>` : '';
-        const dep = Planner.fmtTime((a.legs.slice(k + 1).find(x => x.type === 'trip') || a.legs[k + 1]).dep);
-        // 乗る時刻 → 着く時刻（一覧の行と同じ形）
-        return `<button type="button" class="rt-alt" data-n="${n}"${a.same ? ' aria-current="true"' : ''}><span class="rt-alt-times">${dep}<span class="rt-alt-arrow" aria-hidden="true">→</span>${a.arrStr}</span>${tag}`
-          + `<small>${esc(dur(a.total))}${a.transfers ? ' · ' + esc(t('route.transfers', { n: a.transfers })) : ''}</small></button>`;
-      }).join('') : `<div class="rt-alt-empty">${esc(t('route.altNone'))}</div>`);
-    el.querySelectorAll('.rt-shift-btn').forEach(btn => btn.addEventListener('click', () => {
-      const d = +btn.dataset.d;
-      shiftByLeg.set(k, Math.min(SHIFT_MAX, Math.max(0, s + d)));
-      renderAlts(el, k, d);
-    }));
-    if (focusD) { const f = el.querySelector(`.rt-shift-btn[data-d="${focusD}"]:not([disabled])`) || el.querySelector('.rt-shift-btn:not([disabled])'); if (f) f.focus(); }
+  // ---- 乗る便の一覧（2026-12-08 の「便をずらす」から．2026-12-09 のユーザーの指示でずらす時間の −・＋ をやめ，一覧にした）----
+  // 乗換の停留所で降りた後に乗れる便を，その日の最後の便まで出発の時刻順に並べる（Planner.alternatives の探す幅を 1 日にする）．
+  // 着く時刻の最も早い便に「最速」を添え，今の経路の便に印（aria-current）を付ける
+  const ALT_MAX = 200, ALT_WINDOW = 1500;
+  const rideDep = (a, k) => (a.legs.slice(k + 1).find(x => x.type === 'trip') || a.legs[k + 1]).dep;
+  function renderAlts(el, k) {
+    const alts = Planner.alternatives(net, q, journey, k, ALT_MAX, 0, ALT_WINDOW);
+    const best = alts.reduce((m, a) => (m === null || a.arr < m.arr ? a : m), null);
+    alts.sort((x, y) => rideDep(x, k) - rideDep(y, k) || x.arr - y.arr);
+    el.innerHTML = alts.length ? alts.map((a, n) => {
+      const tag = a === best ? `<span class="rt-alt-tag">${esc(t('route.fastest'))}</span>` : '';
+      // 乗る時刻 → 着く時刻（一覧の行と同じ形）
+      return `<button type="button" class="rt-alt" data-n="${n}"${a.same ? ' aria-current="true"' : ''}><span class="rt-alt-times">${Planner.fmtTime(rideDep(a, k))}<span class="rt-alt-arrow" aria-hidden="true">→</span>${a.arrStr}</span>${tag}`
+        + `<small>${esc(dur(a.total))}${a.transfers ? ' · ' + esc(t('route.transfers', { n: a.transfers })) : ''}</small></button>`;
+    }).join('') : `<div class="rt-alt-empty">${esc(t('route.altNone'))}</div>`;
     el.querySelectorAll('.rt-alt').forEach(btn => btn.addEventListener('click', () => {
       const next = alts[+btn.dataset.n];
       closeSheet(false);
-      if (next.same) return;
-      for (const key of [...shiftByLeg.keys()]) if (key > k) shiftByLeg.delete(key);   // 後ろの乗換は経路が変わるため覚えた時間を消す
-      goJourney(next);
+      if (!next.same) goJourney(next);
     }));
   }
   // 便を選ぶと，その乗換から後だけを変えた経路の詳細へ移る（2026-12-09 のユーザーの指示）．履歴を 1 つ進め，ブラウザの戻るで元の経路に戻る．

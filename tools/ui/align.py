@@ -68,8 +68,6 @@ DETAIL = [
     ('待ちの後に乗る時刻', '.rd-sub-route:has(>.rd-dep-time)', ['TEXT', '.rd-dep-time'], 'baseline'),
     # 途中の停留所のボタン（時刻の列の △・数・▽ の縦並び．2026-12-09）は縦に並ぶため，左右の中央は flows.py の check_now_marker で測る
     ('途中の停留所の点', '.rd-mid', ['.rd-mid-stop:first-child .rd-mid-name', '.rd-mid-stop:first-child .rd-mid-dot'], 'same'),
-    ('便の一覧の見出し', '.rt-sheet .jm-head', ['h3', '.jm-close svg'], 'center'),
-    ('ずらす時間の行', '.rt-shift', ['.rt-shift-label', '.rt-shift-val', '.rt-shift-btn svg'], 'center'),
     ('地図で見るのボタン', '.rd-head .rt-mapbtn', ['svg'], 'center'),
 ]
 SUGGEST = [('停留所の一覧の行', '#rt-to-suggest .stop-suggest-item:nth-child(-n+10)', ['TEXT'], 'center'),
@@ -83,6 +81,11 @@ WHEN_POP = [
     ('日時の回す列', '#rt-pop .rt-wheels', ['.rt-wheel-band', '#rt-pop-hour .wheel-item.on', '.rt-wheel-sep', '#rt-pop-min .wheel-item.on'], 'same'),
     ('日時の回す列の文字', '#rt-pop .rt-wheels', ['#rt-pop-hour .wheel-item.on', '#rt-pop-date .wheel-item.on', '#rt-pop-min .wheel-item.on'], 'baseline'),
     ('日時の操作', '#rt-pop .rt-pop-actions button', ['ALL'], 'center'),
+]
+# 乗る便の時刻を押して下から開く便の一覧（2026-12-09）．一覧は詳細の大半を覆うため，詳細の測定の後に開いて測る．行は先頭の 3 行だけ測る
+SHEET = [
+    ('便の一覧の見出し', '.rt-sheet .jm-head', ['h3', '.jm-close svg'], 'center'),
+    ('便の一覧の行', '.rt-sheet .rt-alt:nth-child(-n+3)', ['.rt-alt-times', 'small'], 'center'),
 ]
 ADV_POP = [
     ('詳細設定の選択肢', '#rt-adv-pop .rt-seg button', ['ALL'], 'center'),
@@ -293,11 +296,13 @@ async def main():
         await p.evaluate('document.fonts.ready.then(() => 0)')
         for b in await p.query_selector_all('.rd-mid-btn'):   # 途中の停留所を開いて測る
             await b.click()
-        await p.locator('.rd-time-btn').first.click()   # 乗る便の時刻を押して，下から開く便の一覧を測る
-        await p.wait_for_selector('.rt-shift', timeout=30000)
         # 点の間の線（前の点から次の点の上端まで伸びる）は測る部分に重なるため，詳細では見えなくして測る
         await p.add_style_tag(content='.rd-seg::before{visibility:hidden!important}')
         await run_checks(p, DETAIL, a.tol, out, '詳細')
+        await p.locator('.rd-time-btn').first.click()   # 乗る便の時刻を押して，下から開く便の一覧を測る
+        await p.wait_for_selector('.rt-sheet .rt-alt', timeout=30000)
+        await p.wait_for_timeout(400)
+        await run_checks(p, SHEET, a.tol, out, '詳細')
         await p.keyboard.press('Escape')   # 便の一覧を閉じる（後ろを暗くする幕が線の色の測定に重なるため）
         await p.add_style_tag(content='.rd-seg::before{visibility:visible!important}')
         await line_checks(p, out)

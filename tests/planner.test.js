@@ -376,6 +376,11 @@ test('乗換の選び直し: 乗換の停留所から後の便を選ぶと，前
   const alts0 = Planner.alternatives(net, Object.assign({}, q, { maxTransfers: 1 }), j, 0, 5);
   for (const a of alts0) assert.ok(a.transfers <= 1);
   assert.deepEqual(Planner.alternatives(net, Object.assign({}, q, { maxTransfers: 0 }), j, 0, 5), []);
+  // 探す幅（第 7 引数）を 1 日にすると，既定の 3 時間より後の便も出る（詳細ページの便の一覧．2026-12-09）
+  const day = Planner.alternatives(net, q, j, 0, 200, 0, 1500);
+  const ride = a => a.legs[1].dep;
+  assert.ok(day.length > alts.length && day.every(a => ride(a) >= j.legs[0].arr), day.length + ' 本');
+  assert.ok(Math.max(...day.map(ride)) > j.legs[0].arr + 180, '3 時間より後の便');
 });
 
 test('乗換の選び直し: 乗換回数の上限を省略しても既定値（3 回）を超えない・並べ替えは plan と同じ', async () => {
