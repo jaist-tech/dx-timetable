@@ -259,6 +259,8 @@
 .rd-mid-btn[aria-expanded="true"] svg{transform:rotate(180deg)}
 .rd-mid-list{padding-top:6px}
 .rd-mid-stop{position:relative;display:flex;justify-content:space-between;gap:8px;font-size:.85rem;color:var(--text-secondary);padding:4px 0}
+/* 途中の停留所の名前は路線名（灰色）と見分けられるよう本文の色にし，時刻は灰色のままにする（2026-12-09 のユーザーの指示） */
+.rd-mid-name{color:var(--text)}
 .rd-mid-time{position:absolute;left:calc(-1 * (var(--rd-x0) + 36px));top:4px;width:var(--rd-tw);text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 /* 途中の停留所の点は線路・道路（幅 10 px）より大きくし，点だと分かるようにする */
 .rd-mid-dot{position:absolute;left:-28px;top:50%;width:14px;height:14px;margin-top:calc(-7px + var(--lift));box-sizing:border-box;border-radius:50%;border:3px solid var(--rd-dot);background:var(--card);z-index:1}
