@@ -41,7 +41,9 @@
 [data-theme="dark"] .holiday-warning{background:#332B00;color:#FFB300;border-left-color:#FFB300}
 [data-theme="dark"] .holiday-warning button{color:#FFB300}
 /* ===== Dark Theme ===== */
+/* color-scheme で，select の開いた一覧・スクロールバーなどブラウザが描く部品も暗くする */
 [data-theme="dark"]{
+  color-scheme:dark;
   --primary:#64B5F6;
   --primary-light:#90CAF9;
   --primary-dark:#42A5F5;
