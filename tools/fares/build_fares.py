@@ -4,7 +4,9 @@ IR いしかわ鉄道の行列は，駅別運賃ページ（https://www.ishikawa
 取得結果 ir_matrix.json（引数 1）から作る．石川線の行列は公式の運賃表（画像）を目視で転記した下の値．
 使い方: uv run tools/fares/build_fares.py ir_matrix.json
 """
-import json, sys
+import json, os, sys
+
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')   # リポジトリのルート（どこから実行しても同じ場所に書く）
 
 CHECKED = "2026-10-09"
 
@@ -73,7 +75,7 @@ def main(irfile):
                     "checked": CHECKED, "note": "均一．乗継券（同じ日に，のみバス同士の乗継のとき 2 本目は無料．降車時に運転手へ申し出）．未就学児は保護者同伴で無料．回数券 11 枚 1,000 円．定期券あり"},
       },
     }
-    json.dump(out, open("public/data/fares.json", "w"), ensure_ascii=False, indent=1)
+    json.dump(out, open(os.path.join(ROOT, "public", "data", "fares.json"), "w"), ensure_ascii=False, indent=1)
     print("ok", len(json.dumps(out, ensure_ascii=False)))
 
 main(sys.argv[1])
