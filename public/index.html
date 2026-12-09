@@ -13,7 +13,11 @@
 <link rel="stylesheet" href="css/search.css">
 <link rel="stylesheet" href="css/status.css">
 <link rel="stylesheet" href="css/map.css">
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+<link rel="stylesheet" href="css/map-icons.css">
+<!-- 最初に読むデータ（app.js の loadData）．スクリプトの読み込みと並行して取得を始める -->
+<link rel="preload" href="data/manifest.json" as="fetch" crossorigin>
+<link rel="preload" href="data/routes.json" as="fetch" crossorigin>
+<link rel="preload" href="data/holidays.json" as="fetch" crossorigin>
 </head>
 <body>
 <div id="app">
@@ -22,6 +26,10 @@
     <div class="header-side header-left">
       <a href="about.html" class="about-link" data-i18n-aria="header.about" aria-label="このサービスについて">
         <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><circle cx="12" cy="8" r="0.5" fill="currentColor"/></svg>
+      </a>
+      <!-- 経路検索（のみバスを含む全路線．route.html）への入口．経路検索の戻る記号はこの画面へ戻る -->
+      <a href="route.html" class="about-link route-link" data-i18n-aria="header.route" aria-label="経路検索（全路線）">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/></svg>
       </a>
     </div>
     <div class="header-center">
@@ -46,6 +54,7 @@
           </div>
           <div class="settings-group">
             <div class="settings-group-label" data-i18n="settings.theme">テーマ</div>
+            <button class="settings-option" data-setting="theme" data-value="system"><span class="settings-check">✓</span><span data-i18n="settings.system">端末に合わせる</span></button>
             <button class="settings-option" data-setting="theme" data-value="light"><span class="settings-check">✓</span><span data-i18n="settings.light">ライト</span></button>
             <button class="settings-option" data-setting="theme" data-value="dark"><span class="settings-check">✓</span><span data-i18n="settings.dark">ダーク</span></button>
           </div>
@@ -225,6 +234,10 @@
           <span data-i18n-html="tutorial.header.about"><strong>情報</strong>：免責事項やデータ出典などの詳細情報を確認できます。</span>
         </div>
         <div class="tutorial-item">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/></svg>
+          <span data-i18n-html="tutorial.header.route"><strong>経路検索</strong>：のみバスを含む全路線から，乗り換えの経路を探せます．</span>
+        </div>
+        <div class="tutorial-item">
           <span class="tutorial-settings-icon">
             <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 014 10 15.3 15.3 0 01-4 10 15.3 15.3 0 01-4-10 15.3 15.3 0 014-10z"/></svg>
             <span class="tutorial-settings-sep"></span>
@@ -266,7 +279,9 @@
 <script>
 // Theme: load saved preference
 (function(){
-  const saved = localStorage.getItem('theme');
+  let saved = localStorage.getItem('theme');
+  // 端末に合わせる設定は，端末の明暗に置き換える（途中の切り替えは i18n.js の applyTheme）
+  if (saved === 'system') saved = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
   if (saved) {
     document.documentElement.setAttribute('data-theme', saved);
   }
@@ -286,13 +301,15 @@ window.addEventListener('pageshow', function(e) {
   }
 });
 </script>
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 <script src="js/debug.js"></script>
 <script src="js/i18n.js"></script>
 <script src="js/utils.js"></script>
+<script src="js/route-favorites.js"></script>
 <script src="js/search.js"></script>
 <script src="js/status.js"></script>
+<script src="js/map-icons.js"></script>
 <script src="js/map.js"></script>
+<script src="js/selection-memory.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

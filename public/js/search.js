@@ -984,6 +984,12 @@ function getFavDisplayName(fav) {
   return tStop(fav.from) + ' → ' + tStop(fav.to);
 }
 
+// お気に入りの名前は利用者の入力と URL 引数（経路検索の行き先の表示名）から来るため，文字列として表示する
+function escFav(s) {
+  return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+const isRouteFav = fav => typeof RouteFav !== 'undefined' && RouteFav.isRoute(fav);
+
 function renderFavDropdownList() {
   const favs = loadFavorites();
   const list = document.getElementById('fav-dropdown-list');
@@ -996,7 +1002,7 @@ function renderFavDropdownList() {
 
   list.innerHTML = favs.map((fav, i) =>
     `<div class="fav-dropdown-item" data-fav-idx="${i}">
-      <span class="fav-dropdown-item-name">${fav.name || getFavDisplayName(fav)}</span>
+      <span class="fav-dropdown-item-name">${isRouteFav(fav) ? `<span class="fav-kind">${escFav(t('fav.routeKind'))}</span>` : ''}${escFav(fav.name || getFavDisplayName(fav))}</span>
       <button class="fav-delete-btn" data-fav-del="${i}" aria-label="${t('fav.delete')}">
         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
       </button>
@@ -1025,6 +1031,8 @@ function applyFavorite(idx) {
   const favs = loadFavorites();
   const fav = favs[idx];
   if (!fav) return;
+  // 経路検索のお気に入り（route.html で保存したもの）は，その条件で経路検索を開く
+  if (isRouteFav(fav)) { location.href = RouteFav.url(fav); return; }
 
   // Validate route exists
   const preset = ROUTE_PRESETS.find(p => p.id === fav.route || p.reverseId === fav.route);

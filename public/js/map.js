@@ -230,6 +230,38 @@ function getDirectRouteDirection(routeId) {
   return 'outbound';
 }
 
+// ===== 地図の準備（2026-12-08）=====
+// Leaflet（unpkg）と線・停留所のデータ（data/geo）は，便の一覧の表示を待たせないよう後から読み込む（以前は両方を読み終えるまで画面を作らなかった）．
+// 地図は両方がそろってから作る．失敗したら 10 秒おいて，地図のタブで次に更新するときに取り直す
+const LEAFLET_FILES = {
+  css: ['https://unpkg.com/leaflet@1.9.4/dist/leaflet.css', 'sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY='],
+  js: ['https://unpkg.com/leaflet@1.9.4/dist/leaflet.js', 'sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo='],
+};
+let geoDataP = null;   // loadGeoData の Promise（app.js の loadData が始める）
+let _leafletP = null, _mapPrepP = null, _mapReady = false, _mapPrepFailAt = 0;
+function loadLeaflet() {
+  if (typeof L !== 'undefined') return Promise.resolve();
+  if (!_leafletP) {
+    const add = (tag, [url, sri]) => new Promise((res, rej) => {
+      const el = document.createElement(tag);
+      if (tag === 'link') { el.rel = 'stylesheet'; el.href = url; } else el.src = url;
+      el.integrity = sri; el.crossOrigin = ''; el.onload = res; el.onerror = () => { el.remove(); rej(new Error(url)); };
+      document.head.appendChild(el);
+    });
+    _leafletP = Promise.all([add('link', LEAFLET_FILES.css), add('script', LEAFLET_FILES.js)]).catch(e => { _leafletP = null; throw e; });
+  }
+  return _leafletP;
+}
+function prepareMap() {
+  if (!_mapPrepP && Date.now() - _mapPrepFailAt > 10000) {
+    _mapPrepP = Promise.all([loadLeaflet(), geoDataP || (geoDataP = loadGeoData())]).then(() => {
+      _mapReady = true;
+      if (currentTab === 'map') updateMap();
+    }, e => { console.warn('Failed to prepare map:', e); _mapPrepP = null; _mapPrepFailAt = Date.now(); });
+  }
+  return _mapPrepP;
+}
+
 // ===== Map Init =====
 
 function initMap() {
@@ -388,18 +420,16 @@ function buildRouteLayersForRoute(routeId, userFrom, userTo) {
 
     stops.forEach(stop => {
       const isKey = keyStopNames.has(stop.name);
-      const marker = L.circleMarker(stop.latlng, {
-        radius: isKey ? 7 : 4,
-        fillColor: color,
-        color: '#fff',
-        weight: isKey ? 3 : 2,
-        fillOpacity: 1
+      const marker = L.marker(stop.latlng, {
+        icon: MapIcons.stop(segType, color, isKey ? 24 : 16),
+        keyboard: false,
+        zIndexOffset: isKey ? 500 : 0
       });
       if (isKey) {
         marker.bindTooltip(tStop(stop.name), {
           permanent: true,
           direction: 'top',
-          offset: [0, -8],
+          offset: [0, segType === 'train' ? -16 : -32],
           className: 'stop-tooltip'
         });
       } else {
@@ -558,6 +588,7 @@ function getMultiBusProgress(routeId, tripIdx) {
 
 function updateMap() {
   if (!map) {
+    if (!_mapReady) { prepareMap(); return; }   // Leaflet と地図のデータがそろうまで作らない
     initMap();
     setTimeout(() => {
       map.invalidateSize();
@@ -600,10 +631,11 @@ function updateMap() {
 
       // 走行中バスアイコン: アイコンURL/サイズが変わったときだけ再生成
       const iconUrl = getBusIconUrl(selectedRouteId);
-      const sig = `running|${iconUrl}`;
+      const runType = SEGMENTS[progress.segId] ? SEGMENTS[progress.segId].type : 'bus';
+      const sig = `running|${runType}|${iconUrl}`;
       if (!_busMarker || _busMarkerSig !== sig) {
         if (_busMarker) busLayer.removeLayer(_busMarker);
-        const busIcon = L.icon({
+        const busIcon = runType === 'train' ? MapIcons.train(getRouteColor(selectedRouteId), 38) : L.icon({
           iconUrl: iconUrl,
           iconSize: [42, 42],
           iconAnchor: [21, 21],
@@ -735,10 +767,11 @@ function showStaticBusMarker(now) {
 
   // 同じ署名なら何もしない（位置とラベルだけ追従）
   const iconUrl = getBusIconUrl(selectedRouteId);
-  const sig = `static|${iconUrl}`;
+  const waitType = SEGMENTS[_lastFoundSegId] ? SEGMENTS[_lastFoundSegId].type : 'bus';
+  const sig = `static|${waitType}|${iconUrl}`;
   if (!_staticBusMarker || _staticBusSig !== sig) {
     if (_staticBusMarker) busLayer.removeLayer(_staticBusMarker);
-    const staticIcon = L.icon({
+    const staticIcon = waitType === 'train' ? MapIcons.train(getRouteColor(selectedRouteId), 30) : L.icon({
       iconUrl: iconUrl,
       iconSize: [33, 33],
       iconAnchor: [16, 16],
@@ -760,13 +793,14 @@ function showStaticBusMarker(now) {
   }
 }
 
+let _lastFoundSegId = null; // _findStopLatLng が最後に見つけた停留所の区間（待機中の記号の種類に使う）
 function _findStopLatLng(stopName, segIds) {
   if (!stopName) return null;
   for (const sid of segIds) {
     const sp = STOP_POINTS[sid];
     if (!sp) continue;
     const found = sp.find(s => s.name === stopName);
-    if (found) return found.latlng;
+    if (found) { _lastFoundSegId = sid; return found.latlng; }
   }
   return null;
 }

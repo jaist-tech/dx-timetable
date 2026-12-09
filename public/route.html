@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="ja" data-i18n-title="route.title">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>経路検索（試験公開）</title>
+<link rel="icon" type="image/png" href="favicon.png">
+<!-- 字体はトップ（index.html）と同じ Noto Sans JP．読み込まないと端末の字体になり，文字の上下の位置がずれる -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><!-- 字体の本体の取得先（2026-12-09 に追加） -->
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/search.css">
+<link rel="stylesheet" href="css/route.css">
+<!-- 時刻表のデータの版（planner.js の load が最初に読む）．スクリプトの読み込みと並行して取得を始める -->
+<link rel="preload" href="data/route/version.json" as="fetch" crossorigin>
+<script>
+(function(){
+  try {
+    var s = localStorage.getItem('theme');
+    // 端末に合わせる設定は，端末の明暗に置き換える（途中の切り替えは i18n.js の applyTheme）
+    if (s === 'system') s = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    if (s) document.documentElement.setAttribute('data-theme', s);
+    var l = localStorage.getItem('lang');
+    if (l) document.documentElement.setAttribute('lang', l);
+  } catch (e) {}
+})();
+</script>
+</head>
+<body>
+<div id="app">
+<header>
+  <div class="header-side header-left">
+    <a href="index.html" class="back-btn about-link" data-i18n-aria="header.back" aria-label="戻る">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>
+    </a>
+  </div>
+  <div class="header-center">
+    <span id="header-date">--/--</span>
+    <span id="header-dow">(-)</span>
+    <span class="header-time" id="header-time">--:--</span>
+  </div>
+  <div class="header-side header-right">
+    <div class="settings-dropdown" id="settings-dropdown">
+      <div class="settings-backdrop" id="settings-backdrop"></div>
+      <button class="settings-dropdown-btn" id="settings-dropdown-btn" aria-label="設定">
+        <svg class="settings-icon-lang" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 014 10 15.3 15.3 0 01-4 10 15.3 15.3 0 01-4-10 15.3 15.3 0 014-10z"/></svg>
+        <span class="settings-sep"></span>
+        <svg class="settings-icon-sun" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
+        <svg class="settings-icon-moon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+      </button>
+      <div class="settings-dropdown-menu" id="settings-dropdown-menu">
+        <div class="settings-group">
+          <div class="settings-group-label" data-i18n="settings.language">言語</div>
+          <button class="settings-option" data-setting="lang" data-value="ja"><span class="settings-check">✓</span>JA <span class="settings-option-sub">日本語</span></button>
+          <button class="settings-option" data-setting="lang" data-value="en"><span class="settings-check">✓</span>EN <span class="settings-option-sub">English</span></button>
+        </div>
+        <div class="settings-group">
+          <div class="settings-group-label" data-i18n="settings.theme">テーマ</div>
+          <button class="settings-option" data-setting="theme" data-value="system"><span class="settings-check">✓</span><span data-i18n="settings.system">端末に合わせる</span></button>
+          <button class="settings-option" data-setting="theme" data-value="light"><span class="settings-check">✓</span><span data-i18n="settings.light">ライト</span></button>
+          <button class="settings-option" data-setting="theme" data-value="dark"><span class="settings-check">✓</span><span data-i18n="settings.dark">ダーク</span></button>
+        </div>
+      </div>
+    </div>
+    <!-- お気に入り（トップと同じ右上の星．経路検索で保存した条件の一覧．押すとその条件で開き直す）-->
+    <div class="fav-dropdown" id="fav-dropdown">
+      <div class="fav-dropdown-backdrop" id="fav-dropdown-backdrop"></div>
+      <button class="fav-dropdown-btn" id="fav-dropdown-btn" aria-label="お気に入り">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
+      </button>
+      <div class="fav-dropdown-menu" id="fav-dropdown-menu">
+        <button class="fav-dropdown-save" id="fav-dropdown-save">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 5v14M5 12h14"/></svg>
+          <span data-i18n="route.favSave">お気に入りに保存</span>
+        </button>
+        <div class="fav-dropdown-list" id="fav-dropdown-list"></div>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main class="route-main">
+  <div class="rt-wrap">
+
+    <form id="rt-form" class="card search-controls rt-card" autocomplete="off">
+      <div class="search-stops-row rt-places">
+        <label class="search-field-half rt-field"><span class="rt-flabel" data-i18n="route.from">出発</span>
+          <span class="rt-inp"><input id="rt-from" type="text" inputmode="search" placeholder="駅、バス停" required>
+          <button type="button" class="rt-pick rt-here" id="rt-here" data-i18n-aria="route.here" aria-label="現在地" title="現在地"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8"/><path d="M12 1v3M12 20v3M1 12h3M20 12h3"/></svg></button></span></label>
+        <button type="button" id="rt-swap" class="swap-btn" data-i18n-aria="search.swap" aria-label="入れ替え" >
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 4v14M3 14l4 4 4-4M17 20V6M13 10l4-4 4 4"/></svg>
+        </button>
+        <label class="search-field-half rt-field"><span class="rt-flabel" data-i18n="route.to">到着</span>
+          <span class="rt-inp"><input id="rt-to" type="text" inputmode="search" placeholder="駅、バス停" required></span></label>
+      </div>
+
+      <!-- 日時（押すとポップアップで日付・時刻を選ぶ）．状態は下の隠した欄に持ち，ポップアップとタブが書き換える -->
+      <div class="rt-field rt-whenfield">
+        <button type="button" id="rt-when" class="rt-when" aria-haspopup="dialog"><span id="rt-when-text"><span id="rt-when-date"></span><span id="rt-when-time"></span></span>
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></button></div>
+      <div hidden>
+        <select id="rt-date"></select>
+        <input id="rt-jump" type="time">
+        <select id="rt-mode"><option value="depart">depart</option><option value="arrive">arrive</option><option value="first">first</option><option value="last">last</option></select>
+        <select id="rt-prio">
+          <option value="time" data-i18n="route.prio.time">早：到着時刻順</option>
+          <option value="transfers" data-i18n="route.prio.transfers">楽：乗換回数順</option>
+          <option value="fare" id="rt-prio-fare" disabled>安：安い順（運賃表の準備中）</option>
+          <option value="wait" data-i18n="route.prio.wait">待ち時間順</option>
+          <option value="ride" data-i18n="route.prio.ride">乗車時間順</option>
+        </select>
+      </div>
+
+      <!-- 詳細設定（押すとポップアップで開く）．値は下の隠した欄に持ち，ポップアップの「決定」で書き換える -->
+      <!-- 詳細設定のボタンは文字と右の矢印だけ（左の調整の記号は 2026-12-09 のユーザーの指示で除いた） -->
+      <button type="button" id="rt-adv" class="rt-adv" aria-haspopup="dialog">
+        <span data-i18n="route.advanced">詳細設定</span><span id="rt-adv-sum" class="rt-adv-sum"></span>
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 6l6 6-6 6"/></svg></button>
+      <div hidden>
+        <select id="rt-maxtr"><option value="0">0</option><option value="1">1</option><option value="2">2</option><option value="3" selected>3</option><option value="5">5</option><option value="unlimited" data-i18n="route.unlimited">無制限</option></select>
+        <select id="rt-speed"><option value="60" data-i18n="route.speed.slow">ゆっくり</option><option value="80" selected data-i18n="route.speed.normal">普通</option><option value="100" data-i18n="route.speed.fast">速い</option></select>
+        <select id="rt-maxwait"><option value="20">20分</option><option value="40" selected>40分</option><option value="60">60分</option><option value="1000" data-i18n="route.unlimited">無制限</option></select>
+        <input id="rt-gain" type="checkbox" checked>
+        <select id="rt-walkonly"><option value="0" data-i18n="route.walkOnlyOff">表示しない</option><option value="10">10分</option><option value="15">15分</option><option value="20" selected>20分</option><option value="30">30分</option></select>
+      </div>
+
+      <div class="rt-actions">
+        <button type="submit" class="rt-submit" id="rt-go"><span data-i18n="route.search">検索</span></button>
+      </div>
+    </form>
+
+    <div id="rt-status" class="rt-status" role="status"></div>
+    <!-- 表示順のタブ（早・安・楽と，その他の並べ方の選択）．押すとその順で探し直す -->
+    <div id="rt-tabs" class="rt-tabs" role="tablist" hidden>
+      <button type="button" role="tab" class="rt-tab" data-prio="time"><b data-i18n="route.tab.fast">早</b><small data-i18n="route.tab.time">到着時刻順</small></button>
+      <button type="button" role="tab" class="rt-tab" data-prio="fare" id="rt-tab-fare"><b data-i18n="route.tab.cheap">安</b><small>運賃順</small></button>
+      <button type="button" role="tab" class="rt-tab" data-prio="transfers"><b data-i18n="route.tab.easy">楽</b><small data-i18n="route.tab.transfers">乗換回数順</small></button>
+      <!-- 見出しの「その他の順」は閉じた欄にだけ出し，開いた一覧には出さない（選べない行が灰色の背景に白い文字で薄く出るため．2026-12-09 のユーザーの指示） -->
+      <label class="rt-tab rt-tab-more"><select id="rt-prio-more" data-i18n-aria="route.tab.more" aria-label="その他の順">
+        <option value="" disabled hidden data-i18n="route.tab.more">その他の順</option>
+        <option value="wait" data-i18n="route.prio.wait">待ち時間順</option>
+        <option value="ride" data-i18n="route.prio.ride">乗車時間順</option></select></label>
+    </div>
+    <div id="rt-results"></div>
+    <p class="rt-note" data-i18n="route.note">時刻表のデータに基づく静的な案内です．遅延・運休は反映されません．</p>
+  </div>
+</main>
+
+<!-- 日時のポップアップ（Yahoo!乗換案内などと同じく，押すと開いて日付・時・分を選ぶ）-->
+<div id="rt-pop" class="rt-pop" hidden>
+  <div class="rt-pop-backdrop" id="rt-pop-backdrop"></div>
+  <div class="rt-pop-card" role="dialog" aria-modal="true" aria-labelledby="rt-pop-title">
+    <h3 id="rt-pop-title" data-i18n="route.whenTitle">日時を指定</h3>
+    <div class="rt-pop-modes" role="tablist">
+      <button type="button" role="tab" data-mode="depart" data-i18n="route.mode.depart">出発</button>
+      <button type="button" role="tab" data-mode="arrive" data-i18n="route.mode.arrive">到着</button>
+      <button type="button" role="tab" data-mode="first" data-i18n="route.mode.first">始発</button>
+      <button type="button" role="tab" data-mode="last" data-i18n="route.mode.last">終電</button>
+    </div>
+    <!-- 日付・時・分は指で回して選ぶ（wheel-picker.js）-->
+    <div class="rt-wheels">
+      <div class="rt-wheel-band" aria-hidden="true"></div>
+      <div id="rt-pop-date" class="rt-wheel-date"></div>
+      <div id="rt-pop-hour" class="rt-wheel-hm"></div>
+      <span class="rt-wheel-sep" aria-hidden="true">:</span>
+      <div id="rt-pop-min" class="rt-wheel-hm"></div>
+    </div>
+    <div class="rt-pop-actions">
+      <button type="button" id="rt-pop-now" class="rt-pop-now" data-i18n="route.now">現在時刻</button>
+      <button type="button" id="rt-pop-cancel" data-i18n="route.cancel">キャンセル</button>
+      <button type="button" id="rt-pop-ok" class="rt-pop-ok" data-i18n="route.ok">決定</button>
+    </div>
+  </div>
+</div>
+
+<!-- 詳細設定のポップアップ（項目名と選択肢だけで，説明文は置かない）．各項目の選択肢は隠した欄（rt-maxtr など）の option から作る（route.js の openAdv）-->
+<div id="rt-adv-pop" class="rt-pop" hidden>
+  <div class="rt-pop-backdrop" id="rt-adv-backdrop"></div>
+  <div class="rt-pop-card rt-adv-card" role="dialog" aria-modal="true" aria-labelledby="rt-adv-title">
+    <h3 id="rt-adv-title" data-i18n="route.advanced">詳細設定</h3>
+    <div class="rt-opt"><div class="rt-opt-head"><b data-i18n="route.maxTransfers">乗換回数の上限</b></div>
+      <div class="rt-seg" data-for="rt-maxtr" role="group" data-i18n-aria="route.maxTransfers" aria-label="乗換回数の上限"></div></div>
+    <div class="rt-opt"><div class="rt-opt-head"><b data-i18n="route.maxWait">乗換待ち時間の上限</b></div>
+      <div class="rt-seg" data-for="rt-maxwait" role="group" data-i18n-aria="route.maxWait" aria-label="乗換待ち時間の上限"></div></div>
+    <div class="rt-opt"><div class="rt-opt-head"><b data-i18n="route.speed">歩く速さ</b></div>
+      <div class="rt-seg" data-for="rt-speed" role="group" data-i18n-aria="route.speed" aria-label="歩く速さ"></div></div>
+    <div class="rt-opt"><div class="rt-opt-head"><b data-i18n="route.walkOnlyMax">表示する徒歩のみ経路の時間上限</b></div>
+      <div class="rt-seg" data-for="rt-walkonly" role="group" data-i18n-aria="route.walkOnlyMax" aria-label="表示する徒歩のみ経路の時間上限"></div></div>
+    <label class="rt-opt rt-opt-toggle"><span class="rt-opt-head"><b data-i18n="route.gain">時間がほとんど縮まない乗換を除く</b></span>
+      <input type="checkbox" id="rt-adv-gain" class="rt-switch"></label>
+    <div class="rt-pop-actions">
+      <button type="button" id="rt-adv-reset" class="rt-pop-now" data-i18n="route.advReset">既定に戻す</button>
+      <button type="button" id="rt-adv-cancel" data-i18n="route.cancel">キャンセル</button>
+      <button type="button" id="rt-adv-ok" class="rt-pop-ok" data-i18n="route.ok">決定</button>
+    </div>
+  </div>
+</div>
+</div>
+
+<script src="js/debug.js"></script>
+<script src="js/i18n.js"></script>
+<script src="js/walk-graph.js"></script>
+<script src="js/planner.js"></script>
+<script src="js/route-query.js"></script>
+<script src="js/route-favorites.js"></script>
+<script src="js/wheel-picker.js"></script>
+<script src="js/stop-suggest.js"></script>
+<script src="js/map-pins.js"></script>
+<script src="js/route-common.js"></script>
+<script src="js/stop-icons.js"></script>
+<script src="js/route.js"></script>
+</body>
+</html>

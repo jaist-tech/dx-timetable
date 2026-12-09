@@ -63,7 +63,9 @@ header{
 }
 .header-side{display:flex;align-items:center;gap:6px;flex:1}
 .header-right{justify-content:flex-end}
+/* Noto Sans JP の文字は行の箱の中心より下に描かれるため，日付と時刻の組を少し上げて見出しの中心にそろえる（tools/ui/align.py で測定，2026-12-08） */
 .header-center{
+  position:relative;top:-.08em;
   display:flex;align-items:baseline;gap:4px;
   font-size:0.9rem;font-weight:600;
   font-variant-numeric:tabular-nums;
@@ -168,6 +170,8 @@ tr:hover{background:#e3f2fd}
 <script>
 (function(){
   var s = localStorage.getItem('theme');
+  // 端末に合わせる設定は，端末の明暗に置き換える（途中の切り替えは i18n.js の applyTheme）
+  if (s === 'system') s = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
   if (s) document.documentElement.setAttribute('data-theme', s);
   var l = localStorage.getItem('lang');
   if (l) document.documentElement.setAttribute('lang', l);
@@ -203,6 +207,7 @@ tr:hover{background:#e3f2fd}
         </div>
         <div class="settings-group">
           <div class="settings-group-label" data-i18n="settings.theme">テーマ</div>
+          <button class="settings-option" data-setting="theme" data-value="system"><span class="settings-check">✓</span><span data-i18n="settings.system">端末に合わせる</span></button>
           <button class="settings-option" data-setting="theme" data-value="light"><span class="settings-check">✓</span><span data-i18n="settings.light">ライト</span></button>
           <button class="settings-option" data-setting="theme" data-value="dark"><span class="settings-check">✓</span><span data-i18n="settings.dark">ダーク</span></button>
         </div>
@@ -226,6 +231,7 @@ tr:hover{background:#e3f2fd}
 
 <script src="js/debug.js"></script>
 <script src="js/i18n.js"></script>
+<script src="js/report.js"></script>
 <script>
 function updateClock() {
   var n = (typeof _getDebugDatetimeNow === 'function' && _getDebugDatetimeNow()) || new Date();
@@ -308,6 +314,7 @@ async function loadSelected() {
     if (!res.ok) throw new Error(res.status);
     data = await res.json();
     data._base = base;          // remember which segment_file base this is
+    data._file = picked.file;   // 報告のフォームに入れるデータのファイル名
     _specialDataCache = {};     // reset; will lazy-load when special tab clicked
     var entry = JSON_FILES.find(function(e) { return e.file === base; });
     currentColor = entry ? entry.color : '#666';
@@ -423,6 +430,18 @@ function updateMeta() {
   if (entry && entry.sourceUrl) {
     if (metaHtml) metaHtml += ' ';
     metaHtml += '<a href="' + entry.sourceUrl + '" target="_blank" rel="noopener">' + t('timetable.sourceLink') + '</a>';
+  }
+  if (entry && typeof reportFormUrl === 'function') {
+    // 時刻表の誤りの報告．路線・今日の日付・表示中のデータのファイル名（曜日の別）をフォームに入れる
+    // 路線はフォームの選択肢（tools/report-form/create_form.gs の ROUTES）と同じ日本語名にする
+    var sp = getCurrentSpecialEntries().find(function(e) { return e.schedule_key === currentDay; });
+    var url = reportFormUrl({
+      route: TRANSLATIONS.ja[entry.i18nKey],
+      date: todayStr(),
+      data: (sp ? data._file + ' / ' + sp.file : data._file) + '（' + dayLabel(currentDay) + '）',
+    });
+    if (metaHtml) metaHtml += ' ';
+    metaHtml += '<a href="' + url + '" target="_blank" rel="noopener">' + t('timetable.reportLink') + '</a>';
   }
   document.getElementById('meta').innerHTML = metaHtml;
 }

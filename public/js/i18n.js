@@ -5,12 +5,13 @@ const TRANSLATIONS = {
     // Header
     'app.title': 'JAISTのりかえ',
     'header.about': 'このサービスについて',
-    'header.themeToggle': 'テーマ切替',
+    'header.route': '経路検索（全路線）',
     'header.back': '戻る',
     'settings.language': '言語',
     'settings.theme': 'テーマ',
     'settings.light': 'ライト',
     'settings.dark': 'ダーク',
+    'settings.system': '端末に合わせる',
     'header.dow.0': '日',
     'header.dow.1': '月',
     'header.dow.2': '火',
@@ -61,8 +62,6 @@ const TRANSLATIONS = {
     'status.arrived': '到着済',
     'status.boarding': '乗車',
     'status.alighting': '降車',
-    'status.train': '電車',
-    'status.bus': 'バス',
     'status.midStops': '途中${n}駅',
     'status.midProgress': '（${passed}/${total}駅通過）',
     'status.walkTransfer': '徒歩（乗換${n}分）',
@@ -86,6 +85,7 @@ const TRANSLATIONS = {
     'fav.delete': '削除',
     'fav.deleteConfirm': '「${name}」を削除しますか？',
     'fav.empty': '保存されたルートはありません',
+    'fav.routeKind': '経路検索',
 
     // Tutorial
     'tutorial.skip': 'スキップ',
@@ -105,8 +105,9 @@ const TRANSLATIONS = {
     // Page 3 - Header
     'tutorial.header.title': 'ヘッダーの機能',
     'tutorial.header.about': '<strong>情報</strong>：免責事項やデータ出典などの詳細情報を確認できます。',
-    'tutorial.header.settings': '<strong>表示設定</strong>：言語（日/英）とテーマ（ライト/ダーク）を切り替えられます。',
+    'tutorial.header.settings': '<strong>表示設定</strong>：言語（日/英）とテーマ（端末に合わせる/ライト/ダーク）を切り替えられます。',
     'tutorial.header.fav': '<strong>ルート保存</strong>：よく使うルートを保存して、ワンタップで切り替えられます。',
+    'tutorial.header.route': '<strong>経路検索</strong>：のみバスを含む全路線から，乗り換えの経路を探せます．',
     // Page 4 - Done
     'tutorial.done.title': '準備完了！',
     'tutorial.done.pwa': 'ホーム画面に追加すると、アプリのように使えます（PWA対応）。',
@@ -134,7 +135,7 @@ const TRANSLATIONS = {
     'about.route.irDesc': '小松駅↔金沢駅',
     'about.route.limo': '小松空港連絡バス',
     'about.route.limoDesc': '小松駅↔小松空港',
-    'about.aboutFooter': 'JAISTから金沢駅・小松空港などへの乗換ルートを検索し、次の便や所要時間を確認できます。',
+    'about.aboutFooter': 'JAISTから金沢駅・小松空港などへの便を探し、出発時刻と所要時間を確認できます。',
     'about.staticNotice': '本サービスは公式時刻表のデータに基づく静的な情報提供ツールです。リアルタイムの運行状況・位置情報・遅延情報等は反映されません。',
     'about.disclaimerHeading': '免責事項',
     'about.disclaimer.1': '本サービスはJAISTおよび各交通機関（IRいしかわ鉄道・北陸鉄道等）の公式サービスではありません。学生サークルが独自に開発した非公式の情報提供ツールです。',
@@ -147,12 +148,15 @@ const TRANSLATIONS = {
     'about.tech.validity': '時刻表データには有効期間があり、ダイヤ改正により内容が変わる場合があります。最新のダイヤは各交通機関の公式サイトをご確認ください。',
     'about.tech.airport': '小松空港→小松駅の発車時刻は、航空便到着の約15分後・所要約12分として算出した推定値です。',
     'about.tech.transfer': '乗換検索では乗換駅ごとに設定された乗換時間（1〜5分）を用いて計算しています。実際の乗換には余裕をもって移動することをお勧めします。',
-    'about.tech.latestConn': '乗換がある経路では、乗換駅での待ち時間が最も短くなるよう、できるだけ遅い便を選んで表示しています。余裕をもって早めの便に乗ることもご検討ください。',
+    'about.tech.latestConn': '乗換がある経路では、乗換駅での待ち時間が短くなるよう、できるだけ遅い便を表示します。余裕がほしいときは早めの便をお選びください。',
     'about.tech.map': 'マップ上の経路やバス停・駅の位置は推測に基づいており、正確な位置を保証するものではありません。',
     'about.tech.storage': 'お気に入りルートや表示設定（テーマ・言語）はお使いのブラウザに保存されます。ブラウザのサイトデータを削除した場合やプライベートモードでは保存されません。',
     'about.timetableHeading': '時刻表を確認する',
     'about.timetableText': '本サービスで使用している全路線の時刻表データを一覧で確認できます。',
     'about.timetableLink': '時刻表一覧ページを開く',
+    'about.routeHeading': '経路検索（試験公開）',
+    'about.routeText': 'のみバスを含む全路線から，2地点間の経路を探します．条件は画面で選べます．',
+    'about.routeLink': '経路検索ページを開く',
     'about.sourceHeading': '時刻表データの出典',
     'about.sourceText': '本サービスの時刻表データは、以下の公式情報に基づいています。最新のダイヤは各公式ページをご確認ください。',
     'about.source.jaist': 'JAIST アクセス情報',
@@ -165,7 +169,11 @@ const TRANSLATIONS = {
     'about.license.noto': 'Google Fonts より提供。SIL Open Font License 1.1 に基づき使用しています。',
     'about.license.leaflet': 'を使用しています。',
     'about.license.osm': '地図データは OpenStreetMap contributors より提供されています。',
+    'about.license.ksj': '小松空港連絡バスの停留所の座標は，「国土数値情報（バス停留所データ）」（国土交通省）を加工して作成しました（CC BY 4.0，2026 年 12 月 8 日取得）．',
     'about.license.busIcon': '本サービスで使用しているバスアイコン画像の著作権は、それぞれの作成者に帰属します。',
+    'about.reportHeading': '時刻表の誤りを報告する',
+    'about.reportText': '時刻表が公式の時刻表や実際の運行と違っていたら，フォームで知らせてください．報告は Google フォームに送られ，名前・メールアドレスは集めません．',
+    'about.reportLink': '報告のフォームを開く',
     'about.devHeading': '開発',
     'about.tutorialHeading': '使い方ガイド',
     'about.tutorialText': '初回起動時に表示されるサービスの使い方ガイドを再表示できます。',
@@ -180,6 +188,7 @@ const TRANSLATIONS = {
     'timetable.loadError': '読み込みに失敗しました: ',
     'timetable.selectPrompt': '路線を選択してください',
     'timetable.sourceLink': '公式時刻表を確認',
+    'timetable.reportLink': '誤りを報告',
     'timetable.stopHeader': 'バス停/駅',
     'timetable.tripNum': '${n}便',
     'timetable.route.shuttle_tsurugi': 'JAIST Shuttle 鶴来線',
@@ -207,12 +216,13 @@ const TRANSLATIONS = {
     // Header
     'app.title': 'JAIST Norikae',
     'header.about': 'About this service',
-    'header.themeToggle': 'Toggle theme',
+    'header.route': 'Route search (all lines)',
     'header.back': 'Back',
     'settings.language': 'Language',
     'settings.theme': 'Theme',
     'settings.light': 'Light',
     'settings.dark': 'Dark',
+    'settings.system': 'Match device',
     'header.dow.0': 'Sun.',
     'header.dow.1': 'Mon.',
     'header.dow.2': 'Tue.',
@@ -262,8 +272,6 @@ const TRANSLATIONS = {
     'status.arrived': 'Arrived',
     'status.boarding': 'Board',
     'status.alighting': 'Alight',
-    'status.train': 'Train',
-    'status.bus': 'Bus',
     'status.midStops': '${n} stops',
     'status.midProgress': '(${passed}/${total} passed)',
     'status.walkTransfer': 'Walk (${n} min transfer)',
@@ -287,6 +295,7 @@ const TRANSLATIONS = {
     'fav.delete': 'Delete',
     'fav.deleteConfirm': 'Delete "${name}"?',
     'fav.empty': 'No saved routes',
+    'fav.routeKind': 'Route search',
 
     // Tutorial
     'tutorial.skip': 'Skip',
@@ -306,8 +315,9 @@ const TRANSLATIONS = {
     // Page 3 - Header
     'tutorial.header.title': 'Header Controls',
     'tutorial.header.about': '<strong>Info</strong>: View disclaimers, data sources, and other details.',
-    'tutorial.header.settings': '<strong>Display</strong>: Switch language (JA/EN) and theme (light/dark).',
+    'tutorial.header.settings': '<strong>Display</strong>: Switch language (JA/EN) and theme (match device/light/dark).',
     'tutorial.header.fav': '<strong>Favorites</strong>: Save frequently used routes and switch with one tap.',
+    'tutorial.header.route': '<strong>Route search</strong>: Find routes with transfers across all lines, including Nomi Bus.',
     // Page 4 - Done
     'tutorial.done.title': 'You\'re All Set!',
     'tutorial.done.pwa': 'Add to your home screen to use it like a native app (PWA).',
@@ -335,7 +345,7 @@ const TRANSLATIONS = {
     'about.route.irDesc': 'Komatsu Sta.↔Kanazawa Sta.',
     'about.route.limo': 'Komatsu Airport Shuttle',
     'about.route.limoDesc': 'Komatsu Sta.↔Komatsu Airport',
-    'about.aboutFooter': 'Search transfer routes from JAIST to Kanazawa Station, Komatsu Airport, etc., and check the next departure and travel time.',
+    'about.aboutFooter': 'Find services from JAIST to Kanazawa Station, Komatsu Airport, etc., and check departure times and travel time.',
     'about.staticNotice': 'This app is a static information tool based on official timetable data. Real-time service status, vehicle locations, and delay information are not reflected.',
     'about.disclaimerHeading': 'Disclaimer',
     'about.disclaimer.1': 'This app is not an official service of JAIST or any transportation operator (IR Ishikawa Railway, Hokuriku Railway, etc.). It is an unofficial information tool independently developed by a student club.',
@@ -348,12 +358,15 @@ const TRANSLATIONS = {
     'about.tech.validity': 'Timetable data has a validity period and may change with schedule revisions. Please check each operator\u0027s official website for the latest timetable.',
     'about.tech.airport': 'Departure times from Komatsu Airport to Komatsu Station are estimated as approximately 15 minutes after flight arrival with approximately 12 minutes travel time.',
     'about.tech.transfer': 'Transfer searches use per-station transfer times (1–5 minutes). We recommend allowing extra time when transferring.',
-    'about.tech.latestConn': 'For routes with transfers, the app shows the latest possible departure to minimize waiting time at transfer stations. Consider taking an earlier service for extra margin.',
+    'about.tech.latestConn': 'For routes with transfers, the latest possible services are shown to keep waiting time short. Take an earlier one if you want extra margin.',
     'about.tech.map': 'Routes and stop/station positions on the map are based on estimates and do not guarantee actual positions.',
     'about.tech.storage': 'Favorite routes and display settings (theme, language) are saved in your browser. They will be lost if you clear site data or use private/incognito mode.',
     'about.timetableHeading': 'View Timetables',
     'about.timetableText': 'View timetable data for all routes used in this app.',
     'about.timetableLink': 'Open timetable page',
+    'about.routeHeading': 'Route search (trial)',
+    'about.routeText': 'Search routes between two stops across all lines including Nomi Bus. Options can be set on the page.',
+    'about.routeLink': 'Open route search',
     'about.sourceHeading': 'Timetable Data Sources',
     'about.sourceText': 'The timetable data in this app is based on the following official sources. Please check each official page for the latest schedules.',
     'about.source.jaist': 'JAIST Access Information',
@@ -366,7 +379,11 @@ const TRANSLATIONS = {
     'about.license.noto': 'Provided by Google Fonts. Used under SIL Open Font License 1.1.',
     'about.license.leaflet': 'Used under BSD 2-Clause License.',
     'about.license.osm': 'Map data provided by OpenStreetMap contributors.',
+    'about.license.ksj': 'Coordinates of the Komatsu Airport bus stops were created by processing "National Land Numerical Information (Bus Stop Data)" (Ministry of Land, Infrastructure, Transport and Tourism), CC BY 4.0, retrieved on December 8, 2026.',
     'about.license.busIcon': 'Bus icon images used in this app are copyrighted by their respective creators.',
+    'about.reportHeading': 'Report a Timetable Error',
+    'about.reportText': 'If a timetable differs from the official timetable or the actual service, please let us know with the form. Reports are sent to Google Forms; we do not collect names or email addresses.',
+    'about.reportLink': 'Open the report form',
     'about.devHeading': 'Development',
     'about.tutorialHeading': 'User Guide',
     'about.tutorialText': 'You can view the app guide that is shown on first launch.',
@@ -381,6 +398,7 @@ const TRANSLATIONS = {
     'timetable.loadError': 'Failed to load: ',
     'timetable.selectPrompt': 'Select a route',
     'timetable.sourceLink': 'View official timetable',
+    'timetable.reportLink': 'Report an error',
     'timetable.stopHeader': 'Stop / Station',
     'timetable.tripNum': '#${n}',
     'timetable.route.shuttle_tsurugi': 'JAIST Shuttle Tsurugi Line',
@@ -435,6 +453,7 @@ const STOP_NAMES_EN = {
   '西松任駅': 'Nishi-Matto Sta.',
   '松任駅': 'Matto Sta.',
   '野々市駅': 'Nonoichi Sta.',
+  '野々市駅（北鉄）': 'Nonoichi Sta. (Hokutetsu)',
   '西金沢駅': 'Nishi-Kanazawa Sta.',
   '金沢駅': 'Kanazawa Sta.',
   '東金沢駅': 'Higashi-Kanazawa Sta.',
@@ -480,6 +499,12 @@ const ROUTE_NAMES_EN = {
 
 // Segment route name translations (from segment JSON route.name)
 const SEG_ROUTE_NAMES_EN = {
+  // 地点の選択一覧用（方向をまとめた路線名）
+  'JAISTシャトル 鶴来線': 'JAIST Shuttle Tsurugi Line',
+  'JAISTシャトル 小松線': 'JAIST Shuttle Komatsu Line',
+  '北陸鉄道 石川線': 'Hokuriku Railway Ishikawa Line',
+  'IRいしかわ鉄道': 'IR Ishikawa Railway',
+  '小松空港連絡バス': 'Airport Shuttle',
   'JAISTシャトル 鶴来線（大学 → 鶴来駅）': 'JAIST Shuttle Tsurugi Line (JAIST → Tsurugi Sta.)',
   'JAISTシャトル 鶴来線（鶴来駅 → 大学）': 'JAIST Shuttle Tsurugi Line (Tsurugi Sta. → JAIST)',
   'JAISTシャトル 小松線（大学 → 小松駅）': 'JAIST Shuttle Komatsu Line (JAIST → Komatsu Sta.)',
@@ -543,7 +568,7 @@ function t(key, params) {
   if (str === undefined) return key;
   if (params) {
     for (const [k, v] of Object.entries(params)) {
-      str = str.replace('${' + k + '}', v);
+      str = str.replace('${' + k + '}', () => v);
     }
   }
   return str;
@@ -594,9 +619,23 @@ function closeSettingsDropdown() {
   if (dd) dd.classList.remove('open');
 }
 
+// テーマの設定（localStorage の 'theme'）は 'light'・'dark'・'system'（端末に合わせる）．無ければライト．
+// 'system' のときは端末の明暗を data-theme に置き，開いている間に端末の明暗が変わっても追う．
+const THEME_DARK_MQ = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+function themePref() { return localStorage.getItem('theme') || 'light'; }
+function applyTheme() {
+  const p = themePref();
+  document.documentElement.setAttribute('data-theme', p === 'system' ? (THEME_DARK_MQ && THEME_DARK_MQ.matches ? 'dark' : 'light') : p);
+}
+if (THEME_DARK_MQ) {
+  const onDeviceTheme = () => { if (themePref() === 'system') applyTheme(); };
+  if (THEME_DARK_MQ.addEventListener) THEME_DARK_MQ.addEventListener('change', onDeviceTheme);
+  else if (THEME_DARK_MQ.addListener) THEME_DARK_MQ.addListener(onDeviceTheme);   // 古い Safari
+}
+
 /** Update check marks in settings dropdown */
 function updateSettingsChecks() {
-  const currentTheme = document.documentElement.getAttribute('data-theme') || 'light';
+  const currentTheme = themePref();
   document.querySelectorAll('.settings-option').forEach(opt => {
     const setting = opt.dataset.setting;
     const value = opt.dataset.value;
@@ -617,8 +656,8 @@ function onSettingClick(e) {
   if (setting === 'lang') {
     setLang(value);
   } else if (setting === 'theme') {
-    document.documentElement.setAttribute('data-theme', value);
     localStorage.setItem('theme', value);
+    applyTheme();
     applyStaticTranslations();
   }
   updateSettingsChecks();

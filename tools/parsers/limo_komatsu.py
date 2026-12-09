@@ -19,6 +19,26 @@ def parse_time(raw):
     return None
 
 
+FROM_AIRPORT_COLS = 6  # 発地・便名・☆印・到着時刻・バスの有無・自動運転バス
+
+
+def split_tables(tables):
+    """ページの表を (小松駅→小松空港, 小松空港→小松駅) の 2 つの DataFrame に分ける
+
+    2026-11-30 までの PDF は左右の表が別の 2 つの表として読める．
+    2026-12-01〜12-24 の PDF は左右が 1 つの表として読めるため，右の表の見出し「発地」の列で左右に分ける．
+    """
+    if len(tables) >= 2:
+        return pd.DataFrame(tables[0]), pd.DataFrame(tables[1])
+    if len(tables) == 1:
+        df = pd.DataFrame(tables[0])
+        for r in range(df.shape[0]):
+            for c in range(1, df.shape[1]):
+                if str(df.iloc[r, c] or '').strip() == '発地' and c + FROM_AIRPORT_COLS <= df.shape[1]:
+                    return df.iloc[:, :c], df.iloc[:, c:c + FROM_AIRPORT_COLS]
+    raise ValueError(f"小松駅発と小松空港発の表を分けられない（読めた表の数 {len(tables)}）")
+
+
 def extract_to_airport(df):
     """テーブル0から小松駅→小松空港の便を抽出"""
     trips = []
@@ -185,8 +205,7 @@ def generate(data_dir, output_dir):
         page = pdf.pages[0]
         text = page.extract_text()
         tables = page.extract_tables()
-        df0 = pd.DataFrame(tables[0])
-        df1 = pd.DataFrame(tables[1])
+        df0, df1 = split_tables(tables)
 
     # 有効期間を抽出
     version_match = re.search(

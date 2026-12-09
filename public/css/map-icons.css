@@ -1,0 +1,12 @@
+/* 地図の記号（map-icons.js） */
+.mi-wrap{background:none!important;border:none!important}
+.mi-sign,.mi-vehicle,.mi-station{display:flex;align-items:center;justify-content:center;border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.45);box-sizing:border-box}
+.mi-sign,.mi-vehicle{border-radius:50%}
+.mi-station{border-radius:6px}
+.mi-busstop{display:flex;flex-direction:column;align-items:center}
+.mi-pole{width:3px;height:6px;margin-top:-1px;border:1px solid #fff;border-top:none;box-sizing:content-box}
+/* 経路の地図の今の位置の記号は，移動中（電車・バス・徒歩）だけ影と明るさを 2 秒周期で強弱させ，止まっている間（出発前・乗換の待ち・到着後）は動かさない（2026-12-09 のユーザーの指示．それまでは徒歩の人だけ上下に揺れ，詳細ページは map.css を読まないため電車の強弱は効いていなかった）．
+   transform は Leaflet が記号の位置に使うため，filter だけを変える */
+@keyframes miMoving{0%,100%{filter:drop-shadow(0 2px 4px rgba(0,0,0,.4)) brightness(1)}50%{filter:drop-shadow(0 3px 8px rgba(0,0,0,.5)) brightness(1.15)}}
+.mi-moving{animation:miMoving 2s ease-in-out infinite}
+@media (prefers-reduced-motion:reduce){.mi-moving{animation:none}}

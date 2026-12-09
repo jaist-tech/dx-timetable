@@ -42,7 +42,9 @@ header{
 }
 .header-side{display:flex;align-items:center;gap:6px;flex:1}
 .header-right{justify-content:flex-end}
+/* Noto Sans JP の文字は行の箱の中心より下に描かれるため，日付と時刻の組を少し上げて見出しの中心にそろえる（tools/ui/align.py で測定，2026-12-08） */
 .header-center{
+  position:relative;top:-.08em;
   display:flex;align-items:baseline;gap:4px;
   font-size:0.9rem;font-weight:600;
   font-variant-numeric:tabular-nums;
@@ -132,6 +134,8 @@ header{
 <script>
 (function(){
   var s = localStorage.getItem('theme');
+  // 端末に合わせる設定は，端末の明暗に置き換える（途中の切り替えは i18n.js の applyTheme）
+  if (s === 'system') s = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
   if (s) document.documentElement.setAttribute('data-theme', s);
   var l = localStorage.getItem('lang');
   if (l) document.documentElement.setAttribute('lang', l);
@@ -167,6 +171,7 @@ header{
         </div>
         <div class="settings-group">
           <div class="settings-group-label" data-i18n="settings.theme">テーマ</div>
+          <button class="settings-option" data-setting="theme" data-value="system"><span class="settings-check">✓</span><span data-i18n="settings.system">端末に合わせる</span></button>
           <button class="settings-option" data-setting="theme" data-value="light"><span class="settings-check">✓</span><span data-i18n="settings.light">ライト</span></button>
           <button class="settings-option" data-setting="theme" data-value="dark"><span class="settings-check">✓</span><span data-i18n="settings.dark">ダーク</span></button>
         </div>
@@ -188,7 +193,7 @@ header{
       <li><strong data-i18n="about.route.ir">IRいしかわ鉄道</strong> — <span data-i18n="about.route.irDesc">小松駅↔金沢駅</span></li>
       <li><strong data-i18n="about.route.limo">小松空港連絡バス</strong> — <span data-i18n="about.route.limoDesc">小松駅↔小松空港</span></li>
     </ul>
-    <p data-i18n="about.aboutFooter">JAISTから金沢駅・小松空港などへの乗換ルートを検索し、次の便や所要時間を確認できます。</p>
+    <p data-i18n="about.aboutFooter">JAISTから金沢駅・小松空港などへの便を探し、出発時刻と所要時間を確認できます。</p>
     <p class="static-notice" data-i18n="about.staticNotice">本サービスは公式時刻表のデータに基づく静的な情報提供ツールです。リアルタイムの運行状況・位置情報・遅延情報等は反映されません。</p>
   </div>
 
@@ -210,7 +215,7 @@ header{
       <li data-i18n="about.tech.validity">時刻表データには有効期間があり、ダイヤ改正により内容が変わる場合があります。最新のダイヤは各交通機関の公式サイトをご確認ください。</li>
       <li data-i18n="about.tech.airport">小松空港→小松駅の発車時刻は、航空便到着の約15分後・所要約12分として算出した推定値です。</li>
       <li data-i18n="about.tech.transfer">乗換検索では乗換駅ごとに設定された乗換時間（1〜5分）を用いて計算しています。実際の乗換には余裕をもって移動することをお勧めします。</li>
-      <li data-i18n="about.tech.latestConn">乗換がある経路では、乗換駅での待ち時間が最も短くなるよう、できるだけ遅い便を選んで表示しています。余裕をもって早めの便に乗ることもご検討ください。</li>
+      <li data-i18n="about.tech.latestConn">乗換がある経路では、乗換駅での待ち時間が短くなるよう、できるだけ遅い便を表示します。余裕がほしいときは早めの便をお選びください。</li>
       <li data-i18n="about.tech.map">マップ上の経路やバス停・駅の位置は推測に基づいており、正確な位置を保証するものではありません。</li>
       <li data-i18n="about.tech.storage">お気に入りルートや表示設定（テーマ・言語）はお使いのブラウザに保存されます。ブラウザのサイトデータを削除した場合やプライベートモードでは保存されません。</li>
     </ul>
@@ -220,6 +225,12 @@ header{
     <h2 data-i18n="about.timetableHeading">時刻表を確認する</h2>
     <p data-i18n="about.timetableText">本サービスで使用している全路線の時刻表データを一覧で確認できます。</p>
     <p style="margin-top:8px"><a href="timetable.html" data-i18n="about.timetableLink">時刻表一覧ページを開く</a></p>
+  </div>
+
+  <div class="card">
+    <h2 data-i18n="about.routeHeading">経路検索（試験公開）</h2>
+    <p data-i18n="about.routeText">のみバスを含む全路線から，2地点間の経路を探します．条件は画面で選べます．</p>
+    <p style="margin-top:8px"><a href="route.html" data-i18n="about.routeLink">経路検索ページを開く</a></p>
   </div>
 
   <div class="card">
@@ -235,11 +246,18 @@ header{
   </div>
 
   <div class="card">
+    <h2 data-i18n="about.reportHeading">時刻表の誤りを報告する</h2>
+    <p data-i18n="about.reportText">時刻表が公式の時刻表や実際の運行と違っていたら，フォームで知らせてください．報告は Google フォームに送られ，名前・メールアドレスは集めません．</p>
+    <p style="margin-top:8px"><a id="report-link" href="#" target="_blank" rel="noopener" data-i18n="about.reportLink">報告のフォームを開く</a></p>
+  </div>
+
+  <div class="card">
     <h2 data-i18n="about.licenseHeading">ライセンス・帰属表示</h2>
     <ul>
       <li><strong>Noto Sans JP</strong> — <span data-i18n="about.license.noto">Google Fonts より提供。SIL Open Font License 1.1 に基づき使用しています。</span></li>
       <li><strong><a href="https://leafletjs.com/" target="_blank" rel="noopener">Leaflet</a></strong> (BSD 2-Clause License) <span data-i18n="about.license.leaflet">を使用しています。</span></li>
       <li><strong>OpenStreetMap</strong> — <span data-i18n="about.license.osm">地図データは OpenStreetMap contributors より提供されています。</span></li>
+      <li><strong><a href="https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-P11-2022.html" target="_blank" rel="noopener">国土数値情報</a></strong> — <span data-i18n="about.license.ksj">小松空港連絡バスの停留所の座標は，「国土数値情報（バス停留所データ）」（国土交通省）を加工して作成しました（CC BY 4.0，2026 年 12 月 8 日取得）．</span></li>
       <li><span data-i18n="about.license.busIcon">本サービスで使用しているバスアイコン画像の著作権は、それぞれの作成者に帰属します。</span></li>
     </ul>
   </div>
@@ -258,6 +276,7 @@ header{
 
 <script src="js/debug.js"></script>
 <script src="js/i18n.js"></script>
+<script src="js/report.js"></script>
 <script>
 function updateClock() {
   var n = (typeof _getDebugDatetimeNow === 'function' && _getDebugDatetimeNow()) || new Date();
@@ -270,6 +289,7 @@ function refreshUI() {
 }
 initSettingsDropdown();
 applyStaticTranslations();
+document.getElementById('report-link').href = reportFormUrl({ date: reportToday() });
 updateClock();
 setInterval(updateClock, 10000);
 </script>
