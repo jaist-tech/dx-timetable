@@ -149,31 +149,43 @@
     if (typeof ResizeObserver === 'function') { nowObs = new ResizeObserver(() => { placeMid(); placeNow(false); }); nowObs.observe($('rd-body').querySelector('.rd-tl')); }
   }
   // 途中の停留所のボタン（時刻の列の「▲ 数 ▼」）は，閉じているときの上の時刻（点の時刻．待った後に出る時刻があればそれ）と
-  // 下の時刻（次の点の時刻）の中心の真ん中に置く（2026-12-09 のユーザーの指示）．開いている間も同じ位置に置き（開閉でボタンが動かないように．
-  // 2026-12-09 のユーザーの指示），開いた一覧はボタンの下から始める．閉じているときの次の点の位置は，開いた一覧の高さを引いて求める．
-  // ボタンの上端は画面の整数の px にそろえる（端末の倍率で数と三角の描く位置の丸め方が違い，数が上下に約 1 px ずれるため）
+  // 下の時刻（次の点の時刻）の真ん中に置く（2026-12-09 のユーザーの指示）．真ん中は字形（下線を含む）の間の真ん中にし，上下の見える間隔をそろえる．
+  // 間隔が MID_PAD より狭くなるときは点の下の余白を追加する（2026-12-09 のユーザーの指示．時刻とボタンが近すぎた）．
+  // 開いている間も同じ位置に置き（開閉でボタンが動かないように．2026-12-09 のユーザーの指示），開いた一覧はボタンの下から始める．
+  // 閉じているときの次の点の位置は，開いた一覧の高さを引いて求める．
+  // ボタンの上端はページの整数の px にそろえる（端末の倍率で数と三角の描く位置の丸め方が違い，数が上下に約 1 px ずれるため）
+  // 時刻の字形の上端（数字の高さ）と下端（基準線．下線があれば下線の下端）．基準線は幅と高さ 0 の inline-block の下端で求め，数字の高さは使っている字体で測る
+  function inkY(e) {
+    const s = document.createElement('span');
+    s.style.cssText = 'display:inline-block;width:0;height:0';
+    e.appendChild(s);
+    const base = s.getBoundingClientRect().bottom;
+    s.remove();
+    const cs = getComputedStyle(e), cv = document.createElement('canvas').getContext('2d');
+    cv.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+    const ul = cs.textDecorationLine.includes('underline') ? (parseFloat(cs.textUnderlineOffset) || 0) + (parseFloat(cs.textDecorationThickness) || 1) : 0;
+    return [base - cv.measureText('0123456789').actualBoundingBoxAscent, base + ul];
+  }
   function placeMid() {
     const tl = $('rd-body') && $('rd-body').querySelector('.rd-tl');
     if (!tl) return;
-    const nodes = [...tl.querySelectorAll('.rd-node')], mid = e => { const r = e.getBoundingClientRect(); return (r.top + r.bottom) / 2; };
+    const nodes = [...tl.querySelectorAll('.rd-node')];
     tl.querySelectorAll('.rd-mid-btn').forEach(b => {
       const node = b.parentElement, list = document.getElementById(b.getAttribute('aria-controls'));
       const ups = node.querySelectorAll('.rd-node-time, .rd-dep-time'), up = ups[ups.length - 1];
       const next = nodes[nodes.indexOf(node) + 1], low = next && next.querySelector('.rd-node-time');
       if (!up || !low) return;
       const open = list && !list.hidden, h = b.getBoundingClientRect().height, lh = () => (open ? list.getBoundingClientRect().height : 0);
-      // 上下の時刻の間にボタンが収まらないときは，点の下の余白を足す（着いた時刻と出る時刻を上下に並べた点の下など）
-      const extra0 = +(node.dataset.extra || 0);
-      const space = low.getBoundingClientRect().top - lh() - up.getBoundingClientRect().bottom - extra0;
-      const extra = Math.max(0, Math.ceil(h + 2 * MID_PAD - space));
+      const upB = inkY(up)[1], extra0 = +(node.dataset.extra || 0);
+      const extra = Math.max(0, Math.ceil(h + 2 * MID_PAD - (inkY(low)[0] - lh() - upB - extra0)));
       if (extra !== extra0) { node.dataset.extra = extra; node.style.paddingBottom = extra ? `calc(22px + ${extra}px)` : ''; }
-      const nr = node.getBoundingClientRect(), lowY = mid(low) - lh();
-      const top = Math.round((mid(up) + lowY) / 2 - h / 2);
+      const nr = node.getBoundingClientRect(), lowT = inkY(low)[0] - lh();
+      const sy = window.scrollY, top = Math.round((upB + lowT) / 2 - h / 2 + sy) - sy;   // ページの上端からの整数の位置（スクロールの位置によらない）
       b.style.top = (top - nr.top).toFixed(2) + 'px';
       if (open) list.style.paddingTop = Math.max(0, top + h + MID_GAP - nr.bottom).toFixed(2) + 'px';
     });
   }
-  const MID_GAP = 4, MID_PAD = 2;   // 開いた一覧の最初の途中の停留所の行とボタンの下端の間，ボタンと上下の時刻の間の最小（px）
+  const MID_GAP = 4, MID_PAD = 7;   // 開いた一覧の最初の途中の停留所の行とボタンの下端の間，ボタンと上下の時刻の字形の間の最小（px）
   // 時刻の並びの今の位置の印（2026-12-09 のユーザーの指示）．今日（日をまたぐ便は前日）の経路の出発から到着までの間だけ出し，
   // 停留所の点（着・発）と開いた途中の停留所の時刻の間に比例して置く（RouteCommon.progressY）．10 秒ごとに動かす
   let nowObs = null;
