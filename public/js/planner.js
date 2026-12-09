@@ -22,6 +22,7 @@
   };
   const UNLIMITED_ROUNDS = 8;
   const DAY = 1440;
+  const SERVICE_START = 180;   // 始発がこの時刻（3:00）より前の便は，0 時を過ぎてから出る前日の扱いの便
   const DEFAULTS_TRANSFER_MIN = 5;
 
   // ---------- 時刻・日付 ----------
@@ -89,9 +90,13 @@
         }
         return { regular: reg, special: spe };
       },
+      // その日のファイルがそろっているときだけ組んだ日を覚える（取得に失敗したファイルを飛ばした日を覚えると，
+      // 後で取り直しても欠けたダイヤのままになっていた．2026-12-09）
       day(dateStr) {
-        if (!net.days[dateStr]) net.days[dateStr] = buildDay(net, dateStr);
-        return net.days[dateStr];
+        if (net.days[dateStr]) return net.days[dateStr];
+        const d = buildDay(net, dateStr), need = net.needFiles(dateStr);
+        if (need.regular.every(f => raw.regular[f]) && need.special.every(f => raw.special[f])) net.days[dateStr] = d;
+        return d;
       },
     };
     return net;
@@ -131,9 +136,16 @@
           for (let i = 0; i < stops.length; i++) {
             let v = parseTime(raw[i]);
             if (v === null) { times.push(null); continue; }
+            if (prev < 0 && v < SERVICE_START) add = DAY;   // 0 時を過ぎてから出る便（IR の 0:13 発）は，その日の 24 時以降
             v += add;
-            if (v < prev) { add += DAY; v += DAY; }   // 日またぎ
-            prev = v; times.push(v);
+            if (prev - v >= DAY / 2) { add += DAY; v += DAY; }   // 日またぎ（12 時間以上戻る．tools/watch/validate.py と同じ基準）
+            prev = Math.max(prev, v); times.push(v);
+          }
+          // 12 時間未満で時刻が戻る誤記（のみバスの公式の時刻表の 6:49・7:50・6:52．validate.py の KNOWN_SOURCE_ANOMALY）は，
+          // 後ろの時刻より遅い時刻を欠けとして扱う（2026-12-09 までは日またぎと見なし，以降の時刻が 24 時間ずれた便になっていた）
+          for (let i = times.length - 1, min = Infinity; i >= 0; i--) {
+            if (times[i] === null) continue;
+            if (times[i] > min) times[i] = null; else min = times[i];
           }
           if (times.filter(x => x !== null).length >= 2) tl.push(times);
         }
@@ -221,7 +233,8 @@
     };
     const maxM = w.maxMeters != null ? w.maxMeters : (w.maxMin != null ? w.maxMin * w.speed : 400);   // maxMin（分）は旧指定．距離 = 分 × 速さ
     const fixed = new Set();
-    for (const e of day.explicit) { fixed.add(e.a * 100000 + e.b); if (e.min * w.speed <= maxM) put(e.a, e.b, e.min, 'fixed', null); }
+    // 個別に決めた徒歩の分は，歩く速さによらず既定の速さで距離の上限と比べる（速い設定ほど長い固定の乗換が消えていた．2026-12-09）
+    for (const e of day.explicit) { fixed.add(e.a * 100000 + e.b); if (e.min * DEFAULTS.walk.speed <= maxM) put(e.a, e.b, e.min, 'fixed', null); }
     const idx = day.coords.map((c, i) => (c ? i : -1)).filter(i => i >= 0);
     const maxStraight = maxM / w.detour;
     for (let x = 0; x < idx.length; x++) for (let y = x + 1; y < idx.length; y++) {
@@ -324,10 +337,11 @@
           if (pl && marked.has(p)) {
             const r = pl.ready;
             // r 以降で最も早く出る便（同じ時刻なら pat.trips の前の便）．待ちの上限を超えれば乗らない．
+            // 待ちは画面と同じく着いた時刻（pl.arr）から数える（2026-12-09 までは乗換の最小時間の後から数え，上限 20 分で待ち 22 分が出ていた）．
             // 乗っている便にこの停留所からも乗れるなら，ここから乗り直す（着く時刻は同じで乗る時間が短い．
             // 先の停留所まで乗って同じ停留所を通って戻る経路を作らない．revisits を参照．2026-12-08）
             const bt = firstTripFrom(pat, i, r);
-            if (bt && !(pl.kind !== 'org' && bt[i] - r > o.maxWaitMin) && (!trip || bt[i] <= trip[i])) { trip = bt; tripBoard = pl; bPos = i; }
+            if (bt && !(pl.kind !== 'org' && bt[i] - pl.arr > o.maxWaitMin) && (!trip || bt[i] <= trip[i])) { trip = bt; tripBoard = pl; bPos = i; }
           }
         }
       }
@@ -435,7 +449,7 @@
   }
 
   // ---------- 候補の指標 ----------
-  function summarize(day, legs, net, accessMin, egressMin) {
+  function summarize(legs, net, accessMin, egressMin) {
     const trips = legs.filter(l => l.type === 'trip');
     const first = legs[0], last = legs[legs.length - 1];
     const dep = first.dep - accessMin;
@@ -483,6 +497,9 @@
     const walks = walksFor(day, o.walk);
     const src = resolvePlaces(day, q.from, o.walk, o.nearMaxMin, net.walkGraph), dst = resolvePlaces(day, q.to, o.walk, o.nearMaxMin, net.walkGraph);
     if (!src.length || !dst.length) return { apiVersion: API_VERSION, date: q.date, journeys: [], error: 'unknown-place' };
+    // 出発地と到着地が同じなら探さない（2026-12-09 までは JAIST→JAIST で行って戻る経路が 25 件出ていた）
+    const same = typeof q.from === 'string' && typeof q.to === 'string' ? normName(q.from) === normName(q.to) : JSON.stringify(q.from) === JSON.stringify(q.to);
+    if (same) return { apiVersion: API_VERSION, date: q.date, journeys: [], count: 0, error: 'same-place' };
     // 停留所名で指定した出発地・到着地は，徒歩の上限（既定 400 m）以内の隣の停留所も候補にする
     addNeighbors(src, walks, false); addNeighbors(dst, walks, true);
     const srcInfo = new Map(src.map(s => [s.p, s])), dstInfo = new Map(dst.map(d => [d.p, d]));
@@ -491,11 +508,11 @@
     const arriveMode = q.arrive !== undefined && q.arrive !== null;
     const T = parseTime(arriveMode ? q.arrive : (q.depart !== undefined ? q.depart : '00:00'));
     // 出発時刻の候補: 出発地の停留所で乗れる便の出発時刻
-    const lo = arriveMode ? Math.max(0, T - o.window) - 0 : T;
+    const lo = arriveMode ? Math.max(0, T - o.window) : T;
     const hi = arriveMode ? T : T + o.window;
     // _lag（乗換の選び直し用）: 出発地の停留所で乗るまでに空ける時間（同じ停留所 stay・隣の停留所 via）
     const lagOf = s => (q._lag ? (s.via ? q._lag.via : q._lag.stay) : 0);
-    const depSet = new Map(); // t -> srcs
+    const depSet = new Set();   // 出発地を出る時刻
     for (const s of src) {
       for (const pi of day.byPlace[s.p]) {
         const pat = day.patterns[pi];
@@ -505,13 +522,13 @@
             const d = tr[i];
             if (d === null) continue;
             const t = d - s.walk;            // 出発地を出る時刻
-            if (t < lo - 0 + lagOf(s) || t > hi) continue;
-            if (!depSet.has(t)) depSet.set(t, []);
+            if (t < lo + lagOf(s) || t > hi) continue;
+            depSet.add(t);
           }
         });
       }
     }
-    const times = [...depSet.keys()].sort((a, b) => b - a);
+    const times = [...depSet].sort((a, b) => b - a);
     const found = new Map();
     for (const t of times) {
       const srcs = src.filter(s => t >= lo + lagOf(s)).map(s => ({ p: s.p, t: t + s.walk, access: s.walk }));
@@ -531,7 +548,7 @@
         const si = srcInfo.get(org.p), di = dstInfo.get(best.l.p);
         const first = legs[0];
         if (!first) return;
-        const s = summarize(day, legs, net, access, best.eg);
+        const s = summarize(legs, net, access, best.eg);
         // 出発地側の徒歩（座標指定）を行程に加える
         const out = [];
         if (access) out.push(edgeWalk(si && si.via ? day.places[si.via.p].name : '出発地', first.from, access, si && si.via, first.dep - access, first.dep));
@@ -542,7 +559,7 @@
       });
     }
     let list = [...found.values()];
-    list = list.filter(j => arriveMode ? (j.arr <= T && j.arr >= T - o.window - 240) : (j.dep >= T && j.dep <= T + o.window));
+    list = list.filter(j => arriveMode ? j.arr <= T : (j.dep >= T && j.dep <= T + o.window));   // 到着指定の出発は T−window 以降に限っているため，到着の下限は要らない
     // 出発・到着・乗換の 3 点で他に劣る候補を除く．運賃・待ち時間・乗車時間を重視するときは，その値を加えた 4 点で劣る候補だけを除く
     // （遅くても安い経路は残し，遅くて安くもない経路は除く．2026-12-08 までは 4 点目の比較が無く，すべてで劣る候補も一覧に残っていた）
     const extra = DOMINANCE_EXTRA[o.priority];
@@ -565,22 +582,38 @@
 
   // 経路が 0 件のときの原因を調べる．reason:
   //   window: 探す幅（既定 3 時間）の外に便がある → 幅を広げた結果を journeys に入れ，widened=true
-  //   limit: 乗換・待ちの上限が厳しい → needTransfers / needWait（上限を外すと出る経路の最小値）
+  //   limit: 乗換・待ちの上限が厳しい → needTransfers / needWait（その上限だけを外すと出る経路の，乗換回数・最長の待ちの最小値．
+  //          片方だけを外しても出ないときは needBoth=true で，両方の値を両方の上限を外した経路から求める）
   //   after-last / before-first: その日はこの時刻以降（以前）の便が無い → lastDep / firstArr
   //   unconnected: 日のダイヤ全体でも 2 地点をつなぐ経路が無い
   function diagnose(net, q, arriveMode) {
     const run = extra => plan(net, Object.assign({}, q, { _diag: true, results: 200, minGainPerTransfer: 0 }, extra));
-    const rw = plan(net, Object.assign({}, q, { _diag: true, window: 1500 }));
-    if (rw.journeys.length) {
-      const first = arriveMode ? Math.max(...rw.journeys.map(j => j.arr)) : Math.min(...rw.journeys.map(j => j.dep));
-      return { reason: 'window', widened: true, journeys: rw.journeys, count: rw.count, edge: first };
+    // 幅を広げて探す（元の幅が既に 1500 分以上なら同じ結果のため省く．一覧の出発の検索は 2000 分）
+    const W = Math.max(q.window || 0, 1500);
+    if (W > (q.window || 0)) {
+      const rw = plan(net, Object.assign({}, q, { _diag: true, window: W }));
+      if (rw.journeys.length) {
+        const first = arriveMode ? Math.max(...rw.journeys.map(j => j.arr)) : Math.min(...rw.journeys.map(j => j.dep));
+        return { reason: 'window', widened: true, journeys: rw.journeys, count: rw.count, edge: first };
+      }
     }
-    const rl = run({ window: 1500, maxTransfers: null, maxWaitMin: 100000 });
+    const NO_WAIT = 100000;
+    const rl = run({ window: W, maxTransfers: null, maxWaitMin: NO_WAIT });
     if (rl.journeys.length) {
-      return { reason: 'limit', needTransfers: Math.min(...rl.journeys.map(j => j.transfers)) };
+      // 乗換の上限だけ・待ちの上限だけを外して探し，どちらの上限が原因かを分ける（2026-12-09 までは乗換の回数だけを返し，
+      // 待ちの上限が原因でも「乗換 1 回以上にすると経路があります」と出ていた）
+      const longestWait = j => j.legs.reduce((m, l, i) => (i ? Math.max(m, l.dep - j.legs[i - 1].arr) : m), 0);
+      const minTr = r => Math.min(...r.journeys.map(j => j.transfers)), minWait = r => Math.min(...r.journeys.map(longestWait));
+      const rt = run({ window: W, maxTransfers: null }), rwt = run({ window: W, maxWaitMin: NO_WAIT });
+      const both = !rt.journeys.length && !rwt.journeys.length;
+      return {
+        reason: 'limit', needBoth: both,
+        needTransfers: rt.journeys.length ? minTr(rt) : both ? minTr(rl) : null,
+        needWait: rwt.journeys.length ? minWait(rwt) : both ? minWait(rl) : null,
+      };
     }
-    const ra = arriveMode ? run({ arrive: '47:59', window: 2879, maxTransfers: null, maxWaitMin: 100000 })
-                          : run({ depart: '00:00', window: 2879, maxTransfers: null, maxWaitMin: 100000 });
+    const ra = arriveMode ? run({ arrive: '47:59', window: 2879, maxTransfers: null, maxWaitMin: NO_WAIT })
+                          : run({ depart: '00:00', window: 2879, maxTransfers: null, maxWaitMin: NO_WAIT });
     if (ra.journeys.length) {
       return arriveMode ? { reason: 'before-first', edge: Math.min(...ra.journeys.map(j => j.arr)) }
                         : { reason: 'after-last', edge: Math.max(...ra.journeys.map(j => j.dep)) };
@@ -614,7 +647,7 @@
     const cur = sigOf(j.legs);
     return r.journeys.map(x => {
       const legs = prefix.concat(x.legs);
-      return Object.assign({ legs, same: sigOf(legs) === cur }, summarize(day, legs, net, 0, 0));
+      return Object.assign({ legs, same: sigOf(legs) === cur }, summarize(legs, net, 0, 0));
     });
   }
 
@@ -786,6 +819,7 @@
       opt(base + 'route/stops.json'), opt(base + 'fares.json'), opt(base + 'route/walk.json'),
     ]);
     const net = createNetwork({ manifest, routes, holidays: holidays || [], stopsExtra: stopsExtra || { stops: {}, links: [] }, fares, walkData, regular: {}, special: {} });
+    net.dataVersion = ver && ver.version ? ver.version : null;   // 地図の形（journey-map.js の shapes.json）にも同じ ?v= を付ける
     // 同じファイルを複数の日から同時に求めても 1 回だけ取得する（取得中の Promise を共有する．失敗したら次の呼び出しで取り直す）
     const pending = new Map();
     const get = (kind, f) => {

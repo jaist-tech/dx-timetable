@@ -19,14 +19,30 @@
     return state.date === ymd(y) ? m + 1440 : null;
   }
   let net = null, state = null, q = null, journey = null, mapHandle = null;
-  let netReady = null;   // 時刻表の読み込み（後の便・地図・徒歩なしとの比較が待つ）
+  let netReady = null;   // 時刻表の読み込み（便の一覧・地図が待つ）．失敗したら null に戻し，次に押したときに取り直す
+  function needNet() {
+    if (net) return Promise.resolve(net);
+    if (!netReady) {
+      netReady = (async () => {
+        const n = await Planner.load('data/');
+        await n.ensureDate(state.date);
+        stopKinds = StopIcons.kindsByStop(Planner.listLines(n, state.date));
+        net = n;
+        return n;
+      })().catch(e => { netReady = null; throw e; });
+    }
+    return netReady;
+  }
   let endLabel = { from: null, to: null };
   let stopKinds = new Map();   // 停留所名 → 種類（bus・train）の集合．徒歩で始まる・終わる停留所の記号に使う
   const placeName = n => RouteCommon.placeName(n, endLabel);
 
+  let clockDay = null;
   function updateClock() {
     const n = nowDate();
     $('header-time').textContent = pad(n.getHours()) + ':' + pad(n.getMinutes());
+    if (clockDay && clockDay !== ymd(n) && typeof updateHeaderDate === 'function') updateHeaderDate();   // 開いたまま 0 時を過ぎたとき（一覧の画面と同じ）
+    clockDay = ymd(n);
   }
   // 状態の文．言語を切り替えたときに引き直せるよう，訳語のキーを覚えておく（文が無ければ null）
   let statusKey = null, failed = false;
@@ -99,7 +115,7 @@
       const two = n.dep !== null && !n.depOnly;
       const alt = n.subs.find(x => x.type === 'alt'), altOnDep = alt && two;
       const time = (cls, m, lab, btn) => btn
-        ? `<button type="button" class="${cls} rd-time-btn" data-leg="${alt.leg}" aria-haspopup="dialog" aria-label="${esc(t('route.altTime', { time: f(m) }))}" title="${esc(t('route.altBtn'))}">${f(m)}</button>`
+        ? `<button type="button" class="${cls} rd-time-btn" data-leg="${alt.leg}" aria-haspopup="dialog" aria-label="${esc(t('route.altTime', { time: f(m) }))}" title="${esc(t('route.altTime', { time: f(m) }))}">${f(m)}</button>`
         : `<span class="${cls}" aria-label="${esc(f(m) + ' ' + t(lab))}">${f(m)}</span>`;
       // data-t・data-dep は今の位置の印に使う着・発の時刻（分）
       h += `<div class="rd-node${two ? ' rd-2t' : ''}" data-t="${n.time}"${n.dep !== null ? ` data-dep="${n.dep}"` : ''}><span class="rd-dot"></span>`
@@ -131,8 +147,7 @@
 
   function render() {
     const j = journey;
-    if (mapHandle) { mapHandle.destroy(); mapHandle = null; }
-    document.querySelectorAll('.jm-pop').forEach(p => p.remove());
+    closeOverlay(false);
     const title = esc(sideName(state.from, state.fromName, '出発地')) + ' → ' + esc(sideName(state.to, state.toName, '目的地'));
     $('rd-body').innerHTML = `<div class="card rd-head"><div class="rd-route">${title}</div><div class="rd-date">${esc(RouteCommon.dateLabel(state.date))}</div>`
       + `<div class="rd-timerow"><div class="trip-times rd-times"><span class="trip-dep">${j.depStr}</span><span class="trip-arrow">&rarr;</span><span class="trip-arr">${j.arrStr}</span></div>`
@@ -142,11 +157,11 @@
     $('rd-body').querySelectorAll('.rd-time-btn').forEach(b => b.addEventListener('click', () => openAlts(b)));
     $('rd-body').querySelectorAll('.rd-mid-btn').forEach(b => b.addEventListener('click', () => toggleMid(b)));
     bindMap();
-    placeMid();
-    placeNow(false);
-    // 途中の停留所・便をずらす欄の開閉や字体の読み込みで並びの高さが変わったら，途中の停留所のボタンと今の位置の印をすぐに置き直す
+    // 途中の停留所の開閉や字体の読み込みで並びの高さが変わったら，途中の停留所のボタンと今の位置の印をすぐに置き直す．
+    // 最初の配置も ResizeObserver の最初の通知（描画の前）で行う（2026-12-09 までは直後にも呼び，同じ計算を 2 回していた）
     if (nowObs) nowObs.disconnect();
     if (typeof ResizeObserver === 'function') { nowObs = new ResizeObserver(() => { placeMid(); placeNow(false); }); nowObs.observe($('rd-body').querySelector('.rd-tl')); }
+    else { placeMid(); placeNow(false); }
   }
   // 途中の停留所のボタン（時刻の列の「▲ 数 ▼」）は，閉じているときの上の時刻（点の時刻．待った後に出る時刻があればそれ）と
   // 下の時刻（次の点の時刻）の真ん中に置く（2026-12-09 のユーザーの指示）．真ん中は字形（下線を含む）の間の真ん中にし，上下の見える間隔をそろえる．
@@ -154,36 +169,52 @@
   // 開いている間も同じ位置に置き（開閉でボタンが動かないように．2026-12-09 のユーザーの指示），開いた一覧はボタンの下から始める．
   // 閉じているときの次の点の位置は，開いた一覧の高さを引いて求める．
   // ボタンの上端はページの整数の px にそろえる（端末の倍率で数と三角の描く位置の丸め方が違い，数が上下に約 1 px ずれるため）
-  // 時刻の字形の上端（数字の高さ）と下端（基準線．下線があれば下線の下端）．基準線は幅と高さ 0 の inline-block の下端で求め，数字の高さは使っている字体で測る
-  function inkY(e) {
-    const s = document.createElement('span');
-    s.style.cssText = 'display:inline-block;width:0;height:0';
-    e.appendChild(s);
-    const base = s.getBoundingClientRect().bottom;
-    s.remove();
-    const cs = getComputedStyle(e), cv = document.createElement('canvas').getContext('2d');
-    cv.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
-    const ul = cs.textDecorationLine.includes('underline') ? (parseFloat(cs.textUnderlineOffset) || 0) + (parseFloat(cs.textDecorationThickness) || 1) : 0;
-    return [base - cv.measureText('0123456789').actualBoundingBoxAscent, base + ul];
+  // 時刻の字形の上端（数字の高さ）と下端（基準線．下線があれば下線の下端）．基準線は幅と高さ 0 の inline-block の下端で求め，数字の高さは使っている字体で測る．
+  // 全部の時刻に目印を入れてからまとめて測り，その後でまとめて書き込む（2026-12-09 までは時刻ごとに目印の追加・測定・書き込みを繰り返し，
+  // ボタン 3 個で約 24 回のレイアウトの計算と 18 個の canvas を作っていた）
+  const scroller = () => document.querySelector('.route-main');
+  function inkMap(els) {
+    const cv = document.createElement('canvas').getContext('2d'), asc = new Map(), out = new Map();
+    const marks = els.map(e => { const s = document.createElement('span'); s.style.cssText = 'display:inline-block;width:0;height:0'; e.appendChild(s); return [e, s]; });
+    for (const [e, s] of marks) {
+      const base = s.getBoundingClientRect().bottom, cs = getComputedStyle(e), font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+      if (!asc.has(font)) { cv.font = font; asc.set(font, cv.measureText('0123456789').actualBoundingBoxAscent); }
+      const ul = cs.textDecorationLine.includes('underline') ? (parseFloat(cs.textUnderlineOffset) || 0) + (parseFloat(cs.textDecorationThickness) || 1) : 0;
+      out.set(e, [base - asc.get(font), base + ul]);
+    }
+    marks.forEach(([, s]) => s.remove());
+    return out;
   }
   function placeMid() {
     const tl = $('rd-body') && $('rd-body').querySelector('.rd-tl');
     if (!tl) return;
-    const nodes = [...tl.querySelectorAll('.rd-node')];
+    const nodes = [...tl.querySelectorAll('.rd-node')], items = [];
     tl.querySelectorAll('.rd-mid-btn').forEach(b => {
       const node = b.parentElement, list = document.getElementById(b.getAttribute('aria-controls'));
       const ups = node.querySelectorAll('.rd-node-time, .rd-dep-time'), up = ups[ups.length - 1];
       const next = nodes[nodes.indexOf(node) + 1], low = next && next.querySelector('.rd-node-time');
-      if (!up || !low) return;
-      const open = list && !list.hidden, h = b.getBoundingClientRect().height, lh = () => (open ? list.getBoundingClientRect().height : 0);
-      const upB = inkY(up)[1], extra0 = +(node.dataset.extra || 0);
-      const extra = Math.max(0, Math.ceil(h + 2 * MID_PAD - (inkY(low)[0] - lh() - upB - extra0)));
-      if (extra !== extra0) { node.dataset.extra = extra; node.style.paddingBottom = extra ? `calc(22px + ${extra}px)` : ''; }
-      const nr = node.getBoundingClientRect(), lowT = inkY(low)[0] - lh();
-      const sy = window.scrollY, top = Math.round((upB + lowT) / 2 - h / 2 + sy) - sy;   // ページの上端からの整数の位置（スクロールの位置によらない）
-      b.style.top = (top - nr.top).toFixed(2) + 'px';
-      if (open) list.style.paddingTop = Math.max(0, top + h + MID_GAP - nr.bottom).toFixed(2) + 'px';
+      if (up && low) items.push({ b, node, list, up, low });
     });
+    if (!items.length) return;
+    // 読み取り
+    const ink = inkMap([...new Set(items.flatMap(x => [x.up, x.low]))]);
+    const sc = scroller(), off = sc ? sc.scrollTop - sc.getBoundingClientRect().top : 0;   // 並びの内容の上端からの位置にする（スクロールの位置によらない）
+    items.forEach(x => {
+      x.h = x.b.getBoundingClientRect().height; x.lh = x.list && !x.list.hidden ? x.list.getBoundingClientRect().height : 0;
+      x.nr = x.node.getBoundingClientRect(); x.extra0 = +(x.node.dataset.extra || 0);
+    });
+    // 書き込み．前の点の余白を変えた分（shift）だけ後の点は下へずれる
+    let shift = 0;
+    for (const x of items) {
+      const upB = ink.get(x.up)[1] + shift, lowT0 = ink.get(x.low)[0] - x.lh + shift;
+      const extra = Math.max(0, Math.ceil(x.h + 2 * MID_PAD - (lowT0 - upB - x.extra0))), d = extra - x.extra0;
+      if (d) { x.node.dataset.extra = extra; x.node.style.paddingBottom = extra ? `calc(22px + ${extra}px)` : ''; }
+      const nTop = x.nr.top + shift, nBottom = x.nr.bottom + shift + d, lowT = lowT0 + d;
+      const top = Math.round((upB + lowT) / 2 - x.h / 2 + off) - off;   // 整数の px にそろえる
+      x.b.style.top = (top - nTop).toFixed(2) + 'px';
+      if (x.lh) x.list.style.paddingTop = Math.max(0, top + x.h + MID_GAP - nBottom).toFixed(2) + 'px';
+      shift += d;
+    }
   }
   const MID_GAP = 4, MID_PAD = 7;   // 開いた一覧の最初の途中の停留所の行とボタンの下端の間，ボタンと上下の時刻の字形の間の最小（px）
   // 時刻の並びの今の位置の印（2026-12-09 のユーザーの指示）．今日（日をまたぐ便は前日）の経路の出発から到着までの間だけ出し，
@@ -226,8 +257,9 @@
     }).join('') : `<div class="rt-alt-empty">${esc(t('route.altNone'))}</div>`;
     el.querySelectorAll('.rt-alt').forEach(btn => btn.addEventListener('click', () => {
       const next = alts[+btn.dataset.n];
-      closeSheet(false);
-      if (!next.same) goJourney(next);
+      if (next.same) { dismiss(); return; }
+      closeOverlay(false);
+      goJourney(next);
     }));
   }
   // 便を選ぶと，その乗換から後だけを変えた経路の詳細へ移る（2026-12-09 のユーザーの指示）．履歴を 1 つ進め，ブラウザの戻るで元の経路に戻る．
@@ -238,49 +270,66 @@
     journey = next;
     const sig = RouteCommon.sigOf(journey.legs);
     seen.set(sig, journey);
-    history.pushState({ depth: histDepth() + 1 }, '', '?' + RouteCommon.toParams(state, sig));
+    // 一覧を開くときに積んだ履歴（overlay）は，選んだ経路の履歴に置き換える（戻る 1 回で元の経路へ戻る）
+    const st = { depth: histDepth() + 1 }, url = '?' + RouteCommon.toParams(state, sig);
+    if (history.state && history.state.overlay) history.replaceState(st, '', url); else history.pushState(st, '', url);
     render();
-    window.scrollTo(0, 0);
+    const sc = scroller(); if (sc) sc.scrollTop = 0;   // スクロールするのは .route-main（body は overflow:hidden．window.scrollTo は効果が無かった）
   }
   const histDepth = () => (history.state && history.state.depth) || 0;
   window.addEventListener('popstate', () => {
-    const p = RouteCommon.fromParams(location.search), j = seen.get(p.sig);
+    closeOverlay();   // 便の一覧・地図を開いた後の戻る操作は，それを閉じるだけ
+    const p = RouteCommon.fromParams(location.search);
+    if (journey && p.sig === RouteCommon.sigOf(journey.legs)) return;
+    const j = seen.get(p.sig);
     if (!j) { location.reload(); return; }
-    closeSheet(false);
     journey = j;
     render();
   });
-  // 下から開く便の一覧（シート）．閉じると押した時刻のボタンへ戻る
-  let sheet = null;
-  function closeSheet(refocus) {
-    if (!sheet) return;
-    const { pop, from, onKey } = sheet;
-    sheet = null;
+  // 下から開く便の一覧（シート）と地図（ポップアップ）は，開くときに履歴を 1 つ積み，端末の戻る操作で閉じる
+  // （2026-12-09．Android の戻る操作で閉じずに一覧のページへ戻っていた）．閉じると押したボタンへ戻る．
+  // 開いている間は Tab の移動をその中に閉じ込める（aria-modal）
+  let overlay = null;   // { pop, from, onKey, onClose, leaving }
+  function openOverlay(pop, from, onClose) {
+    document.body.appendChild(pop);
+    const onKey = e => { if (e.key === 'Escape') dismiss(); else if (e.key === 'Tab') RouteCommon.trapTab(e, pop); };
+    overlay = { pop, from, onKey, onClose, leaving: false };
+    document.addEventListener('keydown', onKey);
+    pop.querySelector('.rt-pop-backdrop').addEventListener('click', dismiss);
+    pop.querySelector('.jm-close').addEventListener('click', dismiss);
+    history.pushState({ depth: histDepth(), overlay: true }, '');
+  }
+  // 閉じる（履歴は触らない）．refocus が false でなければ開いたボタンへフォーカスを戻す
+  function closeOverlay(refocus) {
+    if (!overlay) return;
+    const { pop, from, onKey, onClose } = overlay;
+    overlay = null;
+    if (onClose) onClose();
     pop.remove(); document.removeEventListener('keydown', onKey);
     if (refocus !== false && from.isConnected) from.focus();
   }
+  // 閉じるボタン・背景・Escape: 積んだ履歴を戻し，popstate で閉じる（端末の戻る操作と同じ道．2 回押しても 2 つ戻らないようにする）
+  function dismiss() {
+    if (!overlay || overlay.leaving) return;
+    if (history.state && history.state.overlay) { overlay.leaving = true; history.back(); } else closeOverlay();
+  }
   async function openAlts(b) {
     const k = +b.dataset.leg;
-    if (sheet || b.getAttribute('aria-busy') === 'true') return;
+    if (overlay || b.getAttribute('aria-busy') === 'true') return;
     if (!net) {
       b.setAttribute('aria-busy', 'true');
-      try { await netReady; } catch (e) { /* 下で何もしない */ }
+      try { await needNet(); } catch (e) { /* 下で知らせる */ }
       b.removeAttribute('aria-busy');
       if (!b.isConnected) return;
       if (!net) { setStatus('route.dayErr'); return; }
     }
-    if (sheet) return;
+    if (overlay) return;
     const ride = journey.legs.slice(k + 1).find(x => x.type === 'trip'), stop = ride ? ride.from : journey.legs[k].to;   // 歩いて乗り換えるときは歩いた先の乗る停留所
     const pop = document.createElement('div'); pop.className = 'rt-pop rt-sheet-pop';
     pop.innerHTML = '<div class="rt-pop-backdrop"></div><div class="rt-sheet" role="dialog" aria-modal="true" aria-labelledby="rt-sheet-title">'
       + `<div class="jm-head"><h3 id="rt-sheet-title">${esc(t('route.altTitle', { stop: placeName(stop) }))}</h3><button type="button" class="jm-close" aria-label="${esc(t('route.close'))}" title="${esc(t('route.close'))}">${CLOSE_SVG}</button></div>`
       + '<div class="rt-alts"></div></div>';
-    document.body.appendChild(pop);
-    const onKey = e => { if (e.key === 'Escape') closeSheet(); };
-    sheet = { pop, from: b, onKey };
-    document.addEventListener('keydown', onKey);
-    pop.querySelector('.rt-pop-backdrop').addEventListener('click', () => closeSheet());
-    pop.querySelector('.jm-close').addEventListener('click', () => closeSheet());
+    openOverlay(pop, b, null);
     renderAlts(pop.querySelector('.rt-alts'), k);
     (pop.querySelector('.rt-alt[aria-current="true"]') || pop.querySelector('.jm-close')).focus();
   }
@@ -310,30 +359,22 @@
     if (!b) return;
     if (typeof JourneyMap === 'undefined') { b.remove(); return; }
     b.addEventListener('click', async () => {
-      if (b.getAttribute('aria-busy') === 'true' || document.querySelector('.jm-pop')) return;
+      if (b.getAttribute('aria-busy') === 'true' || overlay) return;
       b.setAttribute('aria-busy', 'true');
-      try { await Promise.all([loadLeaflet(), netReady]); } catch (e) { /* 下で判定する */ }
+      try { await Promise.all([loadLeaflet(), needNet()]); } catch (e) { /* 下で判定する */ }
       b.removeAttribute('aria-busy');
-      if (!b.isConnected || document.querySelector('.jm-pop')) return;
+      if (!b.isConnected || overlay) return;
       if (!net) { setStatus('route.dayErr'); return; }
-      if (typeof L === 'undefined') { b.remove(); return; }   // 地図の部品を取得できない（通信の不調など）
+      // 地図の部品を取得できない（通信の不調など）．ボタンは残し，押し直すと取り直す（2026-12-09 までは知らせずにボタンを消していた）
+      if (typeof L === 'undefined') { setStatus('route.mapErr'); return; }
       const title = sideName(state.from, state.fromName, '出発地') + ' → ' + sideName(state.to, state.toName, '目的地');
       const pop = document.createElement('div'); pop.className = 'rt-pop jm-pop';
       pop.innerHTML = '<div class="rt-pop-backdrop"></div><div class="rt-pop-card jm-card" role="dialog" aria-modal="true" aria-labelledby="jm-title">'
         + `<div class="jm-head"><h3 id="jm-title">${esc(title)}</h3><button type="button" class="jm-close" aria-label="${esc(t('route.close'))}" title="${esc(t('route.close'))}">${CLOSE_SVG}</button></div>`
         + '<div class="jm-wrap"></div></div>';
-      document.body.appendChild(pop);
-      const close = () => {
-        if (mapHandle) { mapHandle.destroy(); mapHandle = null; }
-        pop.remove(); document.removeEventListener('keydown', onKey);
-        if (b.isConnected) b.focus();
-      };
-      const onKey = e => { if (e.key === 'Escape') close(); };
-      document.addEventListener('keydown', onKey);
-      pop.querySelector('.rt-pop-backdrop').addEventListener('click', close);
-      pop.querySelector('.jm-close').addEventListener('click', close);
+      openOverlay(pop, b, () => { if (mapHandle) { mapHandle.destroy(); mapHandle = null; } });
       pop.querySelector('.jm-close').focus();
-      mapHandle = JourneyMap.attach(pop.querySelector('.jm-wrap'), journey, net, state.date, q, close, { nowMin });   // 座標が無く開けなかったときは閉じる
+      mapHandle = JourneyMap.attach(pop.querySelector('.jm-wrap'), journey, net, state.date, q, dismiss, { nowMin });   // 座標が無く開けなかったときは閉じる
     });
   }
 
@@ -366,26 +407,20 @@
     if (!state.from || !state.to || !state.date || !p.sig) { fail('route.detail.bad'); return; }
     bindBack();
     endLabel = { from: state.fromName, to: state.toName };
-    const loadNet = async () => {
-      const n = await Planner.load('data/');
-      await n.ensureDate(state.date);
-      stopKinds = StopIcons.kindsByStop(Planner.listLines(n, state.date));
-      net = n;
-    };
     // 一覧が渡した経路があれば，すぐ表示し，時刻表は後ろで読む
     const pass = state.from === 'here' ? null : RouteCommon.handoffTake(sessionStorage, location.search.replace(/^\?/, ''), Date.now());
     if (pass && RouteCommon.sigOf(pass.journey.legs) === p.sig) {
       journey = pass.journey; q = pass.q; stopKinds = pass.kinds;
       setStatus(null);
       render();
-      netReady = loadNet();
-      netReady.catch(() => { /* 後の便・地図を押したときに知らせる */ });
+      needNet().catch(() => { /* 便の一覧・地図を押したときに取り直す */ });
       return;
     }
-    netReady = loadNet();
-    try { await netReady; } catch (e) { fail('route.dayErr'); return; }
+    // 時刻表の読み込みと現在地の取得は並行する（2026-12-09 までは時刻表を読み終えてから位置を取っていた）
     if (state.from === 'here') setStatus('route.hereWait');
-    const [from, to] = await Promise.all([resolvePlace(state.from), resolvePlace(state.to)]);
+    const places = Promise.all([resolvePlace(state.from), resolvePlace(state.to)]);
+    try { await needNet(); } catch (e) { fail('route.dayErr'); return; }
+    const [from, to] = await places;
     if (!from || !to) { fail(state.from === 'here' && !from ? 'route.hereErr' : 'route.detail.missing'); return; }
     if (typeof from === 'object' || typeof to === 'object') await net.loadWalkGraph();   // 一覧と同じ道のりで探し直す（route.js の search）
     const pr = RouteCommon.plan(Planner, net, state, from, to);

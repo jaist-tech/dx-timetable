@@ -551,3 +551,70 @@ test('一度通った停留所へ別の便で戻る経路を返さない（待�
   }
   assert.ok(n > 100, `調べた経路 ${n} 件`);
 });
+
+test('乗換の待ちは着いた時刻から数え，上限を超える待ちの経路を返さない', async () => {
+  const net = await getNet();
+  await net.ensureDate(WK);
+  const longest = j => j.legs.reduce((m, l, i) => (i ? Math.max(m, l.dep - j.legs[i - 1].arr) : m), 0);
+  for (const [from, to] of [['JAIST', '金沢駅'], ['金沢駅', 'JAIST']]) {
+    const r = Planner.plan(net, { date: WK, from, to, depart: '00:00', window: 2000, results: 1000, maxWaitMin: 20 });
+    assert.ok(r.journeys.length > 10, `${from}→${to} ${r.journeys.length} 件`);
+    for (const j of r.journeys) assert.ok(longest(j) <= 20, `${from}→${to} ${j.depStr}→${j.arrStr} の待ち ${longest(j)} 分`);
+  }
+});
+
+test('経路が無い原因が待ちの上限なら needWait を返し，乗換の回数を求めない', async () => {
+  const net = await getNet();
+  await net.ensureDate(WK);
+  const r = Planner.plan(net, { date: WK, from: '能美根上駅', to: '末寺', depart: '00:00', window: 2000, results: 1000, maxTransfers: 3, maxWaitMin: 20 });
+  assert.strictEqual(r.reason, 'limit');
+  assert.strictEqual(r.needTransfers, null);
+  assert.ok(r.needWait > 20, `needWait ${r.needWait}`);
+  assert.strictEqual(r.needBoth, false);
+});
+
+test('出発地と到着地が同じなら探さずに same-place を返す', async () => {
+  const net = await getNet();
+  await net.ensureDate(WK);
+  for (const [from, to] of [['JAIST', 'JAIST'], ['金沢駅', '金沢駅'], [{ lat: 36.44, lon: 136.59 }, { lat: 36.44, lon: 136.59 }]]) {
+    const r = Planner.plan(net, { date: WK, from, to, depart: '08:00' });
+    assert.strictEqual(r.error, 'same-place', JSON.stringify(from));
+    assert.strictEqual(r.journeys.length, 0);
+  }
+});
+
+test('0 時を過ぎてから出る便はその日の 24 時以降として扱い，12 時間未満で戻る時刻の誤記は欠けにする', async () => {
+  const net = await getNet();
+  await net.ensureDate(WK);
+  const k = Planner.plan(net, { date: WK, from: '倶利伽羅駅', to: '金沢駅', depart: '23:50', window: 180 });
+  assert.ok(k.journeys.some(j => j.dep === 24 * 60 + 13), k.journeys.map(j => j.dep).join(','));
+  // のみバスの公式の時刻表の誤記（6:49・7:50・6:52）の便は，6:31 発・6:52 着の便として残す
+  const n = Planner.plan(net, { date: WK, from: '先端大学', to: '地域共生交流館前', depart: '06:00', window: 120 });
+  assert.ok(n.journeys.some(j => j.depStr === '06:31' && j.arrStr === '06:52'), n.journeys.map(j => j.depStr + '→' + j.arrStr).join(' '));
+  for (const day of Object.values(net.days)) {
+    for (const pat of day.patterns) for (const tr of pat.trips) {
+      const v = tr.filter(x => x !== null);
+      v.forEach((x, i) => assert.ok(i === 0 || x >= v[i - 1], `${pat.routeId || ''} の便の時刻が戻る`));
+      assert.ok(v[v.length - 1] - v[0] < 6 * 60, `${pat.routeId || ''} の便が 6 時間以上かかる`);
+    }
+  }
+});
+
+test('取得に失敗したファイルを飛ばして組んだ日は覚えず，取り直した後は全部のファイルで組む', async () => {
+  const files = new Set();
+  let fail = true;
+  const fj = async url => {
+    const f = url.split('?')[0];
+    if (fail && /\/regular\/ir_/.test(f)) throw new Error('fail ' + f);
+    files.add(f);
+    return JSON.parse(fs.readFileSync(f, 'utf8'));
+  };
+  const net = await Planner.load(BASE, fj);
+  await net.fetchDate(WK).catch(() => {});
+  const partial = net.day(WK);
+  fail = false;
+  const full = await net.ensureDate(WK);
+  assert.notStrictEqual(partial, full);
+  assert.ok(full.patterns.length > partial.patterns.length, `${partial.patterns.length} → ${full.patterns.length}`);
+  assert.strictEqual(net.day(WK), full);
+});
