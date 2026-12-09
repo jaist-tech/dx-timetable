@@ -17,7 +17,7 @@
 11. 「便をずらす」の欄は 3 本を出し，ずらす時間を 1 時間にすると出る便が変わり，選んだ経路は再読み込みしても同じ．
 12. 見出しのカードの地図のボタンでポップアップの地図を開くと，出発地・目的地のピン（文字 S・G）と，今日の経路では今の位置（推定）の記号と，地図の右下に重ねた今の位置のボタンを出し，再生のバーは無い．
 13. 時刻の並びは同じ停留所の点を 2 つ続けず（電車とバスの乗換は駅とバス停の記号の違う 2 点），乗換の待ちの後に乗る時刻を路線名の行に出す．
-14. 途中の停留所のボタンは時刻の列の中央に ▲・数・▼ を縦に並べ（開いている間は三角を逆向き），上下の時刻の真ん中に置き，時刻とは重ならない．
+14. 途中の停留所のボタンは時刻の列の中央に ▲・数・▼ を縦に並べ（開いている間は三角を逆向き），上下の時刻の真ん中に置き，時刻とは重ならない．途中の停留所の名前は停留所の名前と同じ本文の色で，路線名の灰色と違う．
     詳細ページの今の位置の印は出発前は出さず，乗っている間は前後の点の間を時計に合わせて下へ動き，到着後は消える．
 15. 停留所名だけの検索では歩行者の経路網（walkgraph.json）を読まず，座標の地点の検索では 1 回だけ読む．
     地図の徒歩の線は道路に沿った折れ線（3 点以上）になる．
@@ -292,9 +292,14 @@ async def check_shift_and_map(br, pw, base):
       const box = document.querySelector('#rd-body'), mk = cls => { const d = document.createElement('div'); d.className = cls; d.style.visibility = 'hidden'; d.textContent = 'x'; box.appendChild(d); return d; };
       const ds = ['rd-node-sub rd-sub-route', 'rd-node-sub rd-sub-walk', 'rd-node-sub rd-sub-move', 'rd-seg rd-ln-walk'].map(mk);
       const out = ds.slice(0, 3).map(d => getComputedStyle(d).color).concat([getComputedStyle(ds[3], '::before').backgroundImage]);
+      const st = mk('rd-mid-stop'), nm = mk('rd-node-name'); st.innerHTML = '<span class="rd-mid-name">x</span><span class="rd-mid-time">0</span>';
+      out.push(getComputedStyle(st.firstChild).color, getComputedStyle(st.lastChild).color, getComputedStyle(nm).color); st.remove(); nm.remove();
       ds.forEach(d => d.remove()); return out; }""")
     if not (cols[0] == cols[1] == cols[2]) or 'rgb(230, 81, 0)' not in cols[3]:
         bad.append(f'徒歩の文の色 {cols[1]}・{cols[2]}（路線名 {cols[0]}），点線 {cols[3][:60]}')
+    # 途中の停留所の名前は停留所の名前と同じ本文の色で，路線名・途中の時刻の灰色と違う（2026-12-09 のユーザーの指示）
+    if cols[4] != cols[6] or cols[4] in (cols[0], cols[5]):
+        bad.append(f'途中の停留所の名前の色 {cols[4]}（停留所 {cols[6]}，路線名 {cols[0]}，途中の時刻 {cols[5]}）')
     # 駅とバス停の間の線に添える文は「徒歩」だけ（2026-12-09 のユーザーの指示）
     moves = await p.locator('.rd-sub-move').all_inner_texts()
     if any(m.strip() != '徒歩' for m in moves):
