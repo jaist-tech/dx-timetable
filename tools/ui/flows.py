@@ -319,13 +319,19 @@ async def check_shift_and_map(br, pw, base):
       return [e.tagName, getComputedStyle(e).color, prim, /^\\d\\d:\\d\\d$/.test(e.textContent), document.querySelectorAll('.rt-alt-btn, .rd-sub-alt').length]; }""")
     if look[0] != 'BUTTON' or look[1] != look[2] or not look[3] or look[4]:
         bad.append(f'乗る便の時刻のボタン（要素・色・主色・時刻の形・便をずらすの旧ボタン）: {look}')
+    # 一覧を初めて開く前の履歴の数．開くと履歴を 1 つ積み，閉じても前方の履歴として数に残り，便を選ぶとそれを選んだ経路の履歴に置き換える
+    hist0 = await p.evaluate('history.length')
     await b.click()
     await p.wait_for_selector('.rt-sheet .rt-alt')
     await p.wait_for_timeout(400)
     sb = await p.evaluate("() => [document.querySelector('.rt-sheet').getBoundingClientRect().bottom, innerHeight, document.activeElement.className]")
     if abs(sb[0] - sb[1]) > 1:
         bad.append(f'便の一覧が画面の下端に無い: 下端 {sb[0]}，画面の高さ {sb[1]}')
-    await p.keyboard.press('Escape')   # Escape で閉じ，押した時刻のボタンへ戻る
+    await p.keyboard.press('Escape')   # Escape で閉じ，押した時刻のボタンへ戻る（開くときに積んだ履歴を戻して閉じるため，閉じるのを待つ）
+    try:
+        await p.wait_for_function("() => !document.querySelector('.rt-sheet')", timeout=3000)
+    except Exception:
+        pass
     if await p.locator('.rt-sheet').count() or not await p.evaluate("() => document.activeElement.classList.contains('rd-time-btn')"):
         bad.append('Escape で便の一覧が閉じない，または時刻のボタンへ戻らない')
     await b.click()
@@ -345,7 +351,7 @@ async def check_shift_and_map(br, pw, base):
         await c.close()
         return bad
     # 便を選ぶと履歴を 1 つ進めてその経路の詳細へ移り，ブラウザの戻る・進むで元の経路と選んだ経路を行き来する
-    times0, url0, hist0 = await p.inner_text('.rd-times'), p.url, await p.evaluate('history.length')
+    times0, url0 = await p.inner_text('.rd-times'), p.url
     await p.locator('.rt-alts .rt-alt').nth(pick).click()
     await p.wait_for_selector('.rd-node')
     want = await p.inner_text('.rd-times')
@@ -677,6 +683,141 @@ async def check_walk_graph(br, pw, base):
     return bad
 
 
+
+async def check_overlay_back(br, pw, base):
+    """便の一覧と地図は端末の戻る操作で閉じ，ページは移らない．Tab は中に閉じ込める．便を選ぶと並びの先頭へ戻る（2026-12-09 のレビュー）"""
+    bad = []
+    c, p = await page(br, pw, clock=False)
+    await p.clock.install(time=datetime.datetime(2026, 12, 8, 10, 12, 0, tzinfo=JST))
+    await p.goto(base + 'route.html?from=JAIST&to=' + urllib.parse.quote('金沢駅') + '&depart=09:00')
+    await p.wait_for_selector('.rt-j', timeout=20000)
+    rows = p.locator('.rt-j')
+    idx = None
+    for i in range(await rows.count()):
+        if '乗換' in await rows.nth(i).inner_text():
+            idx = i
+            break
+    if idx is None:
+        await c.close()
+        return ['戻る操作の検査: 乗換のある経路が一覧に無い']
+    await rows.nth(idx).locator('a').click()
+    await p.wait_for_selector('.rd-time-btn', timeout=20000)
+    url0, times0 = p.url, await p.inner_text('.rd-times')
+    sheet_gone = "() => !document.querySelector('.rt-sheet')"
+    # 便の一覧: 戻る操作で閉じ，同じ経路の詳細に残る
+    await p.locator('.rd-time-btn').first.click()
+    await p.wait_for_selector('.rt-sheet .rt-alt')
+    # Tab・Shift+Tab を一覧の要素の数より多く押しても，フォーカスは一覧の中に留まる
+    n = await p.locator('.rt-sheet button').count()
+    out = 0
+    for key in ['Tab'] * (n + 2) + ['Shift+Tab'] * 3:
+        await p.keyboard.press(key)
+        if not await p.evaluate("() => !!document.activeElement.closest('.rt-sheet')"):
+            out += 1
+    if out:
+        bad.append(f'便の一覧を開いている間に Tab でフォーカスが外へ出た: {out} 回')
+    await p.go_back()
+    try:
+        await p.wait_for_function(sheet_gone, timeout=3000)
+    except Exception:
+        bad.append('端末の戻る操作で便の一覧が閉じない')
+    if p.url != url0 or await p.inner_text('.rd-times') != times0:
+        bad.append(f'便の一覧を戻る操作で閉じた後に別のページ・経路になった: {p.url}')
+        await c.close()
+        return bad
+    # 地図: 戻る操作で閉じる
+    await p.click('.rd-head .rt-mapbtn')
+    await p.wait_for_selector('.jm-pop', timeout=30000)
+    await p.go_back()
+    try:
+        await p.wait_for_function("() => !document.querySelector('.jm-pop')", timeout=3000)
+    except Exception:
+        bad.append('端末の戻る操作で地図が閉じない')
+    if p.url != url0:
+        bad.append(f'地図を戻る操作で閉じた後に別のページになった: {p.url}')
+        await c.close()
+        return bad
+    # Escape で閉じた後は，開いた分の履歴が残らない
+    await p.locator('.rd-time-btn').first.click()
+    await p.wait_for_selector('.rt-sheet .rt-alt')
+    await p.keyboard.press('Escape')
+    await p.wait_for_function(sheet_gone, timeout=3000)
+    if await p.evaluate('!!(history.state && history.state.overlay)'):
+        bad.append('Escape で閉じた後に便の一覧の履歴が残った')
+    # 便を選ぶと並びの先頭へ戻り，戻る操作 1 回で元の経路へ戻る
+    await p.evaluate("() => { const m = document.querySelector('.route-main'); m.scrollTop = m.scrollHeight; }")
+    await p.locator('.rd-time-btn').first.click()
+    await p.wait_for_selector('.rt-sheet .rt-alt')
+    other = p.locator('.rt-alts .rt-alt:not([aria-current="true"])').first
+    await other.click()
+    await p.wait_for_function(sheet_gone, timeout=3000)
+    await p.wait_for_selector('.rd-node')
+    st = await p.evaluate("() => document.querySelector('.route-main').scrollTop")
+    if st != 0:
+        bad.append(f'便を選んだ後に並びの先頭へ戻らない: scrollTop {st}')
+    await p.go_back()
+    await p.wait_for_selector('.rd-node')
+    if p.url != url0 or await p.inner_text('.rd-times') != times0:
+        bad.append(f'便を選んだ後の戻る操作 1 回で元の経路に戻らない: {p.url}')
+    await c.close()
+    return bad
+
+
+async def check_list_lang_and_reasons(br, pw, base):
+    """英語の分の選択肢，言語の切り替えでページを保つ，同じ地点，待ちの上限が原因の文（2026-12-09 のレビュー）"""
+    bad = []
+    c, p = await page(br, pw, clock=False)
+    await p.clock.install(time=datetime.datetime(2026, 12, 8, 6, 0, 0, tzinfo=JST))
+    await p.goto(base + 'route.html?from=JAIST&to=' + urllib.parse.quote('金沢駅') + '&maxwait=20&walkonly=30')
+    await p.wait_for_selector('.rt-j', timeout=20000)
+    nxt = p.locator('.rt-pager-btn[data-go="1"]')
+    if not await nxt.count():
+        bad.append('ページ送りが無い（言語の切り替えでページを保つ検査ができない）')
+    else:
+        await nxt.click()
+        num = await p.inner_text('.rt-pager-num')
+        await p.evaluate("setLang('en')")
+        try:
+            await p.wait_for_function("() => /min/.test(document.getElementById('rt-adv-sum').textContent)", timeout=5000)
+        except Exception:
+            bad.append('英語に切り替えても詳細設定の要約に min が出ない')
+        await p.wait_for_selector('.rt-pager-num')
+        if await p.inner_text('.rt-pager-num') != num:
+            bad.append(f'言語を切り替えると開いていたページが変わる: {num} → {await p.inner_text(".rt-pager-num")}')
+        txt = await p.evaluate("() => ['rt-maxwait', 'rt-walkonly'].flatMap(id => [...document.getElementById(id).options].map(o => o.textContent)).concat(document.getElementById('rt-adv-sum').textContent)")
+        if any('分' in x for x in txt):
+            bad.append(f'英語の表示に「分」が残る: {txt}')
+        await p.evaluate("setLang('ja')")
+    await p.goto(base + 'route.html?from=JAIST&to=JAIST')
+    await p.wait_for_function("() => document.getElementById('rt-status').textContent && !/読み込み/.test(document.getElementById('rt-status').textContent) || document.querySelector('#rt-results .rt-j')", timeout=20000)
+    st = await p.inner_text('#rt-status')
+    if '同じ' not in st or await p.locator('.rt-j').count():
+        bad.append(f'出発地と目的地が同じときの文: {st!r}，経路 {await p.locator(".rt-j").count()} 件')
+    await p.goto(base + 'route.html?from=' + urllib.parse.quote('能美根上駅') + '&to=' + urllib.parse.quote('末寺') + '&maxwait=20&maxtr=3')
+    await p.wait_for_selector('#rt-results .rt-note', timeout=20000)
+    note = await p.inner_text('#rt-results')
+    if '乗換待ち' not in note or '乗換1回以上' in note:
+        bad.append(f'待ちの上限が原因のときの文: {note!r}')
+    await c.close()
+    return bad
+
+async def check_detail_errors(br, pw, base):
+    """途中の停留所を開閉してもページのエラーが出ない（ResizeObserver の通知の中で書き込むとエラーになっていた．2026-12-09 のレビュー）"""
+    c, p = await page(br, pw)
+    errs = []
+    p.on('pageerror', lambda e: errs.append(str(e)))
+    p.on('console', lambda m: errs.append(m.text) if m.type == 'error' and m.text.startswith('winerr') else None)
+    await p.add_init_script("window.addEventListener('error', e => console.error('winerr ' + e.message))")   # ResizeObserver のエラーは pageerror に出ない
+    await p.goto(base + 'route.html?from=JAIST&to=' + urllib.parse.quote('金沢駅') + '&depart=09:00')
+    await p.wait_for_selector('.rt-j', timeout=20000)
+    await p.locator('.rt-j a').first.click()
+    await p.wait_for_selector('.rd-mid-btn', timeout=20000)
+    for b in range(await p.locator('.rd-mid-btn').count()):
+        await p.locator('.rd-mid-btn').nth(b).click(); await p.wait_for_timeout(200)
+        await p.locator('.rd-mid-btn').nth(b).click(); await p.wait_for_timeout(200)
+    await c.close()
+    return [f'詳細ページのエラー: {e}' for e in errs]
+
 async def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--exe', required=True)
@@ -693,7 +834,8 @@ async def main():
     base = f'http://127.0.0.1:{srv.server_address[1]}/'
     handoffs = [make_handoff(c, i, ci) for ci, c in enumerate(CASES) for i in (0, 2, 4)]
     checks = [check_here_lang, check_url_and_back, check_fare_theme, check_loading_lang, check_midnight, check_swap, check_here_wait, check_meta,
-              check_shift_and_map, check_now_marker, check_map_motion, check_walk_wait, check_two_times, check_walk_graph]
+              check_shift_and_map, check_now_marker, check_map_motion, check_walk_wait, check_two_times, check_walk_graph,
+              check_overlay_back, check_list_lang_and_reasons, check_detail_errors]
     want = [w for w in a.only.split(',') if w]
     skip = [w for w in a.skip.split(',') if w]
     pick = (lambda f: (not want or any(w in f.__name__ for w in want)) and not any(w in f.__name__ for w in skip))
