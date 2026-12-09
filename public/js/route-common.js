@@ -306,9 +306,10 @@
   function timelineNodes(legs, ends, stopKinds) {
     const L = legs, nodes = [], E = ends || {};
     const tripIdx = L.map((l, k) => (l.type === 'trip' ? k : -1)).filter(k => k >= 0);
-    // time は着いた（出発点では出る）時刻，dep は同じ停留所で待ってから出る時刻（待たなければ null）
+    // time は着いた（出発点では出る）時刻，dep は同じ停留所で待ってから出る時刻（待たなければ null）．
+    // depOnly は徒歩で着いて待つ点で，着いた時刻を出さず出る時刻だけを点の時刻に出す（2026-12-09 のユーザーの指示）
     // 乗車・降車の印は付けない（2026-12-08 のユーザーの指示）
-    const node = (name, time, lab) => ({ name, time, lab, dep: null, kinds: [], subs: [], line: null, mid: null });
+    const node = (name, time, lab) => ({ name, time, lab, dep: null, depOnly: false, kinds: [], subs: [], line: null, mid: null });
     const endKinds = name => (name === '出発地' && E.from ? [E.from] : name === '目的地' && E.to ? [E.to] : []);
     L.forEach((l, k) => {
       const prev = L[k - 1];
@@ -330,6 +331,7 @@
           // 点と点を結ぶ線は移動だけを表す（待ちを 2 点と破線で描かない．2026-12-08 のユーザーの指示）
           start.subs.push({ type: 'wait', min: w, transfer: tripIdx.some(i => i < k), tight: w <= 3 && prev.type === 'trip' && l.type === 'trip' });
           start.dep = l.dep;
+          if (prev.type === 'walk') start.depOnly = true;
         } else if (l.type === 'trip') start.lab = 'trip.dep';
       }
       if (l.type === 'trip') {

@@ -98,13 +98,15 @@
       // data-t・data-dep は今の位置の印に使う着・発の時刻（分）
       h += `<div class="rd-node" data-t="${n.time}"${n.dep !== null ? ` data-dep="${n.dep}"` : ''}><span class="rd-dot"></span>`
         + `<div class="rd-node-head"><span class="rd-node-name">${StopIcons.html(n.kinds)}<span class="rd-node-text">${esc(placeName(n.name))}</span></span>`
-        + `<span class="rd-node-time" aria-label="${esc(f(n.time) + ' ' + t(n.lab))}">${f(n.time)}</span></div>`   // 発・着は画面に出さない（2026-12-08 のユーザーの指示）．読み上げには付ける
+        // 発・着は画面に出さない（2026-12-08 のユーザーの指示）．読み上げには付ける．徒歩で着いて待つ点は出る時刻だけを出す（depOnly）
+        + (n.depOnly ? `<span class="rd-node-time" aria-label="${esc(f(n.dep) + ' ' + t('trip.dep'))}">${f(n.dep)}</span></div>`
+          : `<span class="rd-node-time" aria-label="${esc(f(n.time) + ' ' + t(n.lab))}">${f(n.time)}</span></div>`)
         + (() => {
           // 待ってから出る時刻は，待ちの次の行（乗る路線名・徒歩）の左の時刻の列に置く
           let afterWait = false;
           return n.subs.map(x => {
             if (x.type === 'wait') { afterWait = true; return x.tight ? `<div class="rd-node-sub rd-sub-wait">${subHtml(x)}</div>` : ''; }
-            const dep = n.dep !== null && afterWait
+            const dep = n.dep !== null && afterWait && !n.depOnly
               ? `<span class="rd-dep-time" aria-label="${esc(f(n.dep) + ' ' + t('trip.dep'))}">${f(n.dep)}</span>` : '';
             afterWait = false;
             return `<div class="rd-node-sub rd-sub-${x.type}">${dep}${subHtml(x)}</div>`;
