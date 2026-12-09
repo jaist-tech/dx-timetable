@@ -95,26 +95,22 @@
       if (n.line) h += `<div class="rd-seg rd-ln-${n.line}">`;
       // 乗換の後に乗る便は，その出る時刻を青いボタンにし，押すと下から便の一覧を開く（2026-12-09 のユーザーの指示．それまでは路線名の下の「便をずらす」のボタン）．
       // 出る時刻は，同じ停留所で待つ点では路線名の行の時刻，それ以外（待たない・徒歩で着いて待つ・駅とバス停の 2 点）では点の時刻
-      const alt = n.subs.find(x => x.type === 'alt'), altOnDep = alt && n.dep !== null && !n.depOnly;
+      // 同じ停留所で待つ点（two）は，着いた時刻を上，出る時刻を下に並べ，その真ん中の高さに停留所の名前と点を置く（2026-12-09 のユーザーの指示．それまでは出る時刻を路線名の行に置いた）
+      const two = n.dep !== null && !n.depOnly;
+      const alt = n.subs.find(x => x.type === 'alt'), altOnDep = alt && two;
       const time = (cls, m, lab, btn) => btn
         ? `<button type="button" class="${cls} rd-time-btn" data-leg="${alt.leg}" aria-haspopup="dialog" aria-label="${esc(t('route.altTime', { time: f(m) }))}" title="${esc(t('route.altBtn'))}">${f(m)}</button>`
         : `<span class="${cls}" aria-label="${esc(f(m) + ' ' + t(lab))}">${f(m)}</span>`;
       // data-t・data-dep は今の位置の印に使う着・発の時刻（分）
-      h += `<div class="rd-node" data-t="${n.time}"${n.dep !== null ? ` data-dep="${n.dep}"` : ''}><span class="rd-dot"></span>`
+      h += `<div class="rd-node${two ? ' rd-2t' : ''}" data-t="${n.time}"${n.dep !== null ? ` data-dep="${n.dep}"` : ''}><span class="rd-dot"></span>`
         + `<div class="rd-node-head"><span class="rd-node-name">${StopIcons.html(n.kinds)}<span class="rd-node-text">${esc(placeName(n.name))}</span></span>`
         // 発・着は画面に出さない（2026-12-08 のユーザーの指示）．読み上げには付ける．徒歩で着いて待つ点は出る時刻だけを出す（depOnly）
-        + (n.depOnly ? time('rd-node-time', n.dep, 'trip.dep', !!alt) : time('rd-node-time', n.time, n.lab, alt && !altOnDep)) + '</div>'
-        + (() => {
-          // 待ってから出る時刻は，待ちの次の行（乗る路線名・徒歩）の左の時刻の列に置く
-          let afterWait = false;
-          return n.subs.map(x => {
-            if (x.type === 'wait') { afterWait = true; return x.tight ? `<div class="rd-node-sub rd-sub-wait">${subHtml(x)}</div>` : ''; }
-            if (x.type === 'alt') return '';
-            const dep = n.dep !== null && afterWait && !n.depOnly ? time('rd-dep-time', n.dep, 'trip.dep', altOnDep) : '';
-            afterWait = false;
-            return `<div class="rd-node-sub rd-sub-${x.type}">${dep}${subHtml(x)}</div>`;
-          }).join('');
-        })() + midBtn + '</div>';   // 途中の停留所のボタンは点の中に置き，上下の位置は placeMid が決める
+        + (n.depOnly ? time('rd-node-time', n.dep, 'trip.dep', !!alt) : time('rd-node-time', n.time, n.lab, alt && !altOnDep))
+        + (two ? time('rd-dep-time', n.dep, 'trip.dep', altOnDep) : '') + '</div>'
+        // 待ちの行は乗換が 3 分以下のときの「乗り遅れに注意」だけ．便を選ぶ操作は出る時刻のボタンにある
+        + n.subs.map(x => x.type === 'wait' ? (x.tight ? `<div class="rd-node-sub rd-sub-wait">${subHtml(x)}</div>` : '')
+          : x.type === 'alt' ? '' : `<div class="rd-node-sub rd-sub-${x.type}">${subHtml(x)}</div>`).join('')
+        + midBtn + '</div>';   // 途中の停留所のボタンは点の中に置き，上下の位置は placeMid が決める
       if (n.mid) {
         // 途中の停留所の一覧（閉じている間は高さを取らない）
         h += `<div class="rd-mid" id="${midId}" hidden><div class="rd-mid-list">${mids.map(s => `<div class="rd-mid-stop" data-t="${s.time}"><span class="rd-mid-dot"></span><span class="rd-mid-name">${esc(tStop(s.name))}</span><span class="rd-mid-time">${f(s.time)}</span></div>`).join('')}</div></div>`;
@@ -165,14 +161,19 @@
       const ups = node.querySelectorAll('.rd-node-time, .rd-dep-time'), up = ups[ups.length - 1];
       const next = nodes[nodes.indexOf(node) + 1], low = next && next.querySelector('.rd-node-time');
       if (!up || !low) return;
-      const open = list && !list.hidden, nr = node.getBoundingClientRect(), h = b.getBoundingClientRect().height;
-      const lowY = mid(low) - (open ? list.getBoundingClientRect().height : 0);
+      const open = list && !list.hidden, h = b.getBoundingClientRect().height, lh = () => (open ? list.getBoundingClientRect().height : 0);
+      // 上下の時刻の間にボタンが収まらないときは，点の下の余白を足す（着いた時刻と出る時刻を上下に並べた点の下など）
+      const extra0 = +(node.dataset.extra || 0);
+      const space = low.getBoundingClientRect().top - lh() - up.getBoundingClientRect().bottom - extra0;
+      const extra = Math.max(0, Math.ceil(h + 2 * MID_PAD - space));
+      if (extra !== extra0) { node.dataset.extra = extra; node.style.paddingBottom = extra ? `calc(22px + ${extra}px)` : ''; }
+      const nr = node.getBoundingClientRect(), lowY = mid(low) - lh();
       const top = Math.round((mid(up) + lowY) / 2 - h / 2);
       b.style.top = (top - nr.top).toFixed(2) + 'px';
       if (open) list.style.paddingTop = Math.max(0, top + h + MID_GAP - nr.bottom).toFixed(2) + 'px';
     });
   }
-  const MID_GAP = 4;   // 開いた一覧の最初の途中の停留所の行とボタンの下端の間（px）
+  const MID_GAP = 4, MID_PAD = 2;   // 開いた一覧の最初の途中の停留所の行とボタンの下端の間，ボタンと上下の時刻の間の最小（px）
   // 時刻の並びの今の位置の印（2026-12-09 のユーザーの指示）．今日（日をまたぐ便は前日）の経路の出発から到着までの間だけ出し，
   // 停留所の点（着・発）と開いた途中の停留所の時刻の間に比例して置く（RouteCommon.progressY）．10 秒ごとに動かす
   let nowObs = null;

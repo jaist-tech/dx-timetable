@@ -64,8 +64,8 @@ DETAIL = [
     ('詳細の要約', '.rd-head .trip-meta', ['span:nth-child(1)', 'span:nth-child(2)', 'span:nth-child(3)'], 'baseline'),
     ('時刻の並びの点', '.rd-node', ['.rd-node-text', '.rd-dot'], 'same'),
     ('時刻の並びの記号', '.rd-node .rd-node-name', ['.rd-node-text', '.si-set'], 'same'),
-    ('時刻の並びの時刻', '.rd-node .rd-node-head', ['.rd-node-text', '.rd-node-time'], 'baseline'),
-    ('待ちの後に乗る時刻', '.rd-sub-route:has(>.rd-dep-time)', ['TEXT', '.rd-dep-time'], 'baseline'),
+    ('時刻の並びの時刻', '.rd-node:not(.rd-2t) .rd-node-head', ['.rd-node-text', '.rd-node-time'], 'baseline'),
+    # 同じ停留所で待つ点（着いた時刻と出る時刻を上下に並べ，その真ん中に名前．2026-12-09）は，時刻が測る範囲の外に出るため flows.py の check_two_times で測る
     # 途中の停留所のボタン（時刻の列の △・数・▽ の縦並び．2026-12-09）は縦に並ぶため，左右の中央は flows.py の check_now_marker で測る
     ('途中の停留所の点', '.rd-mid', ['.rd-mid-stop:first-child .rd-mid-name', '.rd-mid-stop:first-child .rd-mid-dot'], 'same'),
     ('地図で見るのボタン', '.rd-head .rt-mapbtn', ['svg'], 'center'),
@@ -318,27 +318,6 @@ async def main():
                 out.append((f'詳細 {lang} {w}px', '1 行の部品', '-', 0.0, ''))
             await p.set_viewport_size({'width': 412, 'height': 839})
         await p.evaluate("localStorage.setItem('lang', 'ja')")
-        # 待ちの後に乗る時刻は同じ種類の乗換（バス同士・電車同士・歩いて着いた停留所）にだけ出る．電車とバスの乗換は駅とバス停の 2 点に
-        # 分けて出る時刻を次の点に置くため（2026-12-09），2 行目の経路に無ければ，出る経路を一覧の先頭から探して測る．
-        # 徒歩で着いて待つ点は出る時刻だけを点の時刻に出すため（2026-12-09），小松駅でバスを乗り継ぐ JAIST→小松空港で探す
-        dep_item = [x for x in DETAIL if x[0] == '待ちの後に乗る時刻']
-        if not await p.locator(dep_item[0][1]).count():
-            out[:] = [o for o in out if not (o[0] == '詳細' and o[1] == '待ちの後に乗る時刻')]
-            await p.goto(base + 'route.html?from=JAIST&to=' + urllib.parse.quote('小松空港') + '&depart=06:30')
-            await p.wait_for_selector('.rt-j', timeout=30000)
-            n_rows, hit = await p.locator('.rt-j a.rt-jlink').count(), False
-            for i in range(n_rows):
-                await p.locator('.rt-j a.rt-jlink').nth(i).click()
-                await p.wait_for_selector('.rd-head', timeout=30000)
-                if await p.locator(dep_item[0][1]).count():
-                    await p.add_style_tag(content=CSS + a.css + '.rd-seg::before{visibility:hidden!important}')
-                    await p.evaluate('document.fonts.ready.then(() => 0)')
-                    await run_checks(p, dep_item, a.tol, out, '詳細')
-                    hit = True
-                    break
-                await p.go_back(); await p.wait_for_selector('.rt-j', timeout=30000)
-            if not hit:
-                out.append(('詳細', '待ちの後に乗る時刻', '-', None, f'一覧の 1 ページ目（{n_rows} 件）に出る経路が無い'))
         # 折り返しの検査（経路検索のページ．地点の一覧・日時・詳細設定・設定の一覧を開いた状態で．日本語と英語）
         for lang, w in (('ja', 412), ('ja', 320), ('en', 412), ('en', 320)):
             await p.evaluate(f"localStorage.setItem('lang', '{lang}')")
