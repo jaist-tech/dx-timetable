@@ -89,7 +89,8 @@
     for (const n of nodes) {
       // 線は区間ごとに 1 本の要素（rd-seg）で描き，乗る点と途中の停留所の行をまたいでも枕木や破線の間隔が途切れないようにする
       if (n.line) h += `<div class="rd-seg rd-ln-${n.line}">`;
-      h += `<div class="rd-node"><span class="rd-dot"></span>`
+      // data-t・data-dep は今の位置の印に使う着・発の時刻（分）
+      h += `<div class="rd-node" data-t="${n.time}"${n.dep !== null ? ` data-dep="${n.dep}"` : ''}><span class="rd-dot"></span>`
         + `<div class="rd-node-head"><span class="rd-node-name">${StopIcons.html(n.kinds)}<span class="rd-node-text">${esc(placeName(n.name))}</span></span>`
         + `<span class="rd-node-time" aria-label="${esc(f(n.time) + ' ' + t(n.lab))}">${f(n.time)}</span></div>`   // 発・着は画面に出さない（2026-12-08 のユーザーの指示）．読み上げには付ける
         + (() => {
@@ -107,11 +108,11 @@
         const mids = n.mid.stops.slice(1, -1);
         const label = t(n.mid.kind === 'train' ? 'route.midTrain' : 'route.midBus', { n: mids.length });
         h += `<div class="rd-mid"><button type="button" class="rd-mid-btn" aria-expanded="false">${CHEV_SVG}<span>${esc(label)}</span></button>`
-          + `<div class="rd-mid-list" hidden>${mids.map(s => `<div class="rd-mid-stop"><span class="rd-mid-dot"></span><span class="rd-mid-name">${esc(tStop(s.name))}</span><span class="rd-mid-time">${f(s.time)}</span></div>`).join('')}</div></div>`;
+          + `<div class="rd-mid-list" hidden>${mids.map(s => `<div class="rd-mid-stop" data-t="${s.time}"><span class="rd-mid-dot"></span><span class="rd-mid-name">${esc(tStop(s.name))}</span><span class="rd-mid-time">${f(s.time)}</span></div>`).join('')}</div></div>`;
       }
       if (n.line) h += '</div>';
     }
-    h += '</div>';
+    h += `<span class="rd-now" hidden role="img" aria-label="${esc(t('route.nowPos'))}" title="${esc(t('route.nowPos'))}"></span></div>`;
     // 時刻の並びの下の待ち・乗車・徒歩の合計と「徒歩なしの最良より n 分速い」は出さない（2026-12-09 のユーザーの指示）
     return h;
   }
@@ -135,6 +136,26 @@
     $('rd-body').querySelectorAll('.rt-alt-btn').forEach(b => b.addEventListener('click', () => toggleAlts(b)));
     $('rd-body').querySelectorAll('.rd-mid-btn').forEach(b => b.addEventListener('click', () => toggleMid(b)));
     bindMap();
+    placeNow();
+    // 途中の停留所・便をずらす欄の開閉や字体の読み込みで並びの高さが変わったら，今の位置の印を置き直す
+    if (nowObs) nowObs.disconnect();
+    if (typeof ResizeObserver === 'function') { nowObs = new ResizeObserver(() => placeNow()); nowObs.observe($('rd-body').querySelector('.rd-tl')); }
+  }
+  // 時刻の並びの今の位置の印（2026-12-09 のユーザーの指示）．今日（日をまたぐ便は前日）の経路の出発から到着までの間だけ出し，
+  // 停留所の点（着・発）と開いた途中の停留所の時刻の間に比例して置く（RouteCommon.progressY）．10 秒ごとに動かす
+  let nowObs = null;
+  function placeNow() {
+    const tl = $('rd-body') && $('rd-body').querySelector('.rd-tl'), mk = tl && tl.querySelector('.rd-now');
+    if (!mk) return;
+    const top = tl.getBoundingClientRect().top, pts = [];
+    tl.querySelectorAll('.rd-node > .rd-dot, .rd-mid-list:not([hidden]) .rd-mid-dot').forEach(d => {
+      const host = d.parentElement, r = d.getBoundingClientRect(), y = r.top + r.height / 2 - top;
+      pts.push([+host.dataset.t, y]);
+      if (host.dataset.dep) pts.push([+host.dataset.dep, y]);
+    });
+    const y = RouteCommon.progressY(pts, nowMin());
+    mk.hidden = y === null;
+    if (y !== null) mk.style.top = y.toFixed(1) + 'px';
   }
 
   // 乗換の停留所から先の後の便を 5 件まで出し，選ぶと経路を入れ替える（URL の j も書き換える）
@@ -269,7 +290,7 @@
   async function init() {
     initSettingsDropdown();
     applyStaticTranslations();
-    updateClock(); setInterval(updateClock, 10000);
+    updateClock(); setInterval(() => { updateClock(); placeNow(); }, 10000);
     setStatus('route.detail.loading');
     const p = RouteCommon.fromParams(location.search);
     state = p.state;

@@ -29,7 +29,7 @@
       'route.why.window': '指定の時刻から 3 時間以内に便が無いため，範囲を広げて表示しています（最も近い便は ${t}）．',
       'route.count': '${n} 件の候補のうち上位 ${m} 件', 'route.countDay': 'この日の経路 ${n} 件', 'route.countDayNow': 'この日の経路 ${n} 件（${t} 以降は ${m} 件）', 'route.transfers': '乗換${n}回', 'route.direct': '直通',
       'route.basis.road': '道のり約 ${m} m（OSM の歩行者の道）', 'route.basis.approx': '直線距離からの概算 約 ${m} m', 'route.basis.fixed': '個別に決めた値',
-      'route.walkLeg': '徒歩', 'route.waitMin': '待ち${n}分', 'route.tight': '乗り遅れに注意',
+      'route.walkLeg': '徒歩', 'route.waitMin': '待ち${n}分', 'route.tight': '乗り遅れに注意', 'route.nowPos': '今の位置（時刻表からの推定）',
       'route.best': '最上位', 'route.min': '分', 'route.approx': '（概算）', 'route.yen': '円',
       'route.dayErr': 'この日のダイヤを読み込めませんでした',
       'route.here': '現在地', 'route.hereLabel': '現在地', 'route.pinSub': 'J-MAP', 'route.hereWait': '現在地を取得中…',
@@ -71,7 +71,7 @@
       'route.why.window': 'No service within 3 hours of your time, so the search range was widened (nearest: ${t}).',
       'route.count': 'Top ${m} of ${n} candidates', 'route.countDay': '${n} routes on this day', 'route.countDayNow': '${n} routes on this day (${m} from ${t})', 'route.transfers': '${n} transfer(s)', 'route.direct': 'Direct',
       'route.basis.road': 'about ${m} m on OSM walking paths', 'route.basis.approx': 'estimated from straight-line distance, about ${m} m', 'route.basis.fixed': 'set individually',
-      'route.walkLeg': 'Walk', 'route.waitMin': 'Wait ${n} min', 'route.tight': 'Tight connection',
+      'route.walkLeg': 'Walk', 'route.waitMin': 'Wait ${n} min', 'route.tight': 'Tight connection', 'route.nowPos': 'Current position (estimated from the timetable)',
       'route.best': 'Top', 'route.min': 'min', 'route.approx': ' (approx.)', 'route.yen': 'JPY',
       'route.dayErr': 'Could not load the timetable for this day',
       'route.here': 'My location', 'route.hereLabel': 'My location', 'route.pinSub': 'J-MAP', 'route.hereWait': 'Getting your location…',
@@ -357,6 +357,18 @@
     return nodes;
   }
 
+  // 時刻の並びの今の位置の印の上下の位置（route-detail.js．2026-12-09 のユーザーの指示）．
+  // pts は画面の上から順の [時刻（分）, 位置]（停留所の点の着・発と，開いた途中の停留所）．間は時刻に比例して置き，同じ位置の着と発の間（待ち）は点に止まる．
+  // 今日の経路でない（now が null）・最初の時刻より前・最後の時刻より後は null（印を出さない）
+  function progressY(pts, now) {
+    if (now === null || now === undefined || pts.length < 2 || now < pts[0][0] || now > pts[pts.length - 1][0]) return null;
+    for (let i = 1; i < pts.length; i++) {
+      const [t0, y0] = pts[i - 1], [t1, y1] = pts[i];
+      if (now <= t1) return t1 > t0 ? y0 + (y1 - y0) * (now - t0) / (t1 - t0) : y1;
+    }
+    return null;
+  }
+
   // ---- 表示の部品（ブラウザだけで使う）----
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const lang = () => (typeof currentLang !== 'undefined' ? currentLang : 'ja');
@@ -380,14 +392,16 @@
     if (en) return `${baseName(full)} (${l.terminalOpen ? 'toward' : 'for'} ${tStop(l.terminal).replace(/\s*Sta\.?$/, '')})`;
     return `${baseName(full)}（${l.terminal.replace(/駅$/, '')}${l.terminalOpen ? '方面' : '行'}）`;
   }
-  // 経路の要約の行（所要・乗換・運賃）．一覧と詳細で同じ
+  // 経路の要約の行（所要・運賃・乗換）．一覧と詳細で同じ
   // prio（今のタブの並び）の基準の項目だけをオレンジ（trip-key）にする．早は所要時間，楽は乗換回数（直通を含む），安は運賃（2026-12-09 のユーザーの指示）．
   // 以前は乗換だけがオレンジだった（時刻表の検索タブの表示を引き継いだもので，理由の記録は無い）．待ち時間順・乗車時間順は要約に項目が無いため色を付けない
   function metaHtml(j, prio) {
     // 所要時間・乗換回数（無ければ直通）・運賃だけを出す．乗車・降車の徒歩（「徒歩5分・鶴来本町から乗車」など）は時刻の並びにあるため出さない（2026-12-08 のユーザーの指示）
     const item = (key, s) => `<span class="${key === prio ? 'trip-key' : 'trip-duration'}">${esc(s)}</span>`;
-    const meta = [item('time', dur(j.total)), item('transfers', j.transfers > 0 ? t('route.transfers', { n: j.transfers }) : t('route.direct'))];
+    // 並びは所要時間・運賃・乗換回数（タブの早・安・楽と同じ順．2026-12-09 のユーザーの指示で乗換回数と運賃を入れ替え）
+    const meta = [item('time', dur(j.total))];
     if (j.fare !== null) meta.push(item('fare', j.fare + t('route.yen')));
+    meta.push(item('transfers', j.transfers > 0 ? t('route.transfers', { n: j.transfers }) : t('route.direct')));
     return meta.join('');
   }
 
@@ -412,7 +426,7 @@
   }
 
   const api = { DEFAULTS, NEAR_MIN, FAR_MAX_MIN, WALK_MAX_METERS, PAGE_SIZE, toParams, fromParams, makeQuery, plan, sigOf, findJourney, paginate, timelineNodes,
-    esc, dur, placeName, dateLabel, metaHtml, legRouteName, handoffPut, handoffTake, listParams };
+    esc, dur, placeName, dateLabel, metaHtml, progressY, legRouteName, handoffPut, handoffTake, listParams };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.RouteCommon = api;
 })(typeof window !== 'undefined' ? window : this);

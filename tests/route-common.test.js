@@ -364,5 +364,28 @@ test('経路の要約: 今のタブの並びの基準（早＝所要時間，楽
   assert.deepStrictEqual(keys(j, 'fare'), ['590円']);
   for (const p of ['wait', 'ride', undefined]) assert.deepStrictEqual(keys(j, p), []);
   assert.ok(!RC.metaHtml(j, 'time').includes('trip-transfers'));   // 乗換は楽のタブのときだけオレンジ
+  // 並びは所要時間・運賃・乗換回数（タブの早・安・楽と同じ順）．運賃が無ければ所要時間・乗換回数
+  const texts = x => [...RC.metaHtml(x, 'time').matchAll(/>([^<]+)<\/span>/g)].map(m => m[1]);
+  assert.deepStrictEqual(texts(j), ['1時間17分', '590円', '乗換2回']);
+  assert.deepStrictEqual(texts({ total: 44, transfers: 0, fare: null }), ['44分', '直通']);
   delete global.t;
+});
+
+test('詳細設定のボタンは左の記号を付けず，文字と右の矢印だけ（2026-12-09 のユーザーの指示）', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'public', 'route.html'), 'utf8');
+  const btn = html.slice(html.indexOf('id="rt-adv"'), html.indexOf('</button>', html.indexOf('id="rt-adv"')));
+  assert.strictEqual((btn.match(/<svg/g) || []).length, 1);
+  assert.ok(btn.indexOf('<svg') > btn.indexOf('rt-adv-sum'));
+});
+
+test('今の位置の印: 時刻に比例して置き，待つ間は点に止まり，出発前・到着後・今日でない経路は出さない', () => {
+  const pts = [[480, 0], [500, 100], [510, 100], [530, 300]];   // 8:00 発，8:20 着，8:30 発，8:50 着
+  assert.strictEqual(RC.progressY(pts, 479), null);
+  assert.strictEqual(RC.progressY(pts, 480), 0);
+  assert.strictEqual(RC.progressY(pts, 490), 50);
+  assert.strictEqual(RC.progressY(pts, 505), 100);
+  assert.strictEqual(RC.progressY(pts, 520), 200);
+  assert.strictEqual(RC.progressY(pts, 530), 300);
+  assert.strictEqual(RC.progressY(pts, 531), null);
+  assert.strictEqual(RC.progressY(pts, null), null);
 });

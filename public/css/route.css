@@ -242,6 +242,10 @@
 .rd-sub-wait{color:#E65100}
 [data-theme="dark"] .rd-sub-wait{color:#FFB74D}
 .rd-sub-alt .rt-alt-btn{margin-top:2px}
+/* 今の位置の印（時刻表からの推定．route-detail.js の placeNow）．点と線の中心に置き，10 秒ごとの移動は滑らかにする．
+   便をずらす欄（z-index 2）の下に隠れ，停留所の点（z-index 1．先に並ぶ）の上に重なる */
+.rd-now{position:absolute;left:calc(var(--rd-x0) + 15px);top:0;width:14px;height:14px;margin:-7px 0 0 -7px;box-sizing:border-box;border-radius:50%;background:var(--primary);color:var(--on-primary);border:2px solid var(--card);box-shadow:0 0 0 4px color-mix(in srgb,var(--primary) 28%,transparent);z-index:1;pointer-events:none;transition:top .8s linear}
+.rd-now[hidden]{display:none}
 .rd-mid{padding-bottom:14px}
 .rd-mid-btn{display:inline-flex;align-items:center;gap:4px;background:var(--bg);border:1px solid var(--border);border-radius:12px;padding:3px 12px 3px 9px;font-size:.8rem;color:var(--text-secondary);cursor:pointer}
 .rd-mid-btn svg{transition:transform .15s;position:relative;top:var(--lift)}
