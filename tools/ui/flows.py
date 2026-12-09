@@ -17,7 +17,7 @@
 11. 乗換の後に乗る便の出る時刻は主色のボタンで，押すと画面の下端から便の一覧が開き（Escape で閉じて時刻のボタンへ戻る），ずらす時間の欄は無く，その日の最後の便まで出発の時刻順に並べる．
     1 時間以上後の便を選ぶと履歴を 1 つ進めてその経路を出し，戻る・進むで行き来でき，選んだ経路は再読み込みしても同じで，「検索の結果へ戻る」で一覧へ戻る．
 12. 見出しのカードの地図のボタンでポップアップの地図を開くと，出発地・目的地のピン（文字 S・G）と，今日の経路では今の位置（推定）の記号と，地図の右下に重ねた今の位置のボタンを出し，再生のバーは無い．
-13. 時刻の並びは同じ停留所の点を 2 つ続けず（電車とバスの乗換は駅とバス停の記号の違う 2 点），乗換の待ちの後に乗る時刻を路線名の行に出す．徒歩で着いて待つ点は出る時刻だけを出す．
+13. 時刻の並びは同じ停留所の点を 2 つ続けず（電車とバスの乗換は駅とバス停の記号の違う 2 点），同じ停留所で待つ点は着いた時刻と出る時刻を上下に並べ（路線名の行には時刻を置かない），徒歩で着いて待つ点は出る時刻だけを出す．
 14. 途中の停留所のボタンは時刻の列の中央に ▲・数・▼ を縦に並べ（開いている間は三角を逆向き），閉じているときの上下の時刻の真ん中に置き，開いても動かず，時刻とは重ならず，数と上下の三角の間隔がそろう．途中の停留所の名前は停留所の名前と同じ本文の色で，路線名の灰色と違う．
     詳細ページの今の位置の印は出発前は出さず，乗っている間は前後の点の間を時計に合わせて下へ動き，到着後は消える．
     地図の今の位置の記号は移動中だけ影と明るさが強弱し（miMoving），出発前・乗換の待ち・到着後は動かない．
@@ -349,6 +349,9 @@ async def check_shift_and_map(br, pw, base):
     shown = await p.locator('.rd-node[data-dep]').evaluate_all("els => els.map(e => { const m = +e.dataset.dep, s = String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); return [...e.querySelectorAll('.rd-node-time, .rd-dep-time')].some(x => x.textContent === s); })")
     if not shown or not all(shown):
         bad.append(f'ずらして待ちのある経路で，待ちの後に乗る時刻が無い: {shown}')
+    # 出る時刻は路線名の行に置かない（2026-12-09 のユーザーの指示．同じ停留所で待つ点の並びは check_two_times で測る）
+    if await p.locator('.rd-node-sub .rd-dep-time').count():
+        bad.append('路線名の行に出る時刻が残る')
     # 時刻の並びの下の待ち・乗車・徒歩の合計と徒歩なしの比較は出さない（2026-12-09 のユーザーの指示）
     if await p.locator('.rt-sum, .rd-nowalk').count() or re.search(r'徒歩なしの最良|乗車 \d', await p.inner_text('#rd-body')):
         bad.append('詳細に待ち・乗車・徒歩の合計か徒歩なしの比較が残る')
@@ -531,6 +534,33 @@ async def check_walk_wait(br, pw, base):
     return bad
 
 
+async def check_two_times(br, pw, base):
+    # 同じ停留所で待つ点（JAIST→小松空港の小松駅のバスの乗り継ぎ）は，着いた時刻を上，出る時刻を下に並べ，
+    # 停留所の名前をその真ん中の高さに置く（2026-12-09 のユーザーの指示）．3 つは同じ字体・大きさのため，文字の箱の中心で比べる
+    import datetime
+    bad = []
+    c, p = await page(br, pw)
+    await p.clock.install(time=datetime.datetime(2026, 12, 9, 6, 0, 0))
+    await p.goto(base + 'route.html?from=JAIST&to=' + urllib.parse.quote('小松空港'))
+    await p.wait_for_selector('.rt-j', timeout=20000)
+    await p.locator('.rt-j a').first.click()
+    await p.wait_for_selector('.rd-node', timeout=20000)
+    await p.evaluate('document.fonts.ready.then(() => 0)')
+    got = await p.locator('.rd-2t').evaluate_all("""els => els.map(e => {
+      const c = x => { const q = document.createRange(); q.selectNodeContents(x); const r = q.getBoundingClientRect(); return (r.top + r.bottom) / 2; };
+      const name = e.querySelector('.rd-node-text'), arr = e.querySelector('.rd-node-head > .rd-node-time'), dep = e.querySelector('.rd-node-head > .rd-dep-time');
+      const dot = e.querySelector('.rd-dot').getBoundingClientRect();
+      return [name.textContent, arr.textContent, dep.textContent, c(name) - (c(arr) + c(dep)) / 2, c(dep) - c(arr), dep.tagName, arr.tagName, (dot.top + dot.bottom) / 2 - c(name)]; })""")
+    if not got:
+        bad.append('JAIST→小松空港の最初の経路に同じ停留所で待つ点が無い（検査の前提が崩れた）')
+    for name, arr, dep, off, gap, dtag, atag, dot in got:
+        if abs(off) > 0.5 or not 15 <= gap <= 25 or dtag != 'BUTTON' or atag == 'BUTTON' or abs(dot) > 2:
+            bad.append(f'待つ点 {name} {arr}・{dep}: 名前と真ん中の差 {off:.2f}，時刻の間隔 {gap:.1f}，出る時刻 {dtag}，着いた時刻 {atag}，点と名前の差 {dot:.1f}')
+    bad += (await mid_buttons(p))['bad']
+    await c.close()
+    return bad
+
+
 async def check_walk_graph(br, pw, base):
     c, p = await page(br, pw)
     got = []
@@ -570,7 +600,7 @@ async def main():
         n, bad = await check_handoff(br, pw, base)
         bad += await check_here_lang(br, pw, base)
         bad += await check_long_task(br, pw, base)
-        for f in (check_url_and_back, check_fare_theme, check_loading_lang, check_midnight, check_swap, check_here_wait, check_meta, check_shift_and_map, check_now_marker, check_map_motion, check_walk_wait, check_walk_graph):
+        for f in (check_url_and_back, check_fare_theme, check_loading_lang, check_midnight, check_swap, check_here_wait, check_meta, check_shift_and_map, check_now_marker, check_map_motion, check_walk_wait, check_two_times, check_walk_graph):
             bad += await f(br, pw, base)
         await br.close()
     for b in bad:
