@@ -15,7 +15,7 @@
 9. 位置情報を待つ間に出発欄を書き換えると，その入力を「現在地」で上書きしない．URL の from=here&auto=0 では探さない．
 10. 一覧の行と詳細の見出しの添え書きは所要時間・運賃・乗換回数だけ（乗車・降車の徒歩を書かない）．
 11. 「便をずらす」の欄は 3 本を出し，ずらす時間を 1 時間にすると出る便が変わり，選んだ経路は再読み込みしても同じ．
-12. 見出しのカードの地図のボタンでポップアップの地図を開くと，出発地・目的地のピンと，今日の経路では今の位置（推定）の記号と，地図の右下に重ねた今の位置のボタンを出し，再生のバーは無い．
+12. 見出しのカードの地図のボタンでポップアップの地図を開くと，出発地・目的地のピン（文字 S・G）と，今日の経路では今の位置（推定）の記号と，地図の右下に重ねた今の位置のボタンを出し，再生のバーは無い．
 13. 時刻の並びは同じ停留所の点を 2 つ続けず（電車とバスの乗換は駅とバス停の記号の違う 2 点），乗換の待ちの後に乗る時刻を路線名の行に出す．
 14. 途中の停留所のボタンは時刻の列の中央に △・数・▽ を縦に並べる．
     詳細ページの今の位置の印は出発前は出さず，乗っている間は前後の点の間を時計に合わせて下へ動き，到着後は消える．
@@ -275,6 +275,10 @@ async def check_shift_and_map(br, pw, base):
     bar = await p.locator('.jm-pop .jm-play, .jm-pop .jm-slider, .jm-pop .jm-livenote').count()
     if pins != 2 or live != 1 or bar:
         bad.append(f'地図: ピン {pins}，右下の今の位置のボタン {live}，再生のバーなど {bar}')
+    # 出発地のピンは S，目的地のピンは G（2026-12-09 のユーザーの指示）
+    labels = await p.locator('.jm-pop .jm-pin text').all_text_contents()
+    if labels != ['S', 'G']:
+        bad.append(f'地図のピンの文字: {labels}')
     # 同じ名前の点が続いてよいのは，電車とバスの乗換で駅とバス停の記号が違うときだけ（2026-12-09 のユーザーの指示）
     names = await p.locator('.rd-node .rd-node-head').evaluate_all("els => els.map(e => [e.querySelector('.rd-node-text').textContent, [...e.querySelectorAll('.si')].map(x => x.className).join(' ')])")
     if any(a == b for a, b in zip(names, names[1:])):

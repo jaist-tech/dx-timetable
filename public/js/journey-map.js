@@ -14,9 +14,10 @@
   const FOLLOW_ZOOM = 15, TICK_MS = 5000;
   // 今の位置（Lucide の locate-fixed．ISC ライセンス）
   const ICON_LIVE = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 12h3M19 12h3M12 2v3M12 19v3"/><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="3"/></svg>';
-  // 出発地・目的地のピン（色の付いた雫の形に白い丸）
-  const pinIcon = color => L.divIcon({
-    html: `<svg viewBox="0 0 24 32" width="26" height="34"><path d="M12 1C5.9 1 1 5.9 1 12c0 8.3 11 19 11 19s11-10.7 11-19C23 5.9 18.1 1 12 1Z" fill="${color}" stroke="#fff" stroke-width="2"/><circle cx="12" cy="12" r="4.2" fill="#fff"/></svg>`,
+  // 出発地・目的地のピン（色の付いた雫の形に白い文字 S・G．2026-12-09 のユーザーの指示で白い丸から文字に変更）
+  const pinIcon = (color, label) => L.divIcon({
+    html: `<svg viewBox="0 0 24 32" width="26" height="34"><path d="M12 1C5.9 1 1 5.9 1 12c0 8.3 11 19 11 19s11-10.7 11-19C23 5.9 18.1 1 12 1Z" fill="${color}" stroke="#fff" stroke-width="2"/>`
+      + `<text x="12" y="12" text-anchor="middle" dominant-baseline="central" font-size="12" font-weight="700" fill="#fff" font-family="system-ui,sans-serif">${label}</text></svg>`,
     className: 'jm-pin', iconSize: [26, 34], iconAnchor: [13, 33],
   });
 
@@ -146,9 +147,9 @@
     if (!all.length) { onFail && onFail(); return { destroy() { map.remove(); } }; }
     // 出発地・目的地のピン（最初の区間の始まりと最後の区間の終わり）
     const withPts = tracks.filter(tr => tr.pts);
-    L.marker(withPts[0].pts[0][1], { icon: pinIcon('#2E7D32'), keyboard: false, zIndexOffset: 500 }).bindTooltip(t('route.mapFrom')).addTo(map);
+    L.marker(withPts[0].pts[0][1], { icon: pinIcon('#2E7D32', 'S'), keyboard: false, zIndexOffset: 500 }).bindTooltip(t('route.mapFrom')).addTo(map);
     const lastPts = withPts[withPts.length - 1].pts;
-    L.marker(lastPts[lastPts.length - 1][1], { icon: pinIcon('#C62828'), keyboard: false, zIndexOffset: 500 }).bindTooltip(t('route.mapTo')).addTo(map);
+    L.marker(lastPts[lastPts.length - 1][1], { icon: pinIcon('#C62828', 'G'), keyboard: false, zIndexOffset: 500 }).bindTooltip(t('route.mapTo')).addTo(map);
     map.fitBounds(all, { padding: [30, 30], maxZoom: 15 });
     setTimeout(() => map.invalidateSize(), 50);
 
