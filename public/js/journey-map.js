@@ -155,8 +155,9 @@
     setTimeout(() => map.invalidateSize(), 50);
 
     let state = '', marker = null;
-    // t（経路の日の分）の位置に記号を置く．走っている区間はその乗り物，乗換の待ちは直前の区間の終点
-    function render(t) {
+    // t（経路の日の分）の位置に記号を置く．走っている区間はその乗り物，乗換の待ちは直前の区間の終点．
+    // still は出発前・到着後（t を出発・到着の時刻に寄せたとき）で，記号を止める
+    function render(t, still) {
       let st = 'wait', pos = null;
       for (let k = 0; k < tracks.length; k++) {
         const tr = tracks[k], l = tr.leg;
@@ -165,9 +166,11 @@
         else if (k === 0) pos = tr.pts ? tr.pts[0][1] : pos;
       }
       if (!pos) return null;
-      if (st !== state) {
-        state = st;
-        const icon = st === 'bus' ? MapIcons.bus(COLORS.bus, 38) : st === 'train' ? MapIcons.train(COLORS.train, 38) : MapIcons.person(st === 'walk', 32);
+      const key = st + (still ? ':still' : '');
+      if (key !== state) {
+        state = key;
+        const mv = !still && st !== 'wait';   // 移動中だけ影と明るさを強弱させる（2026-12-09 のユーザーの指示）
+        const icon = st === 'bus' ? MapIcons.bus(COLORS.bus, 38, mv) : st === 'train' ? MapIcons.train(COLORS.train, 38, mv) : MapIcons.person(mv, 32);
         if (marker) marker.setIcon(icon); else marker = L.marker(pos, { icon, keyboard: false, zIndexOffset: 1000 }).addTo(map);
       }
       marker.setLatLng(pos);
@@ -179,7 +182,7 @@
     let following = false, liveBtn = null;
     function showNow() {
       const m = nowMin();
-      const pos = m === null ? null : render(Math.min(Math.max(m, t0), t1));
+      const pos = m === null ? null : render(Math.min(Math.max(m, t0), t1), m < t0 || m > t1);
       if (pos && following) map.panTo(pos, { animate: true });
     }
     function setFollow(on) {

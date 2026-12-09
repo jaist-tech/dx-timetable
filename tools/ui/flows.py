@@ -13,12 +13,13 @@
 7. 開いたまま 0 時を過ぎると，日付の選択肢の今日と見出しの日付が新しい日になり，選んでいた日はそのまま．
 8. 入れ替えのボタンで，直近の選択の記憶も入れ替わる．
 9. 位置情報を待つ間に出発欄を書き換えると，その入力を「現在地」で上書きしない．URL の from=here&auto=0 では探さない．
-10. 一覧の行と詳細の見出しの添え書きは所要時間・運賃・乗換回数だけ（乗車・降車の徒歩を書かない）．
+10. 一覧の行と詳細の見出しの添え書きは所要時間・運賃・乗換回数だけ（乗車・降車の徒歩を書かない）．「その他の順」の見出しは開いた一覧に出さない．
 11. 「便をずらす」の欄は 3 本を出し，ずらす時間を 1 時間にすると出る便が変わり，選んだ経路は再読み込みしても同じ．
 12. 見出しのカードの地図のボタンでポップアップの地図を開くと，出発地・目的地のピン（文字 S・G）と，今日の経路では今の位置（推定）の記号と，地図の右下に重ねた今の位置のボタンを出し，再生のバーは無い．
 13. 時刻の並びは同じ停留所の点を 2 つ続けず（電車とバスの乗換は駅とバス停の記号の違う 2 点），乗換の待ちの後に乗る時刻を路線名の行に出す．
 14. 途中の停留所のボタンは時刻の列の中央に ▲・数・▼ を縦に並べ（開いている間は三角を逆向き），上下の時刻の真ん中に置き，時刻とは重ならない．途中の停留所の名前は停留所の名前と同じ本文の色で，路線名の灰色と違う．
     詳細ページの今の位置の印は出発前は出さず，乗っている間は前後の点の間を時計に合わせて下へ動き，到着後は消える．
+    地図の今の位置の記号は移動中だけ影と明るさが強弱し（miMoving），出発前・乗換の待ち・到着後は動かない．
 15. 停留所名だけの検索では歩行者の経路網（walkgraph.json）を読まず，座標の地点の検索では 1 回だけ読む．
     地図の徒歩の線は道路に沿った折れ線（3 点以上）になる．
 
@@ -216,8 +217,12 @@ async def check_meta(br, pw, base):
     orange_tr = await p.locator('.rt-j .trip-transfers').count()
     # 件数の文は一覧の最後（ページ送りの下）にあり，検索の窓の下の状態の欄には出さない
     last = await p.evaluate("() => { const r = document.getElementById('rt-results'); return [r.lastElementChild && r.lastElementChild.className, document.getElementById('rt-status').textContent]; }")
+    # 「その他の順」の見出しは閉じた欄に出し，開いた一覧には出さない（2026-12-09 のユーザーの指示）
+    more = await p.evaluate("() => { const s = document.getElementById('rt-prio-more'); return [s.value, s.selectedOptions[0].text, [...s.options].filter(o => !o.hidden).map(o => o.value)]; }")
     await c.close()
     out = []
+    if more != ['', 'その他の順', ['wait', 'ride']]:
+        out.append(f'その他の順の欄（値・閉じた欄の文字・開いた一覧の値）: {more}')
     bad = [m for m in metas if re.search('徒歩|乗車|降りて|Walk|board', m)]
     if bad:
         out.append(f'一覧の添え書きに徒歩の説明: {bad[0]}')
@@ -343,6 +348,38 @@ async def mid_buttons(p):
     return {'n': len(got), 'bad': bad}
 
 
+async def mid_ink(p):
+    # 途中の停留所のボタンの ▲・数・▼ の上下の間隔（2026-12-09 のユーザーの指示）．ボタンを撮り，字形の行の帯を画素で求め，
+    # 数と上の三角の間隔と，数と下の三角の間隔の差を 0.75 px 以内にする．撮る範囲は整数の位置に丸められるため，枠と三角の間隔は要素の位置で比べる
+    import io
+    from PIL import Image
+    out = []
+    for i in range(await p.locator('.rd-mid-btn').count()):
+        b = p.locator('.rd-mid-btn').nth(i)
+        frame = await b.evaluate("b => { const r = b.getBoundingClientRect(), s = [...b.querySelectorAll('svg')].map(e => e.getBoundingClientRect()); return [s[0].top - r.top, r.bottom - s[1].bottom, r.height]; }")
+        im = Image.open(io.BytesIO(await b.screenshot())).convert('L')
+        w, h = im.size
+        px, dpr = im.load(), h / frame[2]
+        bg = max(px[w // 2, y] for y in range(h))   # 中央の列の最も明るい画素を背景とする
+        rows = [max(0, max(bg - px[x, y] for x in range(w // 4, 3 * w // 4))) for y in range(h)]
+        th = max(rows) / 2
+        bands, cur = [], None
+        for y, d in enumerate(rows):
+            if d > th and cur is None:
+                cur = y
+            elif d <= th and cur is not None:
+                bands.append((cur, y)); cur = None
+        if cur is not None:
+            bands.append((cur, h))
+        if len(bands) != 3:
+            out.append(f'途中の停留所のボタンの字形の帯が 3 つでない: {bands}')
+            continue
+        up, down = (bands[1][0] - bands[0][1]) / dpr, (bands[2][0] - bands[1][1]) / dpr
+        if abs(up - down) > 0.75 or abs(frame[0] - frame[1]) > 0.5:
+            out.append(f'途中の停留所のボタンの上下の間隔がそろわない（数の上 {up:.2f}・下 {down:.2f} px，枠の上 {frame[0]:.2f}・下 {frame[1]:.2f} px）')
+    return out
+
+
 async def check_now_marker(br, pw, base):
     # 詳細ページの時刻の並びの今の位置の印（2026-12-09 のユーザーの指示）: 出発前は出さず，乗っている間は前後の点の間に置き，時計が進むと下へ動き，到着後は消える
     import datetime
@@ -358,7 +395,7 @@ async def check_now_marker(br, pw, base):
     nodes = s0['nodes']
     # 途中の停留所のボタンは時刻の列に △・数・▽ を上から縦に並べ，左右の中央を時刻の列の中央にそろえる（2026-12-09 のユーザーの指示）
     mb = await mid_buttons(p)
-    bad += mb['bad']
+    bad += mb['bad'] + await mid_ink(p)
     if not mb['n']:
         bad.append('途中の停留所のボタンが無い')
     await p.locator('.rd-mid-btn').first.click()   # 開いた後は上の時刻と最初の途中の停留所の時刻の真ん中
@@ -388,6 +425,40 @@ async def check_now_marker(br, pw, base):
     await p.clock.fast_forward(int((nodes[-1][0] - now) * 60000) + 71000)
     if (await p.evaluate(state))['shown']:
         bad.append('到着後も今の位置の印が出る')
+    await c.close()
+    return bad
+
+
+async def check_map_motion(br, pw, base):
+    # 地図の今の位置の記号は移動中だけ影と明るさを強弱させ，止まっている間は動かさない（2026-12-09 のユーザーの指示）
+    import datetime
+    bad = []
+    c, p = await page(br, pw)
+    await p.clock.install(time=datetime.datetime(2026, 12, 9, 7, 55, 0))
+    await p.goto(base + 'route.html?from=' + urllib.parse.quote('野町駅') + '&to=JAIST')
+    await p.wait_for_selector('.rt-j', timeout=20000)
+    await p.locator('.rt-j a').first.click()
+    await p.wait_for_selector('.rd-node', timeout=20000)
+    ts = await p.locator('.rd-tl .rd-node').evaluate_all('els => els.map(e => [+e.dataset.t, e.dataset.dep ? +e.dataset.dep : null])')
+    await p.click('.rd-head .rt-mapbtn')
+    await p.wait_for_selector('.jm-pop .leaflet-marker-icon .mi-vehicle', state='attached', timeout=30000)
+    probe = "() => { const m = document.querySelector('.jm-pop .leaflet-marker-icon:has(.mi-vehicle)'); return [m.querySelector('.mi-person') ? 'person' : 'vehicle', getComputedStyle(m).animationName]; }"
+    now = 7 * 60 + 55
+    # 乗換の待ち: 電車を降りた点の時刻と，次に乗る点の時刻（待った後に出る時刻があればそれ）の間
+    gap = next(((a[0], (b[1] or b[0])) for a, b in zip(ts[1:], ts[2:]) if (b[1] or b[0]) - a[0] >= 2), None)
+    steps = [('出発前', None, 'none'), ('最初の区間の途中', (ts[0][0] + ts[1][0]) / 2, 'miMoving')]
+    if gap:
+        steps.append(('乗換の待ち', (gap[0] + gap[1]) / 2, 'none'))
+    steps.append(('到着後', ts[-1][0] + 2, 'none'))
+    for name, at, want in steps:
+        if at is not None:
+            await p.clock.fast_forward(int((at - now) * 60000) + 6000)
+            now = at + 0.1
+        got = await p.evaluate(probe)
+        if got[1] != want:
+            bad.append(f'地図の今の位置の記号（{name}，{got[0]}）の動き {got[1]}，期待 {want}')
+    if not gap:
+        bad.append('乗換の待ちのある経路でない（検査の前提が崩れた）')
     await c.close()
     return bad
 
@@ -431,7 +502,7 @@ async def main():
         n, bad = await check_handoff(br, pw, base)
         bad += await check_here_lang(br, pw, base)
         bad += await check_long_task(br, pw, base)
-        for f in (check_url_and_back, check_fare_theme, check_loading_lang, check_midnight, check_swap, check_here_wait, check_meta, check_shift_and_map, check_now_marker, check_walk_graph):
+        for f in (check_url_and_back, check_fare_theme, check_loading_lang, check_midnight, check_swap, check_here_wait, check_meta, check_shift_and_map, check_now_marker, check_map_motion, check_walk_graph):
             bad += await f(br, pw, base)
         await br.close()
     for b in bad:

@@ -56,9 +56,9 @@
         </div>
         <div class="settings-group">
           <div class="settings-group-label" data-i18n="settings.theme">テーマ</div>
+          <button class="settings-option" data-setting="theme" data-value="system"><span class="settings-check">✓</span><span data-i18n="settings.system">端末に合わせる</span></button>
           <button class="settings-option" data-setting="theme" data-value="light"><span class="settings-check">✓</span><span data-i18n="settings.light">ライト</span></button>
           <button class="settings-option" data-setting="theme" data-value="dark"><span class="settings-check">✓</span><span data-i18n="settings.dark">ダーク</span></button>
-          <button class="settings-option" data-setting="theme" data-value="system"><span class="settings-check">✓</span><span data-i18n="settings.system">端末に合わせる</span></button>
         </div>
       </div>
     </div>
@@ -135,8 +135,9 @@
       <button type="button" role="tab" class="rt-tab" data-prio="time"><b data-i18n="route.tab.fast">早</b><small data-i18n="route.tab.time">到着時刻順</small></button>
       <button type="button" role="tab" class="rt-tab" data-prio="fare" id="rt-tab-fare"><b data-i18n="route.tab.cheap">安</b><small>運賃順</small></button>
       <button type="button" role="tab" class="rt-tab" data-prio="transfers"><b data-i18n="route.tab.easy">楽</b><small data-i18n="route.tab.transfers">乗換回数順</small></button>
+      <!-- 見出しの「その他の順」は閉じた欄にだけ出し，開いた一覧には出さない（選べない行が灰色の背景に白い文字で薄く出るため．2026-12-09 のユーザーの指示） -->
       <label class="rt-tab rt-tab-more"><select id="rt-prio-more" data-i18n-aria="route.tab.more" aria-label="その他の順">
-        <option value="" disabled data-i18n="route.tab.more">その他の順</option>
+        <option value="" disabled hidden data-i18n="route.tab.more">その他の順</option>
         <option value="wait" data-i18n="route.prio.wait">待ち時間順</option>
         <option value="ride" data-i18n="route.prio.ride">乗車時間順</option></select></label>
     </div>
