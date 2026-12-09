@@ -101,20 +101,15 @@
         + `<span class="rd-node-time" aria-label="${esc(f(n.time) + ' ' + t(n.lab))}">${f(n.time)}</span></div>`   // 発・着は画面に出さない（2026-12-08 のユーザーの指示）．読み上げには付ける
         + (() => {
           // 待ってから出る時刻は，待ちの次の行（乗る路線名・徒歩）の左の時刻の列に置く
-          // 途中の停留所のボタンは，時刻の列が空いている最初の行（路線名の行．待った後に出る時刻があればその次の行）の時刻の列に重ね，
-          // 行の高さを増やさない（2026-12-09 のユーザーの指示．それまでは路線名の下に別の行を取っていた）
-          let afterWait = false, midDone = !n.mid;
-          const rows = n.subs.map(x => {
+          let afterWait = false;
+          return n.subs.map(x => {
             if (x.type === 'wait') { afterWait = true; return x.tight ? `<div class="rd-node-sub rd-sub-wait">${subHtml(x)}</div>` : ''; }
             const dep = n.dep !== null && afterWait
               ? `<span class="rd-dep-time" aria-label="${esc(f(n.dep) + ' ' + t('trip.dep'))}">${f(n.dep)}</span>` : '';
             afterWait = false;
-            const btn = !midDone && !dep ? midBtn : '';
-            if (btn) midDone = true;
-            return `<div class="rd-node-sub rd-sub-${x.type}${btn ? ' rd-has-mid' : ''}">${btn}${dep}${subHtml(x)}</div>`;
+            return `<div class="rd-node-sub rd-sub-${x.type}">${dep}${subHtml(x)}</div>`;
           }).join('');
-          return rows + (midDone ? '' : `<div class="rd-node-sub rd-has-mid rd-sub-midonly">${midBtn}</div>`);
-        })() + '</div>';
+        })() + midBtn + '</div>';   // 途中の停留所のボタンは点の中に置き，上下の位置は placeMid が決める
       if (n.mid) {
         // 途中の停留所の一覧（閉じている間は高さを取らない）
         h += `<div class="rd-mid" id="${midId}" hidden><div class="rd-mid-list">${mids.map(s => `<div class="rd-mid-stop" data-t="${s.time}"><span class="rd-mid-dot"></span><span class="rd-mid-name">${esc(tStop(s.name))}</span><span class="rd-mid-time">${f(s.time)}</span></div>`).join('')}</div></div>`;
@@ -122,7 +117,7 @@
       if (n.line) h += '</div>';
     });
     // 今の位置の印は下向きの三角（進む向きが分かるように．2026-12-09 のユーザーの指示）
-    h += `<span class="rd-now" hidden role="img" aria-label="${esc(t('route.nowPos'))}" title="${esc(t('route.nowPos'))}"><svg viewBox="0 0 18 16" width="18" height="16" aria-hidden="true"><path d="M2 2.5H16L9 14Z"/></svg></span></div>`;
+    h += `<span class="rd-now" hidden role="img" aria-label="${esc(t('route.nowPos'))}" title="${esc(t('route.nowPos'))}"><svg viewBox="0 0 26 22" width="26" height="22" aria-hidden="true"><path d="M2.5 3H23.5L13 19.5Z"/></svg></span></div>`;
     // 時刻の並びの下の待ち・乗車・徒歩の合計と「徒歩なしの最良より n 分速い」は出さない（2026-12-09 のユーザーの指示）
     return h;
   }
@@ -146,15 +141,31 @@
     $('rd-body').querySelectorAll('.rt-alt-btn').forEach(b => b.addEventListener('click', () => toggleAlts(b)));
     $('rd-body').querySelectorAll('.rd-mid-btn').forEach(b => b.addEventListener('click', () => toggleMid(b)));
     bindMap();
-    placeNow();
-    // 途中の停留所・便をずらす欄の開閉や字体の読み込みで並びの高さが変わったら，今の位置の印を置き直す
+    placeMid();
+    placeNow(false);
+    // 途中の停留所・便をずらす欄の開閉や字体の読み込みで並びの高さが変わったら，途中の停留所のボタンと今の位置の印をすぐに置き直す
     if (nowObs) nowObs.disconnect();
-    if (typeof ResizeObserver === 'function') { nowObs = new ResizeObserver(() => placeNow()); nowObs.observe($('rd-body').querySelector('.rd-tl')); }
+    if (typeof ResizeObserver === 'function') { nowObs = new ResizeObserver(() => { placeMid(); placeNow(false); }); nowObs.observe($('rd-body').querySelector('.rd-tl')); }
+  }
+  // 途中の停留所のボタン（時刻の列の「▲ 数 ▼」）は，上の時刻（点の時刻．待った後に出る時刻があればそれ）と下の時刻（次の点の時刻．
+  // 一覧を開いていれば最初の途中の停留所の時刻）の中心の真ん中に置く（2026-12-09 のユーザーの指示）
+  function placeMid() {
+    const tl = $('rd-body') && $('rd-body').querySelector('.rd-tl');
+    if (!tl) return;
+    const nodes = [...tl.querySelectorAll('.rd-node')], mid = e => { const r = e.getBoundingClientRect(); return (r.top + r.bottom) / 2; };
+    tl.querySelectorAll('.rd-mid-btn').forEach(b => {
+      const node = b.parentElement, list = document.getElementById(b.getAttribute('aria-controls'));
+      const ups = node.querySelectorAll('.rd-node-time, .rd-dep-time'), up = ups[ups.length - 1];
+      const next = nodes[nodes.indexOf(node) + 1], low = list && !list.hidden ? list.querySelector('.rd-mid-time') : next && next.querySelector('.rd-node-time');
+      if (up && low) b.style.top = ((mid(up) + mid(low)) / 2 - node.getBoundingClientRect().top).toFixed(1) + 'px';
+    });
   }
   // 時刻の並びの今の位置の印（2026-12-09 のユーザーの指示）．今日（日をまたぐ便は前日）の経路の出発から到着までの間だけ出し，
   // 停留所の点（着・発）と開いた途中の停留所の時刻の間に比例して置く（RouteCommon.progressY）．10 秒ごとに動かす
   let nowObs = null;
-  function placeNow() {
+  // animate: 時刻が進んだときだけ滑らかに動かし，開閉などで並びが変わったときは移動の効果を付けずにすぐ置く（2026-12-09 のユーザーの指示．
+  // 開閉の後に 0.8 秒かけて正しい位置へ動いていた）
+  function placeNow(animate) {
     const tl = $('rd-body') && $('rd-body').querySelector('.rd-tl'), mk = tl && tl.querySelector('.rd-now');
     if (!mk) return;
     const top = tl.getBoundingClientRect().top, pts = [];
@@ -165,7 +176,10 @@
     });
     const y = RouteCommon.progressY(pts, nowMin());
     mk.hidden = y === null;
-    if (y !== null) mk.style.top = y.toFixed(1) + 'px';
+    if (y === null) return;
+    if (!animate) mk.style.transition = 'none';
+    mk.style.top = y.toFixed(1) + 'px';
+    if (!animate) { void mk.offsetTop; mk.style.transition = ''; }   // 置いた位置を確定してから効果を戻す
   }
 
   // 乗換の停留所から先の後の便を 5 件まで出し，選ぶと経路を入れ替える（URL の j も書き換える）
@@ -300,7 +314,7 @@
   async function init() {
     initSettingsDropdown();
     applyStaticTranslations();
-    updateClock(); setInterval(() => { updateClock(); placeNow(); }, 10000);
+    updateClock(); setInterval(() => { updateClock(); placeNow(true); }, 10000);
     setStatus('route.detail.loading');
     const p = RouteCommon.fromParams(location.search);
     state = p.state;
