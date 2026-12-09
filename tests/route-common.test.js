@@ -152,7 +152,7 @@ test('時刻の並び: 小松駅でバスから電車に乗り換えると，バ
       if (i === 0 || ns[i - 1].name !== n.name) return;
       split++;
       const a = ns[i - 1];
-      assert.ok(a.line === 'walk' && a.subs[0].type === 'move' && a.kinds.join() !== n.kinds.join(), '同じ停留所の点が 2 つ: ' + n.name);
+      assert.ok(a.line === 'walk' && a.kinds.join() !== n.kinds.join() && a.subs[0].type === 'move', '同じ停留所の点が 2 つ: ' + n.name);
     });
     assert.ok(ns.every(n => n.line !== 'wait'));
   }
@@ -160,7 +160,7 @@ test('時刻の並び: 小松駅でバスから電車に乗り換えると，バ
   assert.deepStrictEqual([...kinds.get('小松駅')].sort(), ['bus', 'train']);
 });
 
-test('時刻の並び: 鶴来駅で電車から JAIST シャトルに乗り換えると駅とバス停の 2 点になり，2 分の乗換は乗り遅れに注意を添える', async () => {
+test('時刻の並び: 鶴来駅で電車から JAIST シャトルに乗り換えると駅とバス停の 2 点になり，線に「徒歩」を添え，2 分の乗換は乗り遅れに注意を添える', async () => {
   const net = await getNet(); await net.ensureDate(WK);
   const kinds = StopIcons.kindsByStop(Planner.listLines(net, WK));
   const { r } = RC.plan(Planner, net, st({ time: '07:00', mode: 'depart' }), '野町駅', 'JAIST');

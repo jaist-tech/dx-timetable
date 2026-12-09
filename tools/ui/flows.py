@@ -277,8 +277,9 @@ async def check_shift_and_map(br, pw, base):
     names = await p.locator('.rd-node .rd-node-head').evaluate_all("els => els.map(e => [e.querySelector('.rd-node-text').textContent, [...e.querySelectorAll('.si')].map(x => x.className).join(' ')])")
     if any(a == b for a, b in zip(names, names[1:])):
         bad.append('同じ停留所の点が 2 つ続く: ' + ' / '.join(n for n, _ in names))
+    # 駅とバス停の間の線に添える文は「徒歩」だけ（2026-12-09 のユーザーの指示）
     moves = await p.locator('.rd-sub-move').all_inner_texts()
-    if any(m.strip() != '徒歩（駅とバス停の間）' for m in moves):
+    if any(m.strip() != '徒歩' for m in moves):
         bad.append('駅とバス停の間の行: ' + ' / '.join(moves))
     subs = await p.locator('.rd-node-sub').all_inner_texts()
     if any(re.search(r'分待|待ち\s*\d|Wait \d|min wait', s) for s in subs):
