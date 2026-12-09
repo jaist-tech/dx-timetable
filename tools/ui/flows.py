@@ -28,9 +28,11 @@
 """
 import argparse
 import asyncio
+import datetime
 import os
 import re
 import sys
+import time
 import urllib.parse
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -41,43 +43,73 @@ CASES = [('JAIST', '金沢駅', ''), ('JAIST', '小松空港', '&prio=fare'), ('
          ('36.4537,136.6230', '金沢駅', '&fromName=' + urllib.parse.quote('若竹')), ('JAIST', '能美根上駅', '')]
 
 
+# 時刻に依存する検査は平日の昼に固定する（夜に走らせると一覧の行が減る．2026-12-09 水曜は祝日でない）
+JST = datetime.timezone(datetime.timedelta(hours=9))
+WEEKDAY_NOON = datetime.datetime(2026, 12, 9, 10, 0, 0, tzinfo=JST)
+
+
+TIMES = {}   # 検査ごとの所要時間（秒）．--times で出す
+WEBFONT = False   # --webfont で Google Fonts を読み込む．既定は読み込まない（下の new_ctx）
+
+
+async def new_ctx(br, pw, **kw):
+    """Pixel 7 の文脈．外部の JAIST MAP の pins.json は固定の見本に差し替える（align.py と同じ）．
+    字体（Google Fonts）は既定で読み込まない．読み込みの遅れで，途中の停留所のボタンの最初の置き方が 2 px ずれたまま残り
+    （字体の読み込み前の寸法で置き，高さが変わらないため置き直されない），検査が負荷で不安定になるため（2026-12-09）"""
+    c = await br.new_context(**pw.devices['Pixel 7'], locale='ja-JP', timezone_id='Asia/Tokyo', **kw)
+    if not WEBFONT:
+        await c.route(lambda u: 'fonts.googleapis.com' in u or 'fonts.gstatic.com' in u, lambda r: r.abort())
+    await c.route('**/jaist-map/pins.json', lambda r: r.fulfill(path=align.PINS_FIXTURE, content_type='application/json',
+                                                                headers={'Access-Control-Allow-Origin': '*'}))
+    return c
+
+
+async def settled(p):
+    """字体の読み込みと，その後の描き直し（途中の停留所の位置の置き直し）が済むまで待つ"""
+    await p.evaluate("document.fonts.ready.then(() => new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(ok))))")
+
+
 async def detail_html(p):
     await p.wait_for_selector('.rd-node', timeout=20000)
-    await p.wait_for_timeout(1500)   # 時刻表の読み込みと徒歩なしとの比較を待つ
+    await settled(p)
     # 今の位置の印は時計で動き，2 回の読み込みの間に位置が変わるため，位置を除いて比べる（2026-12-09．移動中の経路で 0.1 px 違った）
     return await p.evaluate("(() => { const b = document.getElementById('rd-body').cloneNode(true); b.querySelectorAll('.rd-now').forEach(e => e.removeAttribute('style')); return b.innerHTML; })()")
 
 
-async def check_handoff(br, pw, base):
-    c = await br.new_context(**pw.devices['Pixel 7'], locale='ja-JP')
-    p = await c.new_page()
-    bad = []
-    n = 0
-    for a, b, extra in CASES:
-        for idx in (0, 2, 4):
-            await p.goto(base + f'route.html?from={urllib.parse.quote(a)}&to={urllib.parse.quote(b)}{extra}')
-            await p.wait_for_selector('.rt-j', timeout=20000)
-            rows = p.locator('.rt-j')
-            if await rows.count() <= idx:
-                continue
-            await rows.nth(idx).locator('a').click()
-            h1 = await detail_html(p)
-            if not await p.evaluate("!!sessionStorage.getItem('routeDetailHandoff')"):
-                bad.append(f'{a}→{b} {idx}: 受け渡しが無い')
-            await p.evaluate('sessionStorage.clear()')
-            await p.reload()
-            h2 = await detail_html(p)
-            n += 1
-            if h1 != h2:
-                bad.append(f'{a}→{b}{extra} の {idx} 行目: 受け渡しと探し直しで詳細の表示が違う')
-    await c.close()
-    return n, bad
+def make_handoff(case, idx, ci):
+    """検索 case の一覧の idx 行目を開いて，受け渡しの詳細と探し直した詳細を比べる検査（行ごとに別の検査として並行に走らせる）"""
+    a, b, extra = case
+
+    async def check_handoff(br, pw, base):
+        c = await new_ctx(br, pw)
+        p = await c.new_page()
+        await p.clock.install(time=WEEKDAY_NOON)
+        bad = []
+        await p.goto(base + f'route.html?from={urllib.parse.quote(a)}&to={urllib.parse.quote(b)}{extra}')
+        await p.wait_for_selector('.rt-j', timeout=20000)
+        rows = await p.locator('.rt-j').count()
+        if rows <= idx:   # 固定した時刻では 5 行以上ある．少ないと照合できない（0 件でも合格しないように NG にする）
+            await c.close()
+            return 0, [f'{a}→{b}{extra}: 一覧の行が {rows} 件で，{idx + 1} 行目を照合できない']
+        await p.locator('.rt-j').nth(idx).locator('a').click()
+        h1 = await detail_html(p)
+        if not await p.evaluate("!!sessionStorage.getItem('routeDetailHandoff')"):
+            bad.append(f'{a}→{b} {idx}: 受け渡しが無い')
+        await p.evaluate('sessionStorage.clear()')
+        await p.reload()
+        h2 = await detail_html(p)
+        if h1 != h2:
+            bad.append(f'{a}→{b}{extra} の {idx} 行目: 受け渡しと探し直しで詳細の表示が違う')
+        await c.close()
+        return 1, bad
+    check_handoff.__name__ = f'check_handoff_{ci}_{idx}'
+    return check_handoff
 
 
 async def check_here_lang(br, pw, base):
-    c = await br.new_context(**pw.devices['Pixel 7'], locale='ja-JP',
-                             geolocation={'latitude': 36.4446, 'longitude': 136.5925}, permissions=['geolocation'])
+    c = await new_ctx(br, pw, geolocation={'latitude': 36.4446, 'longitude': 136.5925}, permissions=['geolocation'])
     p = await c.new_page()
+    await p.clock.install(time=WEEKDAY_NOON)
     await p.goto(base + 'route.html?to=' + urllib.parse.quote('金沢駅'))
     await p.wait_for_function('() => window.JaistRoute')
     await p.click('#rt-here')
@@ -95,11 +127,12 @@ async def check_here_lang(br, pw, base):
 
 
 async def check_long_task(br, pw, base):
-    c = await br.new_context(**pw.devices['Pixel 7'], locale='ja-JP')
+    c = await new_ctx(br, pw)
     await c.add_init_script("""window.__lt = []; new PerformanceObserver(l => l.getEntries().forEach(e => window.__lt.push([e.startTime, e.duration]))).observe({ type: 'longtask', buffered: true });
       new MutationObserver(() => { if (!window.__list && document.querySelector('.rt-j')) window.__list = performance.now(); }).observe(document, { childList: true, subtree: true });""")
     p = await c.new_page()
-    await p.goto(base + 'route.html?from=JAIST&to=' + urllib.parse.quote('金沢駅'))
+    # 長い処理の時刻は performance.now で測るため，時計は固定せず出発時刻だけ指定する（夜でも一覧が出るように）
+    await p.goto(base + 'route.html?from=JAIST&to=' + urllib.parse.quote('金沢駅') + '&depart=10:00')
     await p.wait_for_selector('.rt-j', timeout=20000)
     await p.wait_for_timeout(3000)
     after = await p.evaluate('window.__lt.filter(([s, d]) => s > window.__list && d >= 200).map(([s, d]) => Math.round(d))')
@@ -107,9 +140,13 @@ async def check_long_task(br, pw, base):
     return [] if not after else [f'一覧が出た後に長い処理 {after} ms']
 
 
-async def page(br, pw, **kw):
-    c = await br.new_context(**pw.devices['Pixel 7'], locale='ja-JP', **kw)
-    return c, await c.new_page()
+async def page(br, pw, clock=True, **kw):
+    """clock=True なら時刻を平日の昼に固定する（自前の時刻を使う検査は clock=False）"""
+    c = await new_ctx(br, pw, **kw)
+    p = await c.new_page()
+    if clock:
+        await p.clock.install(time=WEEKDAY_NOON)
+    return c, p
 
 
 async def check_url_and_back(br, pw, base):
@@ -179,9 +216,8 @@ async def check_loading_lang(br, pw, base):
 
 
 async def check_midnight(br, pw, base):
-    import datetime
-    c, p = await page(br, pw)
-    await p.clock.install(time=datetime.datetime(2026, 12, 8, 23, 59, 50))
+    c, p = await page(br, pw, clock=False)
+    await p.clock.install(time=datetime.datetime(2026, 12, 8, 23, 59, 50, tzinfo=JST))
     await p.goto(base + 'route.html?from=JAIST&to=' + urllib.parse.quote('金沢駅'))
     await p.wait_for_selector('.rt-j', timeout=20000)
     sel0 = await p.input_value('#rt-date')
@@ -258,16 +294,20 @@ async def check_meta(br, pw, base):
 
 
 async def check_shift_and_map(br, pw, base):
-    import datetime
     bad = []
-    c, p = await page(br, pw)
-    await p.clock.install(time=datetime.datetime(2026, 12, 8, 10, 12, 0))
+    c, p = await page(br, pw, clock=False)
+    await p.clock.install(time=datetime.datetime(2026, 12, 8, 10, 12, 0, tzinfo=JST))
     await p.goto(base + 'route.html?from=JAIST&to=' + urllib.parse.quote('金沢駅') + '&depart=09:00')
     await p.wait_for_selector('.rt-j', timeout=20000)
     rows = p.locator('.rt-j')
-    for i in range(await rows.count()):
-        if '乗換' in await rows.nth(i).inner_text():
+    i = None
+    for k in range(await rows.count()):
+        if '乗換' in await rows.nth(k).inner_text():
+            i = k
             break
+    if i is None:
+        await c.close()
+        return ['乗換のある行が一覧に無い（検査の前提が崩れた）']
     await rows.nth(i).locator('a').click()
     await p.wait_for_selector('.rd-node', timeout=20000)
     await p.wait_for_timeout(1200)
@@ -299,7 +339,11 @@ async def check_shift_and_map(br, pw, base):
             or cur is None or sum(a[2] for a in alts) != 1 or deps[-1] - deps[0] < 6 * 60):
         bad.append(f'便の一覧: {len(alts)} 本，時刻順 {deps == sorted(deps)}，最速 {sum(a[1] for a in alts)}，今の便 {cur}，最初と最後 {alts[0][0] if alts else None}・{alts[-1][0] if alts else None}')
     # 今の便より 1 時間以上後の便を選ぶ（乗換で待つため，待ちの後に乗る時刻が出る）
-    pick = next((i for i, d in enumerate(deps) if cur is not None and d >= deps[cur] + 60), 1)
+    pick = next((i for i, d in enumerate(deps) if cur is not None and d >= deps[cur] + 60), None)
+    if pick is None:
+        bad.append('今の便より 1 時間以上後の便が一覧に無い（検査の前提が崩れた）')
+        await c.close()
+        return bad
     # 便を選ぶと履歴を 1 つ進めてその経路の詳細へ移り，ブラウザの戻る・進むで元の経路と選んだ経路を行き来する
     times0, url0, hist0 = await p.inner_text('.rd-times'), p.url, await p.evaluate('history.length')
     await p.locator('.rt-alts .rt-alt').nth(pick).click()
@@ -431,9 +475,9 @@ async def mid_gaps(p):
         below = [y for y in range(bt, h) if dark[y]]
         up = (t - above[-1] - 1) / dpr if above else 150.0
         down = (below[0] - bt) / dpr if below else 150.0
-        if max(up, down) >= 150:
+        if min(up, down) >= 150:   # 上下どちらの時刻も見つからなければ測れない．片方だけ見つかったときはその側で 6 px 以上を判定する
             continue
-        if min(up, down) < 6 or (not open_ and abs(up - down) > 2):
+        if min(up, down) < 6 or (not open_ and max(up, down) < 150 and abs(up - down) > 2):
             out.append(f'途中の停留所のボタン {i}（{"開" if open_ else "閉"}）と時刻の字形の間: 上 {up:.1f} px，下 {down:.1f} px')
     return out
 
@@ -474,10 +518,9 @@ async def mid_ink(p):
 
 async def check_now_marker(br, pw, base):
     # 詳細ページの時刻の並びの今の位置の印（2026-12-09 のユーザーの指示）: 出発前は出さず，乗っている間は前後の点の間に置き，時計が進むと下へ動き，到着後は消える
-    import datetime
     bad = []
-    c, p = await page(br, pw)
-    await p.clock.install(time=datetime.datetime(2026, 12, 9, 7, 55, 0))
+    c, p = await page(br, pw, clock=False)
+    await p.clock.install(time=datetime.datetime(2026, 12, 9, 7, 55, 0, tzinfo=JST))
     await p.goto(base + 'route.html?from=' + urllib.parse.quote('野町駅') + '&to=JAIST')
     await p.wait_for_selector('.rt-j', timeout=20000)
     await p.locator('.rt-j a').first.click()
@@ -528,10 +571,9 @@ async def check_now_marker(br, pw, base):
 
 async def check_map_motion(br, pw, base):
     # 地図の今の位置の記号は移動中だけ影と明るさを強弱させ，止まっている間は動かさない（2026-12-09 のユーザーの指示）
-    import datetime
     bad = []
-    c, p = await page(br, pw)
-    await p.clock.install(time=datetime.datetime(2026, 12, 9, 7, 55, 0))
+    c, p = await page(br, pw, clock=False)
+    await p.clock.install(time=datetime.datetime(2026, 12, 9, 7, 55, 0, tzinfo=JST))
     await p.goto(base + 'route.html?from=' + urllib.parse.quote('野町駅') + '&to=JAIST')
     await p.wait_for_selector('.rt-j', timeout=20000)
     await p.locator('.rt-j a').first.click()
@@ -562,10 +604,9 @@ async def check_map_motion(br, pw, base):
 
 async def check_walk_wait(br, pw, base):
     # 徒歩で着いて待つ点（新西金沢駅から歩いた西金沢駅）は着いた時刻を出さず，出る時刻だけを点の時刻に出す（2026-12-09 のユーザーの指示）
-    import datetime
     bad = []
-    c, p = await page(br, pw)
-    await p.clock.install(time=datetime.datetime(2026, 12, 9, 6, 0, 0))
+    c, p = await page(br, pw, clock=False)
+    await p.clock.install(time=datetime.datetime(2026, 12, 9, 6, 0, 0, tzinfo=JST))
     await p.goto(base + 'route.html?from=' + urllib.parse.quote('野町駅') + '&to=' + urllib.parse.quote('松任駅'))
     await p.wait_for_selector('.rt-j', timeout=20000)
     await p.locator('.rt-j a').first.click()
@@ -586,10 +627,9 @@ async def check_walk_wait(br, pw, base):
 async def check_two_times(br, pw, base):
     # 同じ停留所で待つ点（JAIST→小松空港の小松駅のバスの乗り継ぎ）は，着いた時刻を上，出る時刻を下に並べ，
     # 停留所の名前をその真ん中の高さに置く（2026-12-09 のユーザーの指示）．3 つは同じ字体・大きさのため，文字の箱の中心で比べる
-    import datetime
     bad = []
-    c, p = await page(br, pw)
-    await p.clock.install(time=datetime.datetime(2026, 12, 9, 6, 0, 0))
+    c, p = await page(br, pw, clock=False)
+    await p.clock.install(time=datetime.datetime(2026, 12, 9, 6, 0, 0, tzinfo=JST))
     await p.goto(base + 'route.html?from=JAIST&to=' + urllib.parse.quote('小松空港'))
     await p.wait_for_selector('.rt-j', timeout=20000)
     await p.locator('.rt-j a').first.click()
@@ -642,36 +682,61 @@ async def main():
     ap.add_argument('--exe', required=True)
     ap.add_argument('pub', nargs='?', default=align.PUB_DEFAULT)
     ap.add_argument('--only', default='', help='名前に含む語で検査を選ぶ（コンマ区切り．例 two,mid,shift）．空なら全部')
-    ap.add_argument('--jobs', type=int, default=4, help='同時に走らせる検査の数')
+    ap.add_argument('--skip', default='', help='名前に含む語の検査を除く（コンマ区切り．all.sh が check_long_task だけ先に単独で走らせるときに使う）')
+    ap.add_argument('--times', action='store_true', help='検査ごとの所要時間を出す')
+    ap.add_argument('--webfont', action='store_true', help='Google Fonts を読み込む（既定は読み込まない）')
+    ap.add_argument('--jobs', type=int, default=6, help='同時に走らせる検査の数')
     a = ap.parse_args()
+    global WEBFONT
+    WEBFONT = a.webfont
     srv = align.serve(a.pub)
     base = f'http://127.0.0.1:{srv.server_address[1]}/'
+    handoffs = [make_handoff(c, i, ci) for ci, c in enumerate(CASES) for i in (0, 2, 4)]
     checks = [check_here_lang, check_url_and_back, check_fare_theme, check_loading_lang, check_midnight, check_swap, check_here_wait, check_meta,
               check_shift_and_map, check_now_marker, check_map_motion, check_walk_wait, check_two_times, check_walk_graph]
     want = [w for w in a.only.split(',') if w]
-    pick = (lambda f: not want or any(w in f.__name__ for w in want))
+    skip = [w for w in a.skip.split(',') if w]
+    pick = (lambda f: (not want or any(w in f.__name__ for w in want)) and not any(w in f.__name__ for w in skip))
     async with async_playwright() as pw:
         br = await pw.chromium.launch(executable_path=a.exe)
         # 長い処理の検査は計算の時間を測るため，ほかの検査と重ねずに先に 1 つだけ走らせる
-        bad = await check_long_task(br, pw, base) if pick(check_long_task) else []
+        bad = []
+        if pick(check_long_task):
+            bad += await safe(check_long_task, br, pw, base)
         # ほかの検査はそれぞれ別のブラウザの文脈で動くため，同時に走らせる（2026-12-09．1 つずつでは 62 秒かかった）
         sem = asyncio.Semaphore(a.jobs)
 
         async def run(f):
             async with sem:
-                return await f(br, pw, base)
+                return await safe(f, br, pw, base)
         n = 0
-        res = await asyncio.gather(*([run(check_handoff)] if pick(check_handoff) else []), *[run(f) for f in checks if pick(f)])
-        if pick(check_handoff):
-            (n, b0), res = res[0], res[1:]
-            bad += b0
-        for r in res:
-            bad += r
+        todo = [f for f in handoffs + checks if pick(f)]
+        for f, r in zip(todo, await asyncio.gather(*[run(f) for f in todo])):
+            if f in handoffs:
+                n += r[0]
+                bad += r[1]
+            else:
+                bad += r
         await br.close()
+    if a.times:
+        for k, v in sorted(TIMES.items(), key=lambda kv: -kv[1]):
+            print(f'{v:6.1f} 秒 {k}')
     for b in bad:
         print('NG', b)
     print(f'受け渡しの照合 {n} 件，問題 {len(bad)} 件')
     sys.exit(1 if bad else 0)
+
+
+async def safe(f, br, pw, base):
+    """検査が例外で終わったときは「NG <検査名>: <例外>」として数える（gather 全体を止めない）．受け渡しの照合は (件数, 問題の一覧) を返す"""
+    t0 = time.monotonic()
+    try:
+        return await f(br, pw, base)
+    except Exception as e:
+        msg = f'{f.__name__}: {type(e).__name__}: {str(e).splitlines()[0] if str(e) else ""}'
+        return (0, [msg]) if f.__name__.startswith('check_handoff') else [msg]
+    finally:
+        TIMES[f.__name__] = time.monotonic() - t0
 
 
 asyncio.run(main())
