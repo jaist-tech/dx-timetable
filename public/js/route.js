@@ -20,7 +20,7 @@
   // 状態の文．言語を切り替えたときに引き直せるよう，訳語のキーと値を覚えておく（文が無ければ null）
   let statusMsg = null;
   function setStatus(key, params) { statusMsg = key ? [key, params] : null; $('rt-status').textContent = key ? t(key, params) : ''; }
-  let cur = null;       // 今の一覧: { journeys, pages, date, q, head, page }（pages は 5 件ずつのページの [始め, 終わり]，page は 0 から数える）
+  let cur = null;       // 今の一覧: { journeys, pages, date, q, head, page, count }（pages は 5 件ずつのページの [始め, 終わり]，page は 0 から数える，count は件数の文の [訳の鍵, 引数]）
 
   // ---- 日付・時刻 ----
   const pad = n => String(n).padStart(2, '0');
@@ -209,10 +209,10 @@
     const ref = refStr ? Planner.parseTime(refStr) : null;
     if (!arriveAt) q.ref = ref;
     const remain = ref === null ? 0 : r.journeys.filter(j => j.dep >= ref).length;
-    if (!r.journeys.length) setStatus(null);
-    else if (arriveAt) setStatus('route.count', { n: r.count, m: r.journeys.length });
-    else if (ref === null) setStatus('route.countDay', { n: r.journeys.length });
-    else setStatus('route.countDayNow', { n: r.journeys.length, m: remain, t: refStr });
+    // 件数の文（「この日の経路 27 件（08:51 以降は 22 件）」など）は一覧の下（ページ送りの下）に出す（2026-12-09 のユーザーの指示）
+    setStatus(null);
+    const count = !r.journeys.length ? null : arriveAt ? ['route.count', { n: r.count, m: r.journeys.length }]
+      : ref === null ? ['route.countDay', { n: r.journeys.length }] : ['route.countDayNow', { n: r.journeys.length, m: remain, t: refStr }];
     const farNote = woCard + (far ? '<p class="rt-note">' + esc(t('route.farStops')) + '</p>' : '');
     if (!r.journeys.length) {
       const msg = await noneMessage(r, date);
@@ -229,7 +229,7 @@
     // 安・楽などは各ページの中を時刻順に並べ直すため，印の位置（終電・最上位）は並べ直した後の位置にする
     const pg = RouteCommon.paginate(r.journeys, q);
     q.nextIdx = pg.nextIdx; q.edgeIdx = pg.edgeIdx; q.bestIdx = pg.bestIdx;
-    cur = { journeys: pg.journeys, pages: pg.pages, date, q, head: out.innerHTML, page: pg.start };
+    cur = { journeys: pg.journeys, pages: pg.pages, date, q, head: out.innerHTML, page: pg.start, count };
     renderList();
     restoreScroll();
     saveMemory();
@@ -268,7 +268,7 @@
   }
 
   // 一覧の描画．各行は経路の詳細ページ（route-detail.html）へのリンクで，押すと移る（行の中では開かない）
-  // 5 件ずつのページの今のページだけを出し，2 ページ以上なら下にページ送り（前の 5 件・今のページ / 全ページ・次の 5 件）を置く
+  // 5 件ずつのページの今のページだけを出し，2 ページ以上なら下にページ送り（前の 5 件・今のページ / 全ページ・次の 5 件）を置き，その下に件数の文を置く
   function renderList() {
     const out = $('rt-results'), pages = cur.pages.length;
     cur.page = Math.min(Math.max(0, cur.page || 0), pages - 1);
@@ -277,7 +277,8 @@
     const btn = (go, key, svg, off) => `<button type="button" class="rt-pager-btn" data-go="${go}" aria-label="${esc(t(key))}" title="${esc(t(key))}"${off ? ' disabled' : ''}>${svg}</button>`;
     const pager = pages < 2 ? '' : `<nav class="rt-pager" aria-label="${esc(t('route.pager'))}">${btn(-1, 'route.pagePrev', CHEVRON_LEFT, cur.page === 0)}`
       + `<span class="rt-pager-num" aria-live="polite">${cur.page + 1} / ${pages}</span>${btn(1, 'route.pageNext', CHEVRON_RIGHT, cur.page === pages - 1)}</nav>`;
-    out.innerHTML = cur.head + '<div class="card rt-list">' + rows + '</div>' + pager;
+    const count = cur.count ? `<p class="rt-count">${esc(t(...cur.count))}</p>` : '';
+    out.innerHTML = cur.head + '<div class="card rt-list">' + rows + '</div>' + pager + count;
     out.querySelectorAll('a.rt-jlink').forEach(a => a.addEventListener('click', () => { saveScroll(); handoff(a); }));
     out.querySelectorAll('.rt-pager-btn').forEach(b => b.addEventListener('click', () => goPage(cur.page + +b.dataset.go)));
   }
@@ -334,7 +335,7 @@
     const badge = edge ? `<span class="next-dep-badge">${esc(t('route.mode.' + q.mode))}</span>`
       : (i === q.bestIdx && q.ref == null && q.mode !== 'first' && q.mode !== 'last' ? `<span class="next-dep-badge">${esc(t('route.best'))}</span>` : '');
     const href = 'route-detail.html?' + RouteCommon.toParams(lastState, RouteCommon.sigOf(j.legs));
-    return `<div class="${cls}" data-idx="${i}"><a class="trip-header rt-jlink" href="${esc(href)}"><div class="trip-header-content"><div class="trip-times"><span class="trip-dep">${j.depStr}</span><span class="trip-arrow">&rarr;</span><span class="trip-arr">${j.arrStr}</span>${badge}</div><div class="trip-meta">${RouteCommon.metaHtml(j)}</div></div><span class="trip-expand-btn">${CHEVRON_RIGHT}</span></a></div>`;
+    return `<div class="${cls}" data-idx="${i}"><a class="trip-header rt-jlink" href="${esc(href)}"><div class="trip-header-content"><div class="trip-times"><span class="trip-dep">${j.depStr}</span><span class="trip-arrow">&rarr;</span><span class="trip-arr">${j.arrStr}</span>${badge}</div><div class="trip-meta">${RouteCommon.metaHtml(j, q.priority)}</div></div><span class="trip-expand-btn">${CHEVRON_RIGHT}</span></a></div>`;
   }
 
   // ---- お気に入り（route-favorites.js．保存先はメイン画面と同じ localStorage の favorites）----

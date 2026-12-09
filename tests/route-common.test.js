@@ -323,3 +323,17 @@ test('詳細設定: route.html の既定の選択肢と RouteCommon.DEFAULTS が
     assert.strictEqual(def, String(RC.DEFAULTS[key]), id);
   }
 });
+
+test('経路の要約: 今のタブの並びの基準（早＝所要時間，楽＝乗換，安＝運賃）だけをオレンジ（trip-key）にする', () => {
+  // 画面では i18n.js の t() を使う．ここは日本語の 4 語だけの代わり
+  global.t = (k, p) => ({ 'route.min': '分', 'route.transfers': '乗換${n}回', 'route.direct': '直通', 'route.yen': '円' }[k]).replace(/\$\{(\w+)\}/g, (_, x) => p[x]);
+  const j = { total: 77, transfers: 2, fare: 590 }, d = { total: 30, transfers: 0, fare: 210 };
+  const keys = (x, p) => [...RC.metaHtml(x, p).matchAll(/<span class="([\w-]+)">([^<]*)<\/span>/g)].filter(m => m[1] === 'trip-key').map(m => m[2]);
+  assert.deepStrictEqual(keys(j, 'time'), ['1時間17分']);
+  assert.deepStrictEqual(keys(j, 'transfers'), ['乗換2回']);
+  assert.deepStrictEqual(keys(d, 'transfers'), ['直通']);
+  assert.deepStrictEqual(keys(j, 'fare'), ['590円']);
+  for (const p of ['wait', 'ride', undefined]) assert.deepStrictEqual(keys(j, p), []);
+  assert.ok(!RC.metaHtml(j, 'time').includes('trip-transfers'));   // 乗換は楽のタブのときだけオレンジ
+  delete global.t;
+});
