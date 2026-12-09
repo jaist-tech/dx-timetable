@@ -9,5 +9,7 @@ HERE = os.path.dirname(__file__)
 ROOT = os.path.join(HERE, '..', '..')
 for s in ('build_stops.py', 'build_version.py'):
     subprocess.run([sys.executable, os.path.join(HERE, s)], check=True)
-r = subprocess.run(['node', '--test', 'tests/planner.test.js'], cwd=ROOT)
+# shell の展開が無いため，tests/ の *.test.js を並べて渡す（座標表の作り直しで，探索以外の試験（地図・徒歩の経路網など）も影響を受ける）
+tests = sorted(os.path.join('tests', n) for n in os.listdir(os.path.join(ROOT, 'tests')) if n.endswith('.test.js'))
+r = subprocess.run(['node', '--test', *tests], cwd=ROOT)
 sys.exit(1 if r.returncode else 0)

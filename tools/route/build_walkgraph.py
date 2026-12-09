@@ -56,6 +56,12 @@ def dist(a, b):
 FAILED = []   # 取得できなかった範囲
 
 
+def inside(bbox, way):
+    """道 way の点が範囲 bbox（"lat0,lon0,lat1,lon1"）に 1 つでも入るか"""
+    lat0, lon0, lat1, lon1 = map(float, bbox.split(','))
+    return any(lat0 <= g['lat'] <= lat1 and lon0 <= g['lon'] <= lon1 for g in way['geometry'])
+
+
 def query(bbox):
     return (f'[out:json][timeout:180];way[highway~"{WALKABLE}"]["foot"!~"^(no|private)$"]["access"!~"^(no|private)$"]'
             f'({bbox});out geom;')
@@ -130,16 +136,21 @@ def main():
                 ways[e['id']] = e
         print(f'格子 {i + 1}/{len(cells)} 停留所 {len(cs)} 道 {len(els)}', file=sys.stderr)
 
+    extra = {}   # --extra-cache から足した道
     if a.extra_cache:
-        n0 = len(ways)
         for f in sorted(os.listdir(a.extra_cache)):
             if f.endswith('.json'):
                 for e in json.load(open(os.path.join(a.extra_cache, f))).get('elements', []):
                     if e['type'] == 'way' and 'geometry' in e and e['id'] not in ways:
-                        ways[e['id']] = e
-        print(f'--extra-cache から道 {len(ways) - n0} を追加', file=sys.stderr)
+                        extra[e['id']] = ways[e['id']] = e
+        print(f'--extra-cache から道 {len(extra)} を追加', file=sys.stderr)
     if FAILED:
         print('取得できなかった範囲: ' + ' / '.join(FAILED), file=sys.stderr)
+        # 取得に失敗した範囲を --extra-cache の道で補えないまま書き出すと，欠けた経路網で徒歩の道のりが直線の概算に戻る．書き出さずに終える
+        left = [b for b in FAILED if not any(inside(b, e) for e in extra.values())]
+        if left:
+            print('--extra-cache で補えない範囲があるため，walkgraph.json を書き出さない: ' + ' / '.join(left), file=sys.stderr)
+            sys.exit(1)
 
     # 停留所から KEEP_M 以内の点だけを残す（停留所を 0.02 度の格子に入れて近いものだけ測る）
     sgrid = {}
