@@ -237,8 +237,10 @@
    行の中の inline-block にして路線名と基準線をそろえ，左右の余白の和を 0 にして路線名の位置を変えない */
 .rd-dep-time{display:inline-block;width:var(--rd-tw);margin-left:calc(-1 * (var(--rd-x0) + 36px));margin-right:calc(var(--rd-x0) + 36px - var(--rd-tw));text-align:right;line-height:1;font-size:.95rem;font-weight:700;font-variant-numeric:tabular-nums;color:var(--text);white-space:nowrap}
 .rd-node-sub a{color:var(--primary);text-decoration:underline;margin-left:6px;white-space:nowrap}
-.rd-sub-wait,.rd-sub-walk,.rd-sub-move{color:#E65100}
-[data-theme="dark"] .rd-sub-wait,[data-theme="dark"] .rd-sub-walk,[data-theme="dark"] .rd-sub-move{color:#FFB74D}
+/* 徒歩の文（徒歩 n分（概算）・駅とバス停の間の徒歩）は路線名と同じ灰色にし，点線だけをオレンジ（--rd-walk）にする（2026-12-09 のユーザーの指示）．
+   オレンジの文字は乗り遅れの注意とタブの並びの基準だけに使う */
+.rd-sub-wait{color:#E65100}
+[data-theme="dark"] .rd-sub-wait{color:#FFB74D}
 .rd-sub-alt .rt-alt-btn{margin-top:2px}
 .rd-mid{padding-bottom:14px}
 .rd-mid-btn{display:inline-flex;align-items:center;gap:4px;background:var(--bg);border:1px solid var(--border);border-radius:12px;padding:3px 12px 3px 9px;font-size:.8rem;color:var(--text-secondary);cursor:pointer}
