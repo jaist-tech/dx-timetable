@@ -436,6 +436,7 @@ async def check_shift_and_map(br, pw, base):
 
 
 async def mid_buttons(p):
+    await settled(p)   # 字体の読み込みが終わった直後は，置き直し（loadingdone）の前の 1 コマを測ることがあるため，2 コマ待つ（2026-12-09）
     # 途中の停留所のボタン: 時刻の列の中央に ▲・数・▼ を上から縦に並べ，閉じているときの上の時刻（点の時刻．待った後に出る時刻があればそれ）と
     # 下の時刻（次の点の時刻）の中心の真ん中に置き（開いている間も同じ位置），見えている時刻とは重ならない（2026-12-09 のユーザーの指示）
     got = await p.evaluate("""() => { const vis = e => e.getClientRects().length > 0, c = r => (r.top + r.bottom) / 2;

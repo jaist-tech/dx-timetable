@@ -283,6 +283,14 @@ async def new_page(br, pw, a):
     return c, p
 
 
+async def fonts_ready(p, a):
+    """Google Fonts の字体（Noto Sans JP）が登録され，使う字体の読み込みが終わるまで待つ．document.fonts.ready だけでは，
+    字体の CSS をまだ取得していないとすぐに解決し，端末の字体のまま測っていた（負荷が高いと見出しの時刻が +2.17 px ずれた．2026-12-09）"""
+    if not a.no_webfont:
+        await p.wait_for_function("() => [...document.fonts].some(f => /Noto Sans JP/.test(f.family))", timeout=20000)
+    await p.evaluate("() => { document.body.getBoundingClientRect(); return document.fonts.ready.then(() => 0); }")   # 配置を計算させ，使う字体の読み込みを始めさせてから待つ
+
+
 async def scene_main(br, pw, a, base):
     """入力・結果・設定・一覧・日時・詳細設定・詳細（便の一覧・線・時刻の列の折り返し）"""
     out = []
@@ -290,7 +298,7 @@ async def scene_main(br, pw, a, base):
     await p.goto(base + ROUTE_URL)
     await p.add_style_tag(content=CSS + a.css)
     await p.wait_for_selector('.rt-j', timeout=30000)
-    await p.evaluate('document.fonts.ready.then(() => 0)')
+    await fonts_ready(p, a)
     print('字体:', await p.evaluate("[...document.fonts].filter(f => f.status === 'loaded').map(f => f.family + ' ' + f.weight).slice(0, 4).join(', ') || '読み込み無し（端末の字体）'"))
     await run_checks(p, FORM, out, '入力')
     await run_checks(p, RESULT, out, '結果')
@@ -308,7 +316,7 @@ async def scene_main(br, pw, a, base):
     await p.locator('.rt-j a.rt-jlink').nth(1).click()
     await p.wait_for_selector('.rd-head', timeout=30000)
     await p.add_style_tag(content=CSS + a.css)
-    await p.evaluate('document.fonts.ready.then(() => 0)')
+    await fonts_ready(p, a)
     for b in await p.query_selector_all('.rd-mid-btn'):   # 途中の停留所を開いて測る
         await b.click()
     # 点の間の線（前の点から次の点の上端まで伸びる）は測る部分に重なるため，詳細では見えなくして測る
@@ -365,7 +373,7 @@ async def scene_wrap(br, pw, a, base):
         await p.set_viewport_size({'width': w, 'height': 800})
         await p.goto(base + ROUTE_URL)
         await p.wait_for_selector('.rt-j', timeout=30000)
-        await p.evaluate('document.fonts.ready.then(() => 0)')
+        await fonts_ready(p, a)
         await open_suggest(p)   # 地点の一覧の取得を待つ
         await p.evaluate("document.getElementById('rt-to-suggest').scrollTop = 0")
         found = await wrapped(p)
@@ -387,8 +395,9 @@ async def scene_header(br, pw, a, base):
     for pg in HEADER_PAGES:
         await p.goto(base + pg)
         await p.add_style_tag(content=CSS + a.css)
-        await p.wait_for_function("() => document.getElementById('header-time') && document.getElementById('header-time').textContent.trim()")
-        await p.evaluate('document.fonts.ready.then(() => 0)')
+        # 初期の「--:--」「--/--」が実際の時刻と日付に変わる（ページの初期化が終わる）まで待つ（初期の文字のままだと見出しの時刻が +2.17 px ずれて測れていた．2026-12-09）
+        await p.wait_for_function("() => /\\d\\d:\\d\\d/.test((document.getElementById('header-time') || {}).textContent || '') && /\\d/.test((document.getElementById('header-date') || {}).textContent || '')")
+        await fonts_ready(p, a)
         await run_checks(p, HEADER, out, pg)
     await c.close()
     return out
