@@ -32,6 +32,8 @@
 .rt-switch:checked::before{transform:translateX(18px)}
 .rt-submit{border:none;background:var(--primary);color:var(--on-primary);border-radius:var(--radius-sm);height:48px;font-size:1rem;font-weight:700;cursor:pointer;margin-top:2px}
 .rt-status{min-height:1.2em;font-size:.82rem;color:var(--text-secondary);margin:10px 2px}
+/* 件数の文は一覧の下へ移したため，文が無いときは高さを取らない（検索の窓と表示順のタブの間を空けすぎない） */
+.rt-status:empty{min-height:0}
 .rt-note{font-size:.74rem;color:var(--text-secondary);margin-top:16px;line-height:1.7}
 .rt-warn{font-size:.74rem;color:#E65100}
 [data-theme="dark"] .rt-warn{color:#FFB300}
@@ -90,7 +92,6 @@
 .rd-times .trip-dep,.rd-times .trip-arr{font-size:1.5rem}
 .rt-detail{position:relative;padding:12px 16px}
 #rd-status:empty{display:none}
-.rt-sum{font-size:.78rem;color:var(--text-secondary);margin-top:8px}
 /* 見出しのカードの時刻の行: 右端に地図のボタン（2026-12-08．地図はこのカードの中に開く） */
 .rd-timerow{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .rd-head .rt-mapbtn{margin:0;width:40px;height:40px;padding:0;justify-content:center;flex-shrink:0}
@@ -166,7 +167,8 @@
 .rt-tab small{font-size:.68rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .rt-tab.active{color:var(--primary);border-bottom-color:var(--primary)}
 .rt-tab:disabled{opacity:.4;cursor:default}
-.rt-tab-more select{border:none;background:none;color:inherit;font-size:.8rem;font-weight:600;text-align:center;text-align-last:center;width:100%;cursor:pointer;padding:6px 0;appearance:none}
+/* その他の順の文字は上を 0.5px 詰めて，2 段のタブの文字と中心をそろえる（タブの縦の位置の端数によらず align.py のずれが 1px 未満．2026-12-09） */
+.rt-tab-more select{border:none;background:none;color:inherit;font-size:.8rem;font-weight:600;text-align:center;text-align-last:center;width:100%;cursor:pointer;padding:5.5px 0 6.5px;appearance:none}
 /* 文字を上げる（--lift）．中身が文字だけの部品は余白で，記号と並ぶ部品は文字の要素を動かす */
 #rt-from,#rt-to{padding-bottom:calc(2 * var(--lift))}
 #rt-when-text,.rt-adv>span,.rt-submit>span,.rt-opt-toggle b{position:relative;top:calc(-1 * var(--lift))}
@@ -190,6 +192,11 @@
 .rt-pager-btn svg{width:20px;height:20px}
 .rt-pager-btn:disabled{color:var(--text-light);opacity:.45;cursor:default}
 .rt-pager-num{min-width:4.5em;text-align:center;font-size:.9rem;color:var(--text-secondary);font-variant-numeric:tabular-nums;position:relative;top:calc(-1 * var(--lift))}
+/* 件数の文（この日の経路 n 件など）はページ送りの下の中央（2026-12-09 のユーザーの指示） */
+.rt-count{font-size:.82rem;color:var(--text-secondary);text-align:center;margin:8px 2px 0}
+/* 経路の要約の行で，今のタブの並びの基準（早＝所要時間，楽＝乗換，安＝運賃）だけをオレンジにする（RouteCommon.metaHtml．2026-12-09 のユーザーの指示） */
+.trip-meta .trip-key{font-size:.85rem;color:#E65100;font-weight:600}
+[data-theme="dark"] .trip-meta .trip-key{color:#FFB74D}
 
 /* 停留所の種類の記号（stop-icons.js）．枠や背景を付けない塗りつぶしのシルエットで，色は脇の文字と同じ灰色 */
 .si-set{display:inline-flex;align-items:center;gap:3px;flex-shrink:0;align-self:center}

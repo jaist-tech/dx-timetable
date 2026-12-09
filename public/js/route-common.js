@@ -28,10 +28,8 @@
       'route.why.nextDay': '翌日（${d}）の始発は ${t} 発 → ${a} 着です．日付を翌日にして探してください．',
       'route.why.window': '指定の時刻から 3 時間以内に便が無いため，範囲を広げて表示しています（最も近い便は ${t}）．',
       'route.count': '${n} 件の候補のうち上位 ${m} 件', 'route.countDay': 'この日の経路 ${n} 件', 'route.countDayNow': 'この日の経路 ${n} 件（${t} 以降は ${m} 件）', 'route.transfers': '乗換${n}回', 'route.direct': '直通',
-      'route.wait': '待ち', 'route.ride': '乗車', 'route.walkMin': '徒歩',
       'route.basis.road': '道のり約 ${m} m（OSM の歩行者の道）', 'route.basis.approx': '直線距離からの概算 約 ${m} m', 'route.basis.fixed': '個別に決めた値',
       'route.walkLeg': '徒歩', 'route.waitMin': '待ち${n}分', 'route.tight': '乗り遅れに注意',
-      'route.walkFaster': '徒歩なしの最良より ${n} 分速い', 'route.walkSame': '徒歩なしの最良と同じ時間',
       'route.best': '最上位', 'route.min': '分', 'route.approx': '（概算）', 'route.yen': '円',
       'route.dayErr': 'この日のダイヤを読み込めませんでした',
       'route.here': '現在地', 'route.hereLabel': '現在地', 'route.pinSub': 'J-MAP', 'route.hereWait': '現在地を取得中…',
@@ -72,10 +70,8 @@
       'route.why.nextDay': 'Next day (${d}): first departure ${t}, arriving ${a}. Change the date to search it.',
       'route.why.window': 'No service within 3 hours of your time, so the search range was widened (nearest: ${t}).',
       'route.count': 'Top ${m} of ${n} candidates', 'route.countDay': '${n} routes on this day', 'route.countDayNow': '${n} routes on this day (${m} from ${t})', 'route.transfers': '${n} transfer(s)', 'route.direct': 'Direct',
-      'route.wait': 'Waiting', 'route.ride': 'Riding', 'route.walkMin': 'Walking',
       'route.basis.road': 'about ${m} m on OSM walking paths', 'route.basis.approx': 'estimated from straight-line distance, about ${m} m', 'route.basis.fixed': 'set individually',
       'route.walkLeg': 'Walk', 'route.waitMin': 'Wait ${n} min', 'route.tight': 'Tight connection',
-      'route.walkFaster': '${n} min faster than the best without walking', 'route.walkSame': 'Same time as the best without walking',
       'route.best': 'Top', 'route.min': 'min', 'route.approx': ' (approx.)', 'route.yen': 'JPY',
       'route.dayErr': 'Could not load the timetable for this day',
       'route.here': 'My location', 'route.hereLabel': 'My location', 'route.pinSub': 'J-MAP', 'route.hereWait': 'Getting your location…',
@@ -375,11 +371,13 @@
     return `${baseName(full)}（${l.terminal.replace(/駅$/, '')}${l.terminalOpen ? '方面' : '行'}）`;
   }
   // 経路の要約の行（所要・乗換・運賃）．一覧と詳細で同じ
-  function metaHtml(j) {
+  // prio（今のタブの並び）の基準の項目だけをオレンジ（trip-key）にする．早は所要時間，楽は乗換回数（直通を含む），安は運賃（2026-12-09 のユーザーの指示）．
+  // 以前は乗換だけがオレンジだった（時刻表の検索タブの表示を引き継いだもので，理由の記録は無い）．待ち時間順・乗車時間順は要約に項目が無いため色を付けない
+  function metaHtml(j, prio) {
     // 所要時間・乗換回数（無ければ直通）・運賃だけを出す．乗車・降車の徒歩（「徒歩5分・鶴来本町から乗車」など）は時刻の並びにあるため出さない（2026-12-08 のユーザーの指示）
-    const meta = [`<span class="trip-duration">${esc(dur(j.total))}</span>`];
-    meta.push(j.transfers > 0 ? `<span class="trip-transfers">${esc(t('route.transfers', { n: j.transfers }))}</span>` : `<span class="trip-duration">${esc(t('route.direct'))}</span>`);
-    if (j.fare !== null) meta.push(`<span class="trip-duration">${j.fare}${esc(t('route.yen'))}</span>`);
+    const item = (key, s) => `<span class="${key === prio ? 'trip-key' : 'trip-duration'}">${esc(s)}</span>`;
+    const meta = [item('time', dur(j.total)), item('transfers', j.transfers > 0 ? t('route.transfers', { n: j.transfers }) : t('route.direct'))];
+    if (j.fare !== null) meta.push(item('fare', j.fare + t('route.yen')));
     return meta.join('');
   }
 

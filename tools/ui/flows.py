@@ -209,9 +209,21 @@ async def check_meta(br, pw, base):
     await p.goto(base + 'route.html?from=' + urllib.parse.quote('辰口温泉') + '&to=' + urllib.parse.quote('小松駅'))
     await p.wait_for_selector('.rt-j', timeout=20000)
     metas = [await x.inner_text() for x in await p.locator('.rt-j .trip-meta').all()]
+    # 早のタブはどの行も所要時間だけがオレンジ（trip-key）で，乗換はオレンジにしない（2026-12-09 のユーザーの指示）
+    keys = [await x.locator('.trip-key').all_inner_texts() for x in await p.locator('.rt-j .trip-meta').all()]
+    orange_tr = await p.locator('.rt-j .trip-transfers').count()
+    # 件数の文は一覧の最後（ページ送りの下）にあり，検索の窓の下の状態の欄には出さない
+    last = await p.evaluate("() => { const r = document.getElementById('rt-results'); return [r.lastElementChild && r.lastElementChild.className, document.getElementById('rt-status').textContent]; }")
     await c.close()
+    out = []
     bad = [m for m in metas if re.search('徒歩|乗車|降りて|Walk|board', m)]
-    return [f'一覧の添え書きに徒歩の説明: {bad[0]}'] if bad else []
+    if bad:
+        out.append(f'一覧の添え書きに徒歩の説明: {bad[0]}')
+    if orange_tr or any(len(k) != 1 or not re.fullmatch(r'(\d+時間)?\d+分', k[0]) for k in keys):
+        out.append(f'早のタブのオレンジの項目: {keys[:2]}，乗換のオレンジ {orange_tr}')
+    if last[0] != 'rt-count' or '件' in last[1]:
+        out.append(f'件数の文の位置: 一覧の最後の要素 {last[0]}，状態の欄 {last[1]!r}')
+    return out
 
 
 async def check_shift_and_map(br, pw, base):
@@ -270,9 +282,12 @@ async def check_shift_and_map(br, pw, base):
     walks = await p.locator('.rd-sub-walk').all_inner_texts()
     if any(not re.fullmatch(r'徒歩 \d+分（概算）', w.strip()) for w in walks):
         bad.append('徒歩の行が「徒歩 n分（概算）」でない: ' + ' / '.join(walks))
-    summ = await p.inner_text('.rt-sum')
-    if '待ち' in summ and not await p.locator('.rd-node-sub > .rd-dep-time').count():
-        bad.append('待ちの後に乗る時刻が無い')
+    # 1 時間ずらして選んだ経路は乗換で待つため，待ちの後に乗る時刻を出す
+    if not await p.locator('.rd-node-sub > .rd-dep-time').count():
+        bad.append('ずらして待ちのある経路で，待ちの後に乗る時刻が無い')
+    # 時刻の並びの下の待ち・乗車・徒歩の合計と徒歩なしの比較は出さない（2026-12-09 のユーザーの指示）
+    if await p.locator('.rt-sum, .rd-nowalk').count() or re.search(r'徒歩なしの最良|乗車 \d', await p.inner_text('#rd-body')):
+        bad.append('詳細に待ち・乗車・徒歩の合計か徒歩なしの比較が残る')
     await c.close()
     return bad
 

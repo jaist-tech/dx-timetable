@@ -111,12 +111,7 @@
       if (n.line) h += '</div>';
     }
     h += '</div>';
-    const sum = [];
-    if (j.wait) sum.push([t('route.wait'), j.wait]);
-    sum.push([t('route.ride'), j.ride]);
-    if (j.walk) sum.push([t('route.walkMin'), j.walk]);
-    h += `<div class="rt-sum">${sum.map(([k, v]) => esc(k) + ' ' + esc(dur(v))).join(' · ')}</div>`;
-    h += '<div class="rt-sum rd-nowalk" hidden></div>';   // 徒歩なしとの比較（fillNoWalk が時刻表を読んだ後に埋める）
+    // 時刻の並びの下の待ち・乗車・徒歩の合計と「徒歩なしの最良より n 分速い」は出さない（2026-12-09 のユーザーの指示）
     return h;
   }
   // 途中の停留所の開閉
@@ -124,14 +119,6 @@
     const list = b.nextElementSibling, open = list.hidden;
     list.hidden = !open;
     b.setAttribute('aria-expanded', String(open));
-  }
-
-  // 乗換の徒歩を使う経路は，同じ時刻以降に出る徒歩なしの最良と到着を比べる
-  function noWalkBest(j) {
-    if (!net || !j.legs.some(l => l.type === 'walk' && l.from !== '出発地' && l.to !== '目的地')) return null;
-    const r = Planner.plan(net, Object.assign({}, q, { walk: Object.assign({}, q.walk, { enabled: false }), arrive: undefined,
-      depart: Planner.fmtTime(j.dep), window: 2000, results: 1, priority: 'time' }));
-    return r.journeys[0] || null;
   }
 
   function render() {
@@ -142,20 +129,11 @@
     $('rd-body').innerHTML = `<div class="card rd-head"><div class="rd-route">${title}</div><div class="rd-date">${esc(RouteCommon.dateLabel(state.date))}</div>`
       + `<div class="rd-timerow"><div class="trip-times rd-times"><span class="trip-dep">${j.depStr}</span><span class="trip-arrow">&rarr;</span><span class="trip-arr">${j.arrStr}</span></div>`
       + `<button type="button" class="rt-mapbtn" aria-haspopup="dialog" aria-label="${esc(t('route.map'))}" title="${esc(t('route.map'))}">${MAP_SVG}</button></div>`   // 地図のボタンは見出しのカードの時刻の右（2026-12-08 のユーザーの指示）
-      + `<div class="trip-meta">${RouteCommon.metaHtml(j)}</div></div>`
+      + `<div class="trip-meta">${RouteCommon.metaHtml(j, state.prio)}</div></div>`
       + `<div class="card rt-detail">${renderDetail(j)}</div>`;
     $('rd-body').querySelectorAll('.rt-alt-btn').forEach(b => b.addEventListener('click', () => toggleAlts(b)));
     $('rd-body').querySelectorAll('.rd-mid-btn').forEach(b => b.addEventListener('click', () => toggleMid(b)));
     bindMap();
-    fillNoWalk();
-  }
-  // 乗換で歩く経路に，徒歩なしの最良との到着の差を書く（時刻表が無ければ何もしない．読んだ後にもう一度呼ぶ）
-  function fillNoWalk() {
-    const el = $('rd-body').querySelector('.rd-nowalk'), nw = el && noWalkBest(journey);
-    if (!nw) return;
-    const d = nw.arr - journey.arr;
-    el.textContent = d > 0 ? t('route.walkFaster', { n: d }) : t('route.walkSame');
-    el.hidden = false;
   }
 
   // 乗換の停留所から先の後の便を 5 件まで出し，選ぶと経路を入れ替える（URL の j も書き換える）
@@ -309,7 +287,7 @@
       journey = pass.journey; q = pass.q; stopKinds = pass.kinds;
       setStatus(null);
       render();
-      netReady = loadNet().then(fillNoWalk);
+      netReady = loadNet();
       netReady.catch(() => { /* 後の便・地図を押したときに知らせる */ });
       return;
     }
