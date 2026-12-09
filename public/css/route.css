@@ -164,6 +164,8 @@ button.rd-time-btn{appearance:none;-webkit-appearance:none;border:0;background:n
 .rt-tab:disabled{opacity:.4;cursor:default}
 /* その他の順の文字は上を 0.5px 詰めて，2 段のタブの文字と中心をそろえる（タブの縦の位置の端数によらず align.py のずれが 1px 未満．2026-12-09） */
 .rt-tab-more select{border:none;background:none;color:inherit;font-size:.8rem;font-weight:600;text-align:center;text-align-last:center;width:100%;cursor:pointer;padding:5.5px 0 6.5px;appearance:none}
+/* 開いた一覧はタブの灰色の文字と透明な背景を受け継がないよう，本文の色とカードの色にする（2026-12-09 に暗いテーマで白地に灰色の文字になっていた） */
+.rt-tab-more option{color:var(--text);background:var(--card)}
 /* 文字を上げる（--lift）．中身が文字だけの部品は余白で，記号と並ぶ部品は文字の要素を動かす */
 #rt-from,#rt-to{padding-bottom:calc(2 * var(--lift))}
 #rt-when-text,.rt-adv>span,.rt-submit>span,.rt-opt-toggle b{position:relative;top:calc(-1 * var(--lift))}

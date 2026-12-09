@@ -140,8 +140,27 @@ async def check_fare_theme(br, pw, base):
     await p.click('.settings-option[data-setting="theme"][data-value="dark"]')
     await p.wait_for_timeout(300)
     after = await p.text_content('#rt-tab-fare small')
+    out = [] if before == after == '準備中' else [f'運賃の表が無いときのタブの文が テーマ切替の前 {before}，後 {after}']
+    # 暗いテーマで，select の開いた一覧の文字と背景のコントラスト比が 4.5 以上か（背景が透明なら color-scheme の Canvas の色）
+    low = await p.evaluate("""() => {
+      const rgb = c => (c.match(/[\\d.]+/g) || []).map(Number);
+      const lum = ([r, g, b]) => [r, g, b].map(v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }).reduce((s, v, i) => s + v * [.2126, .7152, .0722][i], 0);
+      const out = [document.documentElement.style.colorScheme || getComputedStyle(document.documentElement).colorScheme];
+      for (const s of document.querySelectorAll('select')) for (const o of s.options) {
+        if (o.hidden) continue;
+        let bg = rgb(getComputedStyle(o).backgroundColor);
+        if (bg.length > 3 && bg[3] === 0) bg = rgb(getComputedStyle(s).backgroundColor);
+        if (bg.length > 3 && bg[3] === 0) { const d = document.createElement('div'); d.style.background = 'Canvas'; s.parentNode.appendChild(d); bg = rgb(getComputedStyle(d).backgroundColor); d.remove(); }
+        const a = lum(rgb(getComputedStyle(o).color)), b = lum(bg), r = (Math.max(a, b) + .05) / (Math.min(a, b) + .05);
+        if (r < 4.5) out.push(`${s.id || s.className}/${o.value}: ${r.toFixed(2)}`);
+      }
+      return out;
+    }""")
+    if low[0] != 'dark':
+        out.append(f'暗いテーマの color-scheme: {low[0]}')
+    out += [f'暗いテーマの select の一覧の文字のコントラスト比が 4.5 未満: {x}' for x in low[1:]]
     await c.close()
-    return [] if before == after == '準備中' else [f'運賃の表が無いときのタブの文が テーマ切替の前 {before}，後 {after}']
+    return out
 
 
 async def check_loading_lang(br, pw, base):
