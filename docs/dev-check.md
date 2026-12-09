@@ -32,7 +32,7 @@ dev（main との差分 24 commit・52 ファイル）に，merge を止める�
 
 変えないと決めた点:
 - #3 のうち `MapIcons` の守り: 同じ配備で配信され，ブラウザが再検証するため．
-- #8 個人のメールアドレス・作業パスが `tools/watch/run_local.py`・`tools/check/` に入っている（秘密情報の値は無い）: 公開リポジトリのため環境変数化が望ましいが，本人の判断が要る．
+- #8 個人のメールアドレス・作業パスが `tools/watch/run_local.py` に入っている（秘密情報の値は無い）: 公開リポジトリのため環境変数化が望ましいが，本人の判断が要る．
 - #9 deploy.yml が試験を走らせない: main の運用方針の判断．
 
 ## 確かめた手順・出典
@@ -62,6 +62,6 @@ security-audit で未検査だった範囲の点検．
 | `tools/admin/server.py` | Host・Origin・Content-Type の検査が無く，別のサイトからの POST（CSRF）・DNS リバインディングで commit・delete・update が届く | Host を localhost・127.0.0.1 に限定，POST は Origin が Host と同じで Content-Type が multipart か JSON のときだけ許可（403・415）．curl で確認 |
 | `tools/admin/check_commit.py` | `segment` に許可リストが無く，`../` を含むファイル名で書き込める | `segment` を `[a-z0-9_]+` に限定，日付の正規表現を `\Z` 終端に変更（末尾の改行を拒否） |
 | `tools/timetable_viewer.html` | エラー文を innerHTML に入れていた | textContent で挿入 |
-| `tools/check`・`tools/public`・同梱 PDF | `tools/check` は引数の出力先のみ．subprocess・eval 等の使用は無い．`tools/public` はデータのみ | 変更なし |
+| `tools/public`・同梱 PDF | `tools/public` はデータのみ．`tools/check/` は動かない検査（check_route_layout.py）だけだったため削除した | 変更なし |
 
 未対応: 同梱 PDF の内容の解析（pdfplumber の既知の脆弱性の調査）は行っていない（低）．

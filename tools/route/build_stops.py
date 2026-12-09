@@ -88,5 +88,11 @@ out = {'version': 1, 'updated': datetime.date.today().isoformat(),
        'note': 'source=geojson は既存の経路データ，official はのみバス公式ページの地図の座標，osm は OpenStreetMap（ODbL）の bus_stop，ksj は国土数値情報（バス停留所データ）令和4年度（国土交通省．CC BY 4.0）を加工したもの．unconfirmed は座標なし',
        'stops': dict(sorted(stops.items())), 'links': links, 'unconfirmed': unconfirmed,
        'ambiguous_osm': sorted(n for n in names if len(osm.get(n, {})) > 1 and not close(list(osm[n].values())))}
-json.dump(out, open(f'{ROOT}/public/data/route/stops.json', 'w'), ensure_ascii=False, indent=1)
+# updated は実行日だが，中身（updated 以外）が前回と同じなら前回の日付のままにする（データが同じでバージョンだけ変わるのを防ぐ）
+OUT = f'{ROOT}/public/data/route/stops.json'
+if os.path.exists(OUT):
+    old = json.load(open(OUT))
+    if {k: v for k, v in old.items() if k != 'updated'} == {k: v for k, v in out.items() if k != 'updated'}:
+        out['updated'] = old['updated']
+json.dump(out, open(OUT, 'w'), ensure_ascii=False, indent=1)
 print(len(names), 'places;', len(stops), 'with coords;', len(unconfirmed), 'unconfirmed')

@@ -31,8 +31,9 @@
 
   // 停留所の隣り合う組ごとの道・線路に沿った形（data/route/shapes.json．tools/route/build_shapes.py が作る）．無いときは直線
   let shapesP = null;
-  function loadShapes() {
-    if (!shapesP) shapesP = fetch('data/route/shapes.json').then(r => (r.ok ? r.json() : null)).then(d => (d && d.legs) || {}).catch(() => ({}));
+  // データのバージョン（planner.js の load が読む version.json）を付け，更新後に古い形を使わない（2026-12-09 までは付けていなかった）
+  function loadShapes(net) {
+    if (!shapesP) shapesP = fetch('data/route/shapes.json' + (net && net.dataVersion ? '?v=' + net.dataVersion : '')).then(r => (r.ok ? r.json() : null)).then(d => (d && d.legs) || {}).catch(() => ({}));
     return shapesP;
   }
   const dkm = (a, b) => Math.hypot((a[0] - b[0]) * 111.2, (a[1] - b[1]) * 111.2 * Math.cos(a[0] * Math.PI / 180));
@@ -77,9 +78,8 @@
   // 徒歩の区間: 歩行者の経路網（net.walkGraph．planner.js の net.loadWalkGraph が読む）があれば道路に沿った形，無ければ直線．
   // 時刻は道のりに比例して割り振る（人の記号の位置）
   function walkPts(l, a, b, net) {
-    const g = net.walkGraph;
-    const r = g && a && b ? g.route({ lat: a[0], lon: a[1] }, { lat: b[0], lon: b[1] }, 4000) : null;
-    if (!r || !isFinite(r.meters) || r.pts.length < 2) return [[l.dep, a], [l.arr, b]];
+    const r = a && b ? Planner.walkPath(net, { lat: a[0], lon: a[1] }, { lat: b[0], lon: b[1] }, 4000) : null;
+    if (!r || r.pts.length < 2) return [[l.dep, a], [l.arr, b]];
     const cum = [0];
     for (let i = 1; i < r.pts.length; i++) cum.push(cum[i - 1] + dkm(r.pts[i - 1], r.pts[i]));
     const tot = cum[cum.length - 1] || 1;
@@ -120,7 +120,11 @@
     let inner = null, dead = false;
     // 徒歩の区間があれば経路網も読む（読めなければ直線で描く）
     const graph = j.legs.some(l => l.type === 'walk') && net.loadWalkGraph ? net.loadWalkGraph() : null;
-    Promise.all([loadShapes(), graph]).then(([shapes]) => { if (!dead) inner = attachWith(box, j, net, date, q, onFail, shapes, opts || {}); });
+    Promise.all([loadShapes(net), graph]).then(([shapes]) => {
+      if (dead) return;
+      inner = attachWith(box, j, net, date, q, onFail, shapes, opts || {});
+      if (dead) inner.destroy();   // 座標が無く onFail がその場で閉じたとき（destroy が inner より先に呼ばれていた）
+    });
     return { destroy() { dead = true; if (inner) inner.destroy(); } };
   }
   function attachWith(box, j, net, date, q, onFail, shapes, opts) {
@@ -143,8 +147,10 @@
         [tr.pts[0][1], ll[ll.length - 1]].forEach(c => L.marker(c, { icon: MapIcons.stop(kind, COLORS[kind], 20), keyboard: false }).addTo(map));
       }
     });
-    if (unverified) { const n = document.createElement('div'); n.className = 'jm-note'; n.textContent = t('route.mapUnverified'); n.style.cssText = 'font-size:12px;color:var(--sub);padding:2px 4px'; box.appendChild(n); }
+    if (unverified) { const n = document.createElement('div'); n.className = 'jm-note'; n.textContent = t('route.mapUnverified'); n.style.cssText = 'font-size:12px;color:var(--text-secondary);padding:2px 4px'; box.appendChild(n); }
     if (!all.length) { onFail && onFail(); return { destroy() { map.remove(); } }; }
+    let removed = false;
+    const remove = () => { if (!removed) { removed = true; clearTimeout(sizeTimer); map.remove(); } };
     // 出発地・目的地のピン（最初の区間の始まりと最後の区間の終わり）
     const withPts = tracks.filter(tr => tr.pts);
     // ピンは乗り物の記号（zIndexOffset 1000）より上に重ねる．出発前・到着後に乗り物の記号が S・G のピンを隠さないように（2026-12-09 のユーザーの指示）
@@ -152,7 +158,7 @@
     const lastPts = withPts[withPts.length - 1].pts;
     L.marker(lastPts[lastPts.length - 1][1], { icon: pinIcon('#C62828', 'G'), keyboard: false, zIndexOffset: 3000 }).bindTooltip(t('route.mapTo')).addTo(map);
     map.fitBounds(all, { padding: [30, 30], maxZoom: 15 });
-    setTimeout(() => map.invalidateSize(), 50);
+    const sizeTimer = setTimeout(() => map.invalidateSize(), 50);   // 開いてすぐ閉じたときは remove で取り消す
 
     let state = '', marker = null;
     // t（経路の日の分）の位置に記号を置く．走っている区間はその乗り物，乗換の待ちは直前の区間の終点．
@@ -178,7 +184,7 @@
     }
     // 今の位置: 経路の日の今の時刻の位置を出し，5 秒ごとに動かす．今日以外の経路（nowMin が null）は記号もボタンも出さない
     const nowMin = typeof opts.nowMin === 'function' ? opts.nowMin : () => null;
-    if (nowMin() === null) return { destroy() { map.remove(); } };
+    if (nowMin() === null) return { destroy: remove };
     let following = false, liveBtn = null;
     function showNow() {
       const m = nowMin();
@@ -201,7 +207,7 @@
     map.on('dragstart', () => { if (following) setFollow(false); });   // 指で地図を動かしたら追わない
     setFollow(false); showNow();
     const timer = setInterval(showNow, TICK_MS);
-    return { destroy() { clearInterval(timer); map.remove(); } };
+    return { destroy() { clearInterval(timer); remove(); } };
   }
   window.JourneyMap = { attach };
 })();

@@ -21,15 +21,17 @@
       'route.note': '時刻表のデータに基づく静的な案内です．遅延・運休は反映されません．',
       'route.unknownPlace': '停留所が見つかりません: ${name}', 'route.loading': '時刻表を読み込み中…',
       'route.none': '条件に合う経路がありません．時刻・日付・乗換回数の上限を変えてみてください．',
-      'route.why.limit': '乗換${n}回以上にすると経路があります（今の上限では出ません）．詳細設定の乗換回数の上限か乗換待ち時間の上限を上げてください．',
-      'route.why.afterLast': 'この日は ${t} 発が最終で，指定の時刻以降に出る便がありません．',
+      'route.why.limit': '乗換${n}回以上にすると経路があります（今の上限では出ません）．詳細設定の乗換回数の上限を上げてください．',
+      'route.why.limitWait': '乗換待ちを${w}分以上にすると経路があります（今の上限では出ません）．詳細設定の乗換待ち時間の上限を上げてください．',
+      'route.why.limitEither': '乗換${n}回以上か，乗換待ち${w}分以上にすると経路があります（今の上限では出ません）．詳細設定のどちらかの上限を上げてください．',
+      'route.why.limitBoth': '乗換回数の上限と乗換待ち時間の上限の両方を上げると経路があります（乗換${n}回・乗換待ち${w}分以上）．',
+      'route.samePlace': '出発地と目的地が同じです．どちらかを変えてください．', 'route.minN': '${n}分',
       'route.why.beforeFirst': 'この日は ${t} 着が最も早く，指定の時刻までに着く便がありません．',
       'route.why.unconnected': 'この日のダイヤでは，この 2 地点を結ぶ路線の組み合わせがありません（徒歩の乗換の範囲も含む）．',
-      'route.why.nextDay': '翌日（${d}）の始発は ${t} 発 → ${a} 着です．日付を翌日にして探してください．',
       'route.why.window': '指定の時刻から 3 時間以内に便が無いため，範囲を広げて表示しています（最も近い便は ${t}）．',
       'route.count': '${n} 件の候補のうち上位 ${m} 件', 'route.countDay': 'この日の経路 ${n} 件', 'route.countDayNow': 'この日の経路 ${n} 件（${t} 以降は ${m} 件）', 'route.transfers': '乗換${n}回', 'route.direct': '直通',
-      'route.basis.road': '道のり約 ${m} m（OSM の歩行者の道）', 'route.basis.approx': '直線距離からの概算 約 ${m} m', 'route.basis.fixed': '個別に決めた値',
-      'route.walkLeg': '徒歩', 'route.waitMin': '待ち${n}分', 'route.tight': '乗り遅れに注意', 'route.nowPos': '今の位置（時刻表からの推定）',
+      'route.basis.road': '道のり約 ${m} m（OSM の歩行者の道）', 'route.basis.approx': '直線距離からの概算 約 ${m} m',
+      'route.walkLeg': '徒歩', 'route.tight': '乗り遅れに注意', 'route.nowPos': '今の位置（時刻表からの推定）',
       'route.best': '最上位', 'route.min': '分', 'route.approx': '（概算）', 'route.yen': '円',
       'route.dayErr': 'この日のダイヤを読み込めませんでした',
       'route.here': '現在地', 'route.hereLabel': '現在地', 'route.pinSub': 'J-MAP', 'route.hereWait': '現在地を取得中…',
@@ -44,7 +46,7 @@
       'route.tab.transfers': '乗換回数順', 'route.tab.more': 'その他の順', 'route.tab.fareOff': '準備中',
       'route.favSave': 'お気に入りに保存', 'route.favDup': 'この条件は保存済みです．',
       'route.favSaved': 'お気に入りに保存しました．メイン画面の星の一覧にも表示されます．', 'route.favNeed': '出発と到着を入力してから保存してください．',
-      'route.altBtn': '便をずらす', 'route.altTitle': '${stop} から乗る便', 'route.altTime': '${time} 発．乗る便を選ぶ', 'route.altNone': 'この時刻以降に乗れる便がありません',
+      'route.mapErr': '地図の部品を読み込めませんでした．通信の状態を確認して，もう一度押してください．', 'route.altTitle': '${stop} から乗る便', 'route.altTime': '${time} 発．乗る便を選ぶ', 'route.altNone': 'この時刻以降に乗れる便がありません',
       'route.fastest': '最速',
       'route.gain': '時間がほとんど縮まない乗換を除く',
       'route.advReset': '既定に戻す', 'route.advDefault': '既定', 'route.advSumTr': '乗換 ${v} 回まで', 'route.advSumWait': '乗換待ち ${v}まで',
@@ -63,15 +65,17 @@
       'route.note': 'Static guidance from timetable data. Delays and cancellations are not reflected.',
       'route.unknownPlace': 'Stop not found: ${name}', 'route.loading': 'Loading timetables…',
       'route.none': 'No route found. Try changing the time, date or transfer limit.',
-      'route.why.limit': 'A route exists with ${n}+ transfer(s). Raise the transfer or waiting limit.',
-      'route.why.afterLast': 'The last departure that day is ${t}; nothing runs at or after your time.',
+      'route.why.limit': 'A route exists with ${n}+ transfer(s). Raise the transfer limit in the advanced settings.',
+      'route.why.limitWait': 'A route exists if you allow waits of ${w} min or more. Raise the waiting limit in the advanced settings.',
+      'route.why.limitEither': 'A route exists with ${n}+ transfer(s) or with waits of ${w} min or more. Raise either limit in the advanced settings.',
+      'route.why.limitBoth': 'A route exists if you raise both the transfer limit and the waiting limit (${n}+ transfer(s), waits of ${w} min or more).',
+      'route.samePlace': 'The origin and destination are the same. Change one of them.', 'route.minN': '${n} min',
       'route.why.beforeFirst': 'The earliest arrival that day is ${t}; nothing arrives by your time.',
       'route.why.unconnected': 'No combination of routes (including walking transfers) connects these two places on this date.',
-      'route.why.nextDay': 'Next day (${d}): first departure ${t}, arriving ${a}. Change the date to search it.',
       'route.why.window': 'No service within 3 hours of your time, so the search range was widened (nearest: ${t}).',
       'route.count': 'Top ${m} of ${n} candidates', 'route.countDay': '${n} routes on this day', 'route.countDayNow': '${n} routes on this day (${m} from ${t})', 'route.transfers': '${n} transfer(s)', 'route.direct': 'Direct',
-      'route.basis.road': 'about ${m} m on OSM walking paths', 'route.basis.approx': 'estimated from straight-line distance, about ${m} m', 'route.basis.fixed': 'set individually',
-      'route.walkLeg': 'Walk', 'route.waitMin': 'Wait ${n} min', 'route.tight': 'Tight connection', 'route.nowPos': 'Current position (estimated from the timetable)',
+      'route.basis.road': 'about ${m} m on OSM walking paths', 'route.basis.approx': 'estimated from straight-line distance, about ${m} m',
+      'route.walkLeg': 'Walk', 'route.tight': 'Tight connection', 'route.nowPos': 'Current position (estimated from the timetable)',
       'route.best': 'Top', 'route.min': 'min', 'route.approx': ' (approx.)', 'route.yen': 'JPY',
       'route.dayErr': 'Could not load the timetable for this day',
       'route.here': 'My location', 'route.hereLabel': 'My location', 'route.pinSub': 'J-MAP', 'route.hereWait': 'Getting your location…',
@@ -86,7 +90,7 @@
       'route.tab.transfers': 'by transfers', 'route.tab.more': 'Other order', 'route.tab.fareOff': 'pending',
       'route.favSave': 'Save to favorites', 'route.favDup': 'This search is already saved.',
       'route.favSaved': 'Saved to favorites. It also appears in the star list on the main screen.', 'route.favNeed': 'Enter the origin and destination before saving.',
-      'route.altBtn': 'Shift trip', 'route.altTitle': 'Trips from ${stop}', 'route.altTime': 'Departs ${time}. Choose another trip', 'route.altNone': 'No trips after this time',
+      'route.mapErr': 'Could not load the map. Check your connection and tap again.', 'route.altTitle': 'Trips from ${stop}', 'route.altTime': 'Departs ${time}. Choose another trip', 'route.altNone': 'No trips after this time',
       'route.fastest': 'Fastest',
       'route.gain': 'Skip transfers that barely save time',
       'route.advReset': 'Reset', 'route.advDefault': 'Default', 'route.advSumTr': 'up to ${v} transfers', 'route.advSumWait': 'transfer wait up to ${v}',
@@ -427,7 +431,14 @@
     return { journey: v.journey, q: v.q, kinds: new Map((v.kinds || []).map(([n, a]) => [n, new Set(a)])) };
   }
 
-  const api = { DEFAULTS, NEAR_MIN, FAR_MAX_MIN, WALK_MAX_METERS, PAGE_SIZE, toParams, fromParams, makeQuery, plan, sigOf, findJourney, paginate, timelineNodes,
+  // aria-modal のポップアップの中に Tab の移動を閉じ込める（端の要素から先へ進むと反対の端へ戻す．一覧と詳細のポップアップで共通．2026-12-09）
+  function trapTab(e, box) {
+    const f = [...box.querySelectorAll('button, [href], input, select, [tabindex]:not([tabindex="-1"])')].filter(x => !x.disabled && x.getClientRects().length);
+    if (!f.length) return;
+    const first = f[0], last = f[f.length - 1], a = document.activeElement;
+    if (!box.contains(a) || (e.shiftKey ? a === first : a === last)) { e.preventDefault(); (e.shiftKey ? last : first).focus(); }
+  }
+  const api = { trapTab, DEFAULTS, NEAR_MIN, FAR_MAX_MIN, WALK_MAX_METERS, PAGE_SIZE, toParams, fromParams, makeQuery, plan, sigOf, findJourney, paginate, timelineNodes,
     esc, dur, placeName, dateLabel, metaHtml, progressY, legRouteName, handoffPut, handoffTake, listParams };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.RouteCommon = api;

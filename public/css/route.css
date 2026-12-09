@@ -67,7 +67,6 @@
 
 /* 経路の地図（journey-map.js） */
 .rt-mapbtn{margin:8px 0 0;border:1px solid var(--border);background:none;color:var(--text-secondary);border-radius:8px;padding:4px 8px;cursor:pointer;display:inline-flex;align-items:center}
-.rt-mapbtn[aria-expanded=true]{color:var(--primary,#1565C0);border-color:currentColor}
 .jm-map{height:min(70vh,560px);border-radius:8px;overflow:hidden}
 /* 地図のポップアップ（日時・詳細設定と同じ rt-pop の枠で，幅を広げる） */
 .jm-card{width:min(640px,calc(100% - 24px));padding:10px 12px 12px;gap:8px}
@@ -96,8 +95,6 @@
 .rd-timerow{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .rd-head .rt-mapbtn{margin:0;width:40px;height:40px;padding:0;justify-content:center;flex-shrink:0}
 .rd-head .rt-mapbtn svg{width:20px;height:20px}
-/* 便をずらす: ずらす時間（15 分刻み）の行と，最速とその後の 2 本 */
-.rt-alt{flex-wrap:wrap}
 .rt-alt-tag{font-size:.7rem;font-weight:700;color:var(--primary);border:1px solid currentColor;border-radius:4px;padding:0 4px;line-height:1.5;white-space:nowrap}
 
 /* 乗換の後に乗る便の出る時刻は青いボタンにし，押すと下から便の一覧（シート）を開く（2026-12-09 のユーザーの指示．それまでは路線名の下の「便をずらす」のボタンで，その場に開いた）．
@@ -109,7 +106,7 @@ button.rd-time-btn{appearance:none;-webkit-appearance:none;border:0;background:n
 @keyframes rtSheetUp{from{transform:translateY(100%)}to{transform:none}}
 @media (prefers-reduced-motion:reduce){.rt-sheet{animation:none}}
 .rt-alts{border:1px solid var(--border);border-radius:8px;overflow:hidden}
-.rt-alt{display:flex;width:100%;gap:10px;align-items:center;border:none;border-bottom:1px solid var(--border);background:none;color:var(--text);padding:8px 10px;font-size:.88rem;cursor:pointer;text-align:left}
+.rt-alt{display:flex;flex-wrap:wrap;width:100%;gap:10px;align-items:center;border:none;border-bottom:1px solid var(--border);background:none;color:var(--text);padding:8px 10px;font-size:.88rem;cursor:pointer;text-align:left}
 .rt-alt:last-child{border-bottom:none}
 .rt-alt[aria-current=true]{background:var(--bg);font-weight:700}
 .rt-alt small{color:var(--text-secondary);margin-left:auto}
@@ -133,7 +130,7 @@ button.rd-time-btn{appearance:none;-webkit-appearance:none;border:0;background:n
 .rt-pop-card{position:relative;background:var(--card);color:var(--text);border-radius:14px;padding:18px 16px 14px;width:min(360px,calc(100% - 32px));display:flex;flex-direction:column;gap:12px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
 .rt-pop-card h3{margin:0;font-size:1rem}
 .rt-pop-modes{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--border);border-radius:var(--radius-sm);overflow:hidden}
-.rt-pop-modes button{border:none;background:none;color:var(--text);padding:calc(9px - var(--lift)) 0 calc(9px + var(--lift));font-size:.9rem;cursor:pointer}
+.rt-pop-modes button{--lift:.12em;border:none;background:none;color:var(--text);padding:calc(9px - var(--lift)) 0 calc(9px + var(--lift));font-size:.9rem;cursor:pointer}   /* --lift は tools/ui/align.py の測定で決定した値 */
 .rt-pop-modes button+button{border-left:1px solid var(--border)}
 .rt-pop-modes button.active{background:var(--primary);color:var(--on-primary);font-weight:700}
 /* 回して選ぶ日付・時・分（wheel-picker.js．1 項目 40px，5 項目分の高さで中央が選択）*/
@@ -141,7 +138,7 @@ button.rd-time-btn{appearance:none;-webkit-appearance:none;border:0;background:n
 .rt-wheel-band{position:absolute;left:0;right:0;top:80px;height:40px;border-top:1px solid var(--border);border-bottom:1px solid var(--border);background:rgba(21,101,192,.07);pointer-events:none;border-radius:6px}
 .rt-wheel-date{flex:2.3;min-width:0}
 .rt-wheel-hm{flex:1;min-width:0}
-.rt-wheel-sep{font-weight:700;color:var(--text-secondary)}
+.rt-wheel-sep{font-weight:700;color:var(--text-secondary);position:relative;top:-.2em}   /* 「:」は数字の中心より下に描かれるため，数字の中心へ上げる */
 .wheel{height:200px;overflow-y:scroll;scroll-snap-type:y mandatory;overscroll-behavior:contain;scrollbar-width:none;outline:none;-webkit-mask-image:linear-gradient(to bottom,transparent,#000 35%,#000 65%,transparent);mask-image:linear-gradient(to bottom,transparent,#000 35%,#000 65%,transparent)}
 .wheel::-webkit-scrollbar{display:none}
 .wheel:focus-visible{box-shadow:inset 0 0 0 2px var(--primary);border-radius:6px}
@@ -170,8 +167,6 @@ button.rd-time-btn{appearance:none;-webkit-appearance:none;border:0;background:n
 #rt-from,#rt-to{padding-bottom:calc(2 * var(--lift))}
 #rt-when-text,.rt-adv>span,.rt-submit>span,.rt-opt-toggle b{position:relative;top:calc(-1 * var(--lift))}
 /* 文字の位置は 1 px 単位に丸められるため，上げる量は部品ごとに tools/ui/align.py の測定で決定した値にする */
-.rt-pop-modes button{--lift:.12em}
-.rt-wheel-sep{position:relative;top:-.2em}   /* 「:」は数字の中心より下に描かれるため，数字の中心へ上げる */
 /* 時刻の間の矢印は文字の中心より少し上に描かれるため，時刻の数字の中心に下げる */
 .rt-j .trip-arrow,.rd-times .trip-arrow{position:relative;top:.04em}
 /* お気に入り（右上の星．今の条件が保存済みなら星を塗る） */
@@ -226,18 +221,14 @@ button.rd-time-btn{appearance:none;-webkit-appearance:none;border:0;background:n
 .rd-node-name .si-set{align-self:center;position:relative;top:var(--lift)}
 .rd-node-text{overflow-wrap:anywhere}
 /* 時刻は線の左の列に右寄せで置く（名前の行と同じ高さ 26 px の行） */
-.rd-node-time{position:absolute;left:0;top:0;width:var(--rd-tw);text-align:right;line-height:26px;font-size:.95rem;font-weight:700;font-variant-numeric:tabular-nums;color:var(--text);white-space:nowrap}
+.rd-node-time,.rd-dep-time{position:absolute;left:0;top:0;width:var(--rd-tw);text-align:right;line-height:26px;font-size:.95rem;font-weight:700;font-variant-numeric:tabular-nums;color:var(--text);white-space:nowrap}
 .rd-node-sub{font-size:.8rem;color:var(--text-secondary);margin-top:3px}
-/* 同じ停留所で待ってから出る時刻（点は着いた時刻の 1 つだけで，出る時刻は乗る路線名の行の左に置く）．
-   行の中の inline-block にして路線名と基準線をそろえ，左右の余白の和を 0 にして路線名の位置を変えない */
 /* 同じ停留所で待つ点（rd-2t）は，着いた時刻を上，出る時刻を下に 20 px 間隔で並べ，その真ん中（名前の行の中心 13 px）に停留所の名前と点を置く（2026-12-09 のユーザーの指示） */
 .rd-2t .rd-node-time{top:-7px;line-height:20px}
-.rd-dep-time{position:absolute;left:0;top:13px;width:var(--rd-tw);text-align:right;line-height:20px;font-size:.95rem;font-weight:700;font-variant-numeric:tabular-nums;color:var(--text);white-space:nowrap}
+.rd-dep-time{top:13px;line-height:20px}
 .rd-node-sub a{color:var(--primary);text-decoration:underline;margin-left:6px;white-space:nowrap}
 /* 徒歩の文（徒歩 n分（概算）・駅とバス停の間の徒歩）は路線名と同じ灰色にし，点線だけをオレンジ（--rd-walk）にする（2026-12-09 のユーザーの指示）．
    オレンジの文字は乗り遅れの注意とタブの並びの基準だけに使う */
-.rd-sub-wait{color:#E65100}
-[data-theme="dark"] .rd-sub-wait{color:#FFB74D}
 /* 今の位置の印（時刻表からの推定．route-detail.js の placeNow．下向きの三角）．点と線の中心に置き，10 秒ごとの移動は滑らかにする．
    停留所の点（z-index 1．先に並ぶ）の上に重なる */
 .rd-now{position:absolute;left:calc(var(--rd-x0) + 15px);top:0;width:26px;height:22px;margin:-11px 0 0 -13px;z-index:1;pointer-events:none;transition:top .8s linear}

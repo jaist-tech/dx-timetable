@@ -18,7 +18,7 @@ JAIST MAP の地点（pins.json）は公開版でなく tools/ui/pins-fixture.js
 使い方（public/ を自分で配信し，Pixel 7 の画面・明るい表示で測る．字体は Google Fonts から読み込む）:
   uv run tools/ui/align.py [--exe ブラウザのパス] [--tol 1.0] [--all] [--no-webfont]
 """
-import argparse, asyncio, functools, http.server, io, os, socketserver, sys, threading, urllib.parse
+import argparse, asyncio, datetime, functools, http.server, io, os, sys, threading, urllib.parse
 from PIL import Image
 from playwright.async_api import async_playwright
 
@@ -70,12 +70,14 @@ DETAIL = [
     ('途中の停留所の点', '.rd-mid', ['.rd-mid-stop:first-child .rd-mid-name', '.rd-mid-stop:first-child .rd-mid-dot'], 'same'),
     ('地図で見るのボタン', '.rd-head .rt-mapbtn', ['svg'], 'center'),
 ]
+# 記号は 1 行の名前の行だけで測る（3 行目は 2 行に折り返す名前で，文字を「0日」に置き換えると行の数が変わり比べられない）
 SUGGEST = [('停留所の一覧の行', '#rt-to-suggest .stop-suggest-item:nth-child(-n+10)', ['TEXT'], 'center'),
-           # 記号は 1 行の名前の行だけで測る（3 行目は 2 行に折り返す名前で，文字を「0日」に置き換えると行の数が変わり比べられない）
-           ('停留所の一覧の記号', '#rt-to-suggest .stop-suggest-item:nth-child(-n+2)', ['TEXT', '.si-set'], 'same'),
-           ('停留所の一覧の行の添え字', '#rt-to-suggest .stop-suggest-item:nth-child(-n+2)', ['TEXT', 'small'], 'baseline')]
-SETTINGS = [('設定の一覧の行', '.settings-option', ['TEXT', 'span[data-i18n]', '.settings-option-sub'], 'baseline'),
-            ('設定の一覧の印', '.settings-option', ['TEXT', 'span[data-i18n]', '.settings-check'], 'same')]
+           ('停留所の一覧の記号', '#rt-to-suggest .stop-suggest-item:nth-child(-n+2)', ['TEXT', '.si-set'], 'same')]
+# 言語の行は「JA 日本語」（直下の文字と添え字），テーマの行は span 1 つの文字で，部分が違う
+LANG_OPT, THEME_OPT = '.settings-option[data-setting="lang"]', '.settings-option[data-setting="theme"]'
+SETTINGS = [('設定の言語の行', LANG_OPT, ['TEXT', '.settings-option-sub'], 'baseline'),
+            ('設定の言語の印', LANG_OPT, ['TEXT', '.settings-check'], 'same'),
+            ('設定のテーマの印', THEME_OPT, ['span[data-i18n]', '.settings-check'], 'same')]
 WHEN_POP = [
     ('日時の種類', '#rt-pop .rt-pop-modes button', ['ALL'], 'center'),
     ('日時の回す列', '#rt-pop .rt-wheels', ['.rt-wheel-band', '#rt-pop-hour .wheel-item.on', '.rt-wheel-sep', '#rt-pop-min .wheel-item.on'], 'same'),
@@ -121,7 +123,10 @@ def serve(pub):
         def log_message(self, *a):
             pass
     h = functools.partial(Quiet, directory=pub)
-    srv = socketserver.TCPServer(('127.0.0.1', 0), h)
+    class Srv(http.server.ThreadingHTTPServer):
+        def handle_error(self, request, client_address):   # ブラウザが読み込みを途中で止めたときの BrokenPipe を出さない
+            pass
+    srv = Srv(('127.0.0.1', 0), h)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     return srv
 
@@ -151,10 +156,13 @@ async def ink(page, box, part):
       const bl = Math.max(parseFloat(s.borderLeftWidth) + 1, side), br = Math.max(parseFloat(s.borderRightWidth) + 1, side);
       return { x: r.left + bl, y: r.top + bt, w: r.width - bl - br, h: r.height - bt - bb, top: r.top + bt - 1, bottom: r.bottom - bb + 1 };
     }""", part)
-    if not r or r['w'] < 2 or r['h'] < 2:
-        return None
-    png = await page.screenshot(clip={'x': r['x'], 'y': r['y'], 'width': r['w'], 'height': r['h']}, scale='device')
+    png = None
+    if r and r['w'] >= 2 and r['h'] >= 2:
+        png = await page.screenshot(clip={'x': r['x'], 'y': r['y'], 'width': r['w'], 'height': r['h']}, scale='device')
+    # 置き換えた文字は，測れずに返るときも戻す
     await box.evaluate("b => { (window.__uaSaved || []).forEach(([n, k, v]) => { n[k] = v; }); window.__uaSaved = []; b.classList.remove('ua-m'); b.querySelectorAll('.ua-on').forEach(e => e.classList.remove('ua-on')); }")
+    if png is None:
+        return None
     im = Image.open(io.BytesIO(png)).convert('RGB')
     W, H = im.size
     px = im.load()
@@ -222,25 +230,31 @@ async def line_checks(page, out):
     await page.evaluate(f"document.documentElement.setAttribute('data-theme', '{theme0}')")
 
 
-async def run_checks(page, checks, tol, out, scene):
+async def run_checks(page, checks, out, scene):
     for name, sel, parts, how in checks:
         boxes = await page.query_selector_all(sel)
         boxes = [b for b in boxes if await b.is_visible()]
         if not boxes:
-            out.append((scene, name, '-', None, '部品が無い'))
+            out.append((scene, name, '-', 99.0, '部品が見つからない'))   # 測れないままずれに数えない状態を避ける
             continue
         for bi, box in enumerate(boxes):
-            got = []
+            got, missing = [], []
             for part in parts:
                 if how == 'baseline':
                     y = await baseline(box, part)
                     if y is not None:
                         got.append((part, y, None))
+                    else:
+                        missing.append(part)
                     continue
                 m = await ink(page, box, part)
                 if m:
                     got.append((part, (m['top'] + m['bottom']) / 2, m['box']))
+                else:
+                    missing.append(part)
             label = name if len(boxes) == 1 else f'{name} {bi + 1}'
+            for part in missing:   # 部分の選択子が外れた・描かれた画素が無いときも，黙って落とさずずれに数える
+                out.append((scene, label, part, 99.0, '部分が見つからない（または画素が無い）'))
             if how == 'center':
                 for part, c, bc in got:
                     out.append((scene, label, part, c - bc, ''))
@@ -248,6 +262,145 @@ async def run_checks(page, checks, tol, out, scene):
                 base = got[0][1]
                 for part, c, bc in got[1:]:
                     out.append((scene, label, f'{part} と {got[0][0]}', c - base, ''))
+
+
+# 時刻を平日の昼に固定する（検査を回す時刻や曜日で一覧の最初のページ・開く詳細の経路が変わらないように．2026-12-09 水曜は祝日でない）
+WEEKDAY_NOON = datetime.datetime(2026, 12, 9, 10, 0, 0, tzinfo=datetime.timezone(datetime.timedelta(hours=9)))
+ROUTE_URL = 'route.html?from=JAIST&to=' + urllib.parse.quote('金沢駅') + '&depart=06:30'
+
+
+async def new_page(br, pw, a):
+    """Pixel 7（3 倍）の文脈とページ．場面ごとに別の文脈で並行に測る"""
+    dev = dict(pw.devices['Pixel 7'], device_scale_factor=3)
+    c = await br.new_context(**dev, locale='ja-JP', timezone_id='Asia/Tokyo')
+    await c.add_init_script("localStorage.setItem('favorites', JSON.stringify([{kind:'route', query:'from=JAIST&to=' + encodeURIComponent('金沢駅')}])); localStorage.setItem('tutorialDone', '1')")
+    await c.route('**/jaist-map/pins.json', lambda r: r.fulfill(path=PINS_FIXTURE, content_type='application/json',
+                                                                headers={'Access-Control-Allow-Origin': '*'}))
+    p = await c.new_page()
+    await p.clock.install(time=WEEKDAY_NOON)
+    if a.no_webfont:   # 字体を読み込めない端末を再現する（端末の字体で表示される）
+        await p.route(lambda u: 'fonts.googleapis.com' in u or 'fonts.gstatic.com' in u, lambda r: r.abort())
+    return c, p
+
+
+async def fonts_ready(p, a):
+    """Google Fonts の字体（Noto Sans JP）が登録され，使う字体の読み込みが終わるまで待つ．document.fonts.ready だけでは，
+    字体の CSS をまだ取得していないとすぐに解決し，端末の字体のまま測っていた（負荷が高いと見出しの時刻が +2.17 px ずれた．2026-12-09）"""
+    if not a.no_webfont:
+        await p.wait_for_function("() => [...document.fonts].some(f => /Noto Sans JP/.test(f.family))", timeout=20000)
+    await p.evaluate("() => { document.body.getBoundingClientRect(); return document.fonts.ready.then(() => 0); }")   # 配置を計算させ，使う字体の読み込みを始めさせてから待つ
+
+
+async def scene_main(br, pw, a, base):
+    """入力・結果・設定・一覧・日時・詳細設定・詳細（便の一覧・線・時刻の列の折り返し）"""
+    out = []
+    c, p = await new_page(br, pw, a)
+    await p.goto(base + ROUTE_URL)
+    await p.add_style_tag(content=CSS + a.css)
+    await p.wait_for_selector('.rt-j', timeout=30000)
+    await fonts_ready(p, a)
+    print('字体:', await p.evaluate("[...document.fonts].filter(f => f.status === 'loaded').map(f => f.family + ' ' + f.weight).slice(0, 4).join(', ') || '読み込み無し（端末の字体）'"))
+    await run_checks(p, FORM, out, '入力')
+    await run_checks(p, RESULT, out, '結果')
+    await p.click('#settings-dropdown-btn'); await p.wait_for_selector('.settings-option', state='visible')
+    await run_checks(p, SETTINGS, out, '設定')
+    await p.click('#settings-backdrop'); await p.wait_for_selector('.settings-option', state='hidden')
+    await open_suggest(p)
+    await run_checks(p, SUGGEST, out, '一覧')
+    await p.keyboard.press('Escape'); await p.click('header'); await p.wait_for_selector('#rt-to-suggest .stop-suggest-item', state='hidden')
+    await p.click('#rt-when'); await wheels_ready(p)
+    await run_checks(p, WHEN_POP, out, '日時')
+    await p.click('#rt-pop-cancel'); await p.click('#rt-adv'); await p.wait_for_selector('#rt-adv-pop .rt-seg button', state='visible')
+    await run_checks(p, ADV_POP, out, '詳細設定')
+    await p.click('#rt-adv-cancel')
+    await p.locator('.rt-j a.rt-jlink').nth(1).click()
+    await p.wait_for_selector('.rd-head', timeout=30000)
+    await p.add_style_tag(content=CSS + a.css)
+    await fonts_ready(p, a)
+    for b in await p.query_selector_all('.rd-mid-btn'):   # 途中の停留所を開いて測る
+        await b.click()
+    # 点の間の線（前の点から次の点の上端まで伸びる）は測る部分に重なるため，詳細では見えなくして測る
+    await p.add_style_tag(content='.rd-seg::before{visibility:hidden!important}')
+    await run_checks(p, DETAIL, out, '詳細')
+    await p.locator('.rd-time-btn').first.click()   # 乗る便の時刻を押して，下から開く便の一覧を測る
+    await p.wait_for_selector('.rt-sheet .rt-alt', timeout=30000)
+    # 一覧が画面の下端に着くまで待つ
+    await p.wait_for_function("() => Math.abs(document.querySelector('.rt-sheet').getBoundingClientRect().bottom - innerHeight) < 1")
+    await run_checks(p, SHEET, out, '詳細')
+    await p.keyboard.press('Escape')   # 便の一覧を閉じる（後ろを暗くする幕が線の色の測定に重なるため）
+    await p.wait_for_selector('.rt-sheet', state='detached')
+    await p.add_style_tag(content='.rd-seg::before{visibility:visible!important}')
+    await line_checks(p, out)
+    # 詳細の時刻の列（幅が決まっている）が折り返し・はみ出しをしないか．日本語と英語，Pixel 7 と 320 px の幅で調べる
+    for lang in ('ja', 'en'):
+        await p.evaluate(f"localStorage.setItem('lang', '{lang}')"); await p.reload(); await p.wait_for_selector('.rd-node', timeout=30000)
+        for b in await p.query_selector_all('.rd-mid-btn'):
+            await b.click()
+        for w in (412, 320):
+            await p.set_viewport_size({'width': w, 'height': 839})
+            for sel, text in dict.fromkeys(map(tuple, await wrapped(p))):
+                out.append((f'詳細 {lang} {w}px', sel, text, 99.0, ''))
+            out.append((f'詳細 {lang} {w}px', '1 行の部品', '-', 0.0, ''))
+        await p.set_viewport_size({'width': 412, 'height': 839})
+    await c.close()
+    return out
+
+
+async def open_suggest(p):
+    """到着の欄を押して地点の一覧（JAIST MAP の地点の添え字つき）を開く．地点の読み込みが済む前に開くと添え字の無い一覧のままのため，
+    出ない間は閉じて開き直す（負荷で読み込みが遅れても固定の待ちにしない）"""
+    for _ in range(40):
+        await p.click('#rt-to')
+        try:
+            await p.wait_for_selector('#rt-to-suggest .stop-suggest-item small', timeout=500)
+            return
+        except Exception:
+            await p.keyboard.press('Escape'); await p.click('header')
+    raise TimeoutError('地点の一覧に JAIST MAP の地点が出ない')
+
+
+async def wheels_ready(p):
+    """日時の回す列が開き，今の値の項目に印が付くまで待つ"""
+    await p.wait_for_function("() => ['hour', 'min', 'date'].every(k => document.querySelector(`#rt-pop-${k} .wheel-item.on`))")
+
+
+async def scene_wrap(br, pw, a, base):
+    """折り返しの検査（経路検索のページ．地点の一覧・日時・詳細設定・設定の一覧を開いた状態で．日本語と英語）"""
+    out = []
+    c, p = await new_page(br, pw, a)
+    for lang, w in (('ja', 412), ('ja', 320), ('en', 412), ('en', 320)):
+        await p.add_init_script(f"localStorage.setItem('lang', '{lang}')")   # 後に足した方が後に走り，言語が上書きされる
+        await p.set_viewport_size({'width': w, 'height': 800})
+        await p.goto(base + ROUTE_URL)
+        await p.wait_for_selector('.rt-j', timeout=30000)
+        await fonts_ready(p, a)
+        await open_suggest(p)   # 地点の一覧の取得を待つ
+        await p.evaluate("document.getElementById('rt-to-suggest').scrollTop = 0")
+        found = await wrapped(p)
+        await p.keyboard.press('Escape'); await p.click('header')
+        await p.click('#settings-dropdown-btn'); await p.wait_for_selector('.settings-option', state='visible'); found += await wrapped(p); await p.click('#settings-backdrop')
+        await p.click('#rt-when'); await wheels_ready(p); found += await wrapped(p); await p.click('#rt-pop-cancel')
+        await p.click('#rt-adv'); await p.wait_for_selector('#rt-adv-pop .rt-seg button', state='visible'); found += await wrapped(p); await p.click('#rt-adv-cancel')
+        for sel, text in dict.fromkeys(map(tuple, found)):
+            out.append((f'折り返し {lang} {w}px', sel, text, 99.0, ''))
+        out.append((f'折り返し {lang} {w}px', '1 行の部品', '-', 0.0, ''))
+    await c.close()
+    return out
+
+
+async def scene_header(br, pw, a, base):
+    """見出し（全ページで共通の形）をトップ・時刻表・アプリについてのページで測る"""
+    out = []
+    c, p = await new_page(br, pw, a)
+    for pg in HEADER_PAGES:
+        await p.goto(base + pg)
+        await p.add_style_tag(content=CSS + a.css)
+        # 初期の「--:--」「--/--」が実際の時刻と日付に変わる（ページの初期化が終わる）まで待つ（初期の文字のままだと見出しの時刻が +2.17 px ずれて測れていた．2026-12-09）
+        await p.wait_for_function("() => /\\d\\d:\\d\\d/.test((document.getElementById('header-time') || {}).textContent || '') && /\\d/.test((document.getElementById('header-date') || {}).textContent || '')")
+        await fonts_ready(p, a)
+        await run_checks(p, HEADER, out, pg)
+    await c.close()
+    return out
 
 
 async def main():
@@ -261,99 +414,18 @@ async def main():
     a = ap.parse_args()
     srv = serve(a.pub)
     base = f'http://127.0.0.1:{srv.server_address[1]}/'
-    out = []
     async with async_playwright() as pw:
         br = await pw.chromium.launch(executable_path=a.exe) if a.exe else await pw.chromium.launch()
-        dev = dict(pw.devices['Pixel 7'], device_scale_factor=3)
-        c = await br.new_context(**dev, locale='ja-JP')
-        await c.add_init_script("localStorage.setItem('favorites', JSON.stringify([{kind:'route', query:'from=JAIST&to=' + encodeURIComponent('金沢駅')}])); localStorage.setItem('tutorialDone', '1')")
-        await c.route('**/jaist-map/pins.json', lambda r: r.fulfill(path=PINS_FIXTURE, content_type='application/json',
-                                                                    headers={'Access-Control-Allow-Origin': '*'}))
-        p = await c.new_page()
-        if a.no_webfont:   # 字体を読み込めない端末を再現する（端末の字体で表示される）
-            await p.route(lambda u: 'fonts.googleapis.com' in u or 'fonts.gstatic.com' in u, lambda r: r.abort())
-        await p.goto(base + 'route.html?from=JAIST&to=' + urllib.parse.quote('金沢駅') + '&depart=06:30')
-        await p.add_style_tag(content=CSS + a.css)
-        await p.wait_for_selector('.rt-j', timeout=30000)
-        await p.evaluate('document.fonts.ready.then(() => 0)')
-        print('字体:', await p.evaluate("[...document.fonts].filter(f => f.status === 'loaded').map(f => f.family + ' ' + f.weight).slice(0, 4).join(', ') || '読み込み無し（端末の字体）'"))
-        await run_checks(p, FORM, a.tol, out, '入力')
-        await run_checks(p, RESULT, a.tol, out, '結果')
-        await p.click('#settings-dropdown-btn'); await p.wait_for_timeout(200)
-        await run_checks(p, SETTINGS, a.tol, out, '設定')
-        await p.click('#settings-backdrop'); await p.wait_for_timeout(100)
-        await p.click('#rt-to'); await p.wait_for_selector('#rt-to-suggest .stop-suggest-item small', timeout=10000)
-        await run_checks(p, SUGGEST[:2], a.tol, out, '一覧')
-        await p.keyboard.press('Escape'); await p.click('header'); await p.wait_for_timeout(100)
-        await p.click('#rt-when'); await p.wait_for_timeout(400)
-        await run_checks(p, WHEN_POP, a.tol, out, '日時')
-        await p.click('#rt-pop-cancel'); await p.click('#rt-adv'); await p.wait_for_timeout(300)
-        await run_checks(p, ADV_POP, a.tol, out, '詳細設定')
-        await p.click('#rt-adv-cancel')
-        await p.locator('.rt-j a.rt-jlink').nth(1).click()
-        await p.wait_for_selector('.rd-head', timeout=30000)
-        await p.add_style_tag(content=CSS + a.css)
-        await p.evaluate('document.fonts.ready.then(() => 0)')
-        for b in await p.query_selector_all('.rd-mid-btn'):   # 途中の停留所を開いて測る
-            await b.click()
-        # 点の間の線（前の点から次の点の上端まで伸びる）は測る部分に重なるため，詳細では見えなくして測る
-        await p.add_style_tag(content='.rd-seg::before{visibility:hidden!important}')
-        await run_checks(p, DETAIL, a.tol, out, '詳細')
-        await p.locator('.rd-time-btn').first.click()   # 乗る便の時刻を押して，下から開く便の一覧を測る
-        await p.wait_for_selector('.rt-sheet .rt-alt', timeout=30000)
-        await p.wait_for_timeout(400)
-        await run_checks(p, SHEET, a.tol, out, '詳細')
-        await p.keyboard.press('Escape')   # 便の一覧を閉じる（後ろを暗くする幕が線の色の測定に重なるため）
-        await p.add_style_tag(content='.rd-seg::before{visibility:visible!important}')
-        await line_checks(p, out)
-        # 詳細の時刻の列（幅が決まっている）が折り返し・はみ出しをしないか．日本語と英語，Pixel 7 と 320 px の幅で調べる
-        for lang in ('ja', 'en'):
-            await p.evaluate(f"localStorage.setItem('lang', '{lang}')"); await p.reload(); await p.wait_for_selector('.rd-node', timeout=30000)
-            for b in await p.query_selector_all('.rd-mid-btn'):
-                await b.click()
-            for w in (412, 320):
-                await p.set_viewport_size({'width': w, 'height': 839})
-                for sel, text in dict.fromkeys(map(tuple, await wrapped(p))):
-                    out.append((f'詳細 {lang} {w}px', sel, text, 99.0, ''))
-                out.append((f'詳細 {lang} {w}px', '1 行の部品', '-', 0.0, ''))
-            await p.set_viewport_size({'width': 412, 'height': 839})
-        await p.evaluate("localStorage.setItem('lang', 'ja')")
-        # 折り返しの検査（経路検索のページ．地点の一覧・日時・詳細設定・設定の一覧を開いた状態で．日本語と英語）
-        for lang, w in (('ja', 412), ('ja', 320), ('en', 412), ('en', 320)):
-            await p.evaluate(f"localStorage.setItem('lang', '{lang}')")
-            await p.set_viewport_size({'width': w, 'height': 800})
-            await p.goto(base + 'route.html?from=JAIST&to=' + urllib.parse.quote('金沢駅') + '&depart=06:30')
-            await p.wait_for_selector('.rt-j', timeout=30000)
-            await p.evaluate('document.fonts.ready.then(() => 0)')
-            await p.wait_for_timeout(1500)   # 地点の一覧の取得を待つ
-            found = await wrapped(p)
-            await p.click('#rt-to'); await p.wait_for_timeout(200)
-            await p.evaluate("document.getElementById('rt-to-suggest').scrollTop = 0")
-            found += await wrapped(p)
-            await p.keyboard.press('Escape'); await p.click('header')
-            await p.click('#settings-dropdown-btn'); await p.wait_for_timeout(200); found += await wrapped(p); await p.click('#settings-backdrop')
-            await p.click('#rt-when'); await p.wait_for_timeout(300); found += await wrapped(p); await p.click('#rt-pop-cancel')
-            await p.click('#rt-adv'); await p.wait_for_timeout(300); found += await wrapped(p); await p.click('#rt-adv-cancel')
-            for sel, text in dict.fromkeys(map(tuple, found)):
-                out.append((f'折り返し {lang} {w}px', sel, text, 99.0, ''))
-            out.append((f'折り返し {lang} {w}px', '1 行の部品', '-', 0.0, ''))
-        await p.evaluate("localStorage.setItem('lang', 'ja')")
-        await p.set_viewport_size({'width': 412, 'height': 839})
-        for pg in HEADER_PAGES:
-            await p.goto(base + pg)
-            await p.add_style_tag(content=CSS + a.css)
-            await p.wait_for_timeout(800)
-            await p.evaluate('document.fonts.ready.then(() => 0)')
-            await run_checks(p, HEADER, a.tol, out, pg)
+        # 場面ごとに別の文脈で並行に測る（結果は場面の順に並べる）
+        parts = await asyncio.gather(scene_main(br, pw, a, base), scene_wrap(br, pw, a, base), scene_header(br, pw, a, base))
         await br.close()
+    out = [o for part in parts for o in part]
     srv.shutdown()
-    bad = [o for o in out if o[3] is not None and abs(o[3]) > a.tol]
+    bad = [o for o in out if abs(o[3]) > a.tol]
     for scene, name, part, d, note in out:
-        if d is None:
-            print(f'{scene}\t{name}\t{part}\t-\t{note}')
-        elif abs(d) > a.tol or a.all:
+        if abs(d) > a.tol or a.all:
             print(f'{scene}\t{name}\t{part}\t{d:+.2f}px\t{"ずれ" if abs(d) > a.tol else ""}{(" " + note) if note else ""}')
-    print(f'測った箇所 {sum(1 for o in out if o[3] is not None)}，ずれ {len(bad)}（許容 ±{a.tol}px，+ は下）')
+    print(f'測った箇所 {len(out)}，ずれ {len(bad)}（許容 ±{a.tol}px，+ は下）')
     sys.exit(1 if bad else 0)
 
 

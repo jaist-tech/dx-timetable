@@ -43,6 +43,7 @@
     list.addEventListener('click', e => { const it = e.target.closest('.wheel-item'); if (it) set(+it.dataset.i, true); });
     return {
       setItems, set, get,
+      setLabel(l) { el.setAttribute('aria-label', l); },   // 言語の切り替え（route.js の refreshUI）
       setDisabled(off) { el.classList.toggle('disabled', off); el.setAttribute('aria-disabled', off ? 'true' : 'false'); el.tabIndex = off ? -1 : 0; },
     };
   }
