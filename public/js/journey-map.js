@@ -147,9 +147,10 @@
     if (!all.length) { onFail && onFail(); return { destroy() { map.remove(); } }; }
     // 出発地・目的地のピン（最初の区間の始まりと最後の区間の終わり）
     const withPts = tracks.filter(tr => tr.pts);
-    L.marker(withPts[0].pts[0][1], { icon: pinIcon('#2E7D32', 'S'), keyboard: false, zIndexOffset: 500 }).bindTooltip(t('route.mapFrom')).addTo(map);
+    // ピンは乗り物の記号（zIndexOffset 1000）より上に重ねる．出発前・到着後に乗り物の記号が S・G のピンを隠さないように（2026-12-09 のユーザーの指示）
+    L.marker(withPts[0].pts[0][1], { icon: pinIcon('#2E7D32', 'S'), keyboard: false, zIndexOffset: 3000 }).bindTooltip(t('route.mapFrom')).addTo(map);
     const lastPts = withPts[withPts.length - 1].pts;
-    L.marker(lastPts[lastPts.length - 1][1], { icon: pinIcon('#C62828', 'G'), keyboard: false, zIndexOffset: 500 }).bindTooltip(t('route.mapTo')).addTo(map);
+    L.marker(lastPts[lastPts.length - 1][1], { icon: pinIcon('#C62828', 'G'), keyboard: false, zIndexOffset: 3000 }).bindTooltip(t('route.mapTo')).addTo(map);
     map.fitBounds(all, { padding: [30, 30], maxZoom: 15 });
     setTimeout(() => map.invalidateSize(), 50);
 
