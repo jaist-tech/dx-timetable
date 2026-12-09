@@ -189,8 +189,8 @@ header .about-link:hover{opacity:1;background:rgba(255,255,255,0.15)}
   transition:background 0.15s;
 }
 .fav-dropdown-save:hover{background:var(--primary-dark)}
-[data-theme="dark"] .fav-dropdown-save{background:#1E88E5}
-[data-theme="dark"] .fav-dropdown-save:hover{background:#1565C0}
+[data-theme="dark"] .fav-dropdown-save{background:#1565C0}   /* 白い文字との明暗の差 5.7（#1E88E5 では 3.7 で 4.5 未満だった．2026-12-09） */
+[data-theme="dark"] .fav-dropdown-save:hover{background:#0D47A1}
 .fav-dropdown-save svg{flex-shrink:0}
 .fav-dropdown-list{
   border-top:1px solid var(--border);
@@ -579,8 +579,8 @@ main::-webkit-scrollbar-thumb{background:#ccc;border-radius:2px}
   background:var(--primary);
 }
 .tutorial-next-btn:hover{background:var(--primary-dark)}
-[data-theme="dark"] .tutorial-next-btn{background:#1E88E5}
-[data-theme="dark"] .tutorial-next-btn:hover{background:#1565C0}
+[data-theme="dark"] .tutorial-next-btn{background:#1565C0}   /* 白い文字との明暗の差 5.7（#1E88E5 では 3.7 で 4.5 未満だった．2026-12-09） */
+[data-theme="dark"] .tutorial-next-btn:hover{background:#0D47A1}
 .tutorial-nav-btn.hidden{visibility:hidden}
 @media(max-width:400px){
   .tutorial-overlay{padding:12px}
