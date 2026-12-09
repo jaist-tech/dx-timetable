@@ -56,9 +56,8 @@ test('主色と --on-primary の明暗の差が 4.5 以上（明るい表示と�
 
 // base.css の主色の背景を持つ規則の，文字の色と背景の明暗の差．暗い表示の上書き（[data-theme="dark"] 規則）があればそれを使い，
 // 上書きが無ければ暗い表示の主色（--primary）と元の文字の色で測る
-// 暗い表示の .fav-dropdown-save・.tutorial-next-btn（白い文字と #1E88E5 の差 3.68）が 4.5 未満で落ちる．CSS は別に直すため，直るまで todo（落ちても全体は通る）にする．
-// CSS を直したら { todo } を外す
-test('base.css の主色の背景に置く文字の色の明暗の差が 4.5 以上（明るい表示と暗い表示）', { todo: '暗い表示の保存・次へのボタンの白い文字が 3.68（CSS の修正待ち）' }, () => {
+// 2026-12-09 までは暗い表示の .fav-dropdown-save・.tutorial-next-btn が白い文字と #1E88E5 で 3.68 だった（背景を #1565C0 に修正）
+test('base.css の主色の背景に置く文字の色の明暗の差が 4.5 以上（明るい表示と暗い表示）', () => {
   const all = rules(base), hex = (body, prop) => { const m = body.match(new RegExp('(?:^|;)\\s*' + prop + '\\s*:\\s*(#[0-9a-fA-F]{3,6})\\b')); return m && m[1]; };
   const primary = { light: cssVar(base, ':root', '--primary'), dark: cssVar(base, '[data-theme="dark"]', '--primary') };
   const bad = [];

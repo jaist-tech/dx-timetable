@@ -226,6 +226,9 @@
       shift += d;
     }
   }
+  // 字体（Noto Sans JP）の読み込みが描画の後に終わると，並びの高さが変わらずに字形の位置だけが変わり，ResizeObserver は通知しない．
+  // 読み込みが終わるたびに置き直す（2026-12-09 のレビュー．一覧から渡した直後の表示でボタンが 2 px ずれたまま残っていた）
+  if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', () => { placeMid(); placeNow(false); });
   const MID_GAP = 4, MID_PAD = 7;   // 開いた一覧の最初の途中の停留所の行とボタンの下端の間，ボタンと上下の時刻の字形の間の最小（px）
   // 時刻の並びの今の位置の印（2026-12-09 のユーザーの指示）．今日（日をまたぐ便は前日）の経路の出発から到着までの間だけ出し，
   // 停留所の点（着・発）と開いた途中の停留所の時刻の間に比例して置く（RouteCommon.progressY）．10 秒ごとに動かす
