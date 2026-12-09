@@ -439,7 +439,6 @@
     const pr = RouteCommon.plan(Planner, net, state, from, to);
     q = pr.q;
     if (pr.r.error) { fail('route.detail.missing'); return; }
-    q.walkOnly = Planner.walkOnly(net, { date: state.date, from, to, walk: q.walk, walkOnlyMaxMin: +state.walkonly });
     journey = RouteCommon.findJourney(Planner, net, q, pr.r.journeys, p.sig);
     if (!journey) { fail('route.detail.missing'); return; }
     setStatus(null);

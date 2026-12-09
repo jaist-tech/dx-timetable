@@ -60,7 +60,7 @@ https://jaist-tech.github.io/dx-timetable/route.html?to=36.453705,136.623073&toN
 | `from` | 停留所名・`緯度,経度`・`here`（現在地） | JAIST | 実装済み（未 push） |
 | `fromName` | 出発地の表示名 | 停留所名か座標 | 実装済み（未 push） |
 | `date`・`depart`・`arrive`・`prio` | `YYYY-MM-DD`・`HH:MM`・`HH:MM`・`time` など | 今日・今の時刻・早い順 | 実装済み |
-| `pin` | JAIST MAP のピンの ID | 戻るリンクを表示しない | 読み取りだけ実装済み（戻るリンクは未実装） |
+| `pin` | JAIST MAP のピンの ID | 戻るリンクを表示しない | 読み取りだけ実装済み．戻るリンクは作らない（2026-12-10 のユーザーの判断．地図は経路検索を新しいタブで開き，元のタブへ戻れるため） |
 
 - のりかえ側は知らない引数を無視し，引数の追加で互換を保つ．
 - 引数の意味を変えるときは，別の名前の引数を新しく作る．
@@ -75,7 +75,7 @@ https://jaist-tech.github.io/dx-timetable/route.html?to=36.453705,136.623073&toN
 | 2 | `from` を省略できない | `route.js` は `from` と `to` の両方があるときだけ自動で探す．地図は行き先しか知らない | 省略時は JAIST，`here` で現在地 |
 | 3 | 行き先が座標で表示される | 表示名を受け付ける引数が無い | `toName`・`fromName` を追加 |
 | 4 | 停留所から遠いピンは 0 件 | 15 件のうち 4 件は徒歩 15 分以内に停留所が無い（下の表） | 0 件のときだけ 30 分まで広げて「徒歩が長い」と表示し，それでも無いときは Google マップの経路のリンクを表示 |
-| 5 | 戻るリンクが無い | | `pin` から「JAIST MAP で見る」を作る |
+| 5 | 戻るリンクが無い | | 作らない（2026-12-10 のユーザーの判断） |
 | 6 | URL の読み取りに試験が無い | 読み取りが画面のコードの中にある | 読み取りを純関数に分け，`tests/` に Node の試験を追加 |
 
 2〜4 と 6 は 2026-12-07 に feature/route-search へ実装した（未 push）．URL の読み取りは `public/js/route-query.js`，試験は `tests/route-query.test.js` と `tests/planner.test.js` の「遠い地点」である．候補の停留所までの徒歩の上限は `Planner.plan` の `nearMaxMin`（既定 15 分）で指定する．

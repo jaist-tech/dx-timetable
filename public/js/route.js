@@ -184,7 +184,7 @@
     const mode = $('rt-mode').value, tm = $('rt-jump').value;
     const arriveAt = mode === 'arrive' && tm ? tm : null;
     lastState = listState();
-    // 歩くだけ（上限の分以内なら一覧の先頭に表示し，それより時間のかかる経路に「歩く方が早い」と添える）
+    // 歩くだけ（上限の分以内なら一覧の先頭に表示する．時間のかかる経路に添えていた「歩く方が早い」は 2026-12-08 に除いた）
     const wo = Planner.walkOnly(net, { date, from, to, walk: o.walk, walkOnlyMaxMin: +$('rt-walkonly').value });
     const woCard = wo ? '<div class="card rt-walkonly"><span class="rt-wo-title">' + esc(t('route.walkOnly', { n: wo.minutes })) + '</span><span class="rt-wo-sub">'
       + esc(t('route.basis.' + wo.basis, { m: Math.round(wo.meters / 10) * 10 })) + '</span></div>' : '';
@@ -192,7 +192,6 @@
     const pr = RouteCommon.plan(Planner, net, lastState, from, to, planMemo);
     const q = pr.q, r = pr.r, far = pr.far, hasCoord = pr.hasCoord;
     nearMin = q.nearMaxMin;
-    q.walkOnly = wo;
     if (r.error === 'same-place') { setStatus('route.samePlace'); return; }
     if (r.error === 'unknown-place') {
       if (hasCoord) setStatus('route.noNearbyFar'); else setStatus('route.unknownPlace', { name: $('rt-from').value + ' / ' + $('rt-to').value });
