@@ -1,6 +1,6 @@
 // テーマの「端末に合わせる」設定の検査（2026-12-08 に追加）．
 // 設定の一覧を持つページ（public/*.html）のすべてで，次の 2 点がそろっているかを確かめる．
-// 1. テーマの選択肢に「端末に合わせる」（data-value="system"）がある．
+// 1. テーマの選択肢に「端末に合わせる」（data-value="system"）があり，先頭に置く（2026-12-09 のユーザーの指示．並びは端末に合わせる・ライト・ダーク）．
 // 2. 最初に読み込む小さな script が 'system' を端末の明暗（prefers-color-scheme）に置き換える．
 // 置き換えが無いと data-theme="system" になり，ページが明るい表示のまま切り替わらない．
 const test = require('node:test');
@@ -20,6 +20,7 @@ for (const f of pages) {
   test(f + ' に端末に合わせる選択肢と，その初期化がある', () => {
     const s = fs.readFileSync(path.join(PUB, f), 'utf8');
     assert.match(s, /data-setting="theme" data-value="system"/);
+    assert.deepStrictEqual([...s.matchAll(/data-setting="theme" data-value="(\w+)"/g)].map(m => m[1]), ['system', 'light', 'dark']);
     const inits = [...s.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1])
       .filter(js => js.includes("localStorage.getItem('theme')"));
     assert.strictEqual(inits.length, 1, 'テーマを読む script が 1 つでない');

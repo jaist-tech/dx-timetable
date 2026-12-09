@@ -106,7 +106,7 @@ const TRANSLATIONS = {
     // Page 3 - Header
     'tutorial.header.title': 'ヘッダーの機能',
     'tutorial.header.about': '<strong>情報</strong>：免責事項やデータ出典などの詳細情報を確認できます。',
-    'tutorial.header.settings': '<strong>表示設定</strong>：言語（日/英）とテーマ（ライト/ダーク/端末に合わせる）を切り替えられます。',
+    'tutorial.header.settings': '<strong>表示設定</strong>：言語（日/英）とテーマ（端末に合わせる/ライト/ダーク）を切り替えられます。',
     'tutorial.header.fav': '<strong>ルート保存</strong>：よく使うルートを保存して、ワンタップで切り替えられます。',
     // Page 4 - Done
     'tutorial.done.title': '準備完了！',
@@ -308,7 +308,7 @@ const TRANSLATIONS = {
     // Page 3 - Header
     'tutorial.header.title': 'Header Controls',
     'tutorial.header.about': '<strong>Info</strong>: View disclaimers, data sources, and other details.',
-    'tutorial.header.settings': '<strong>Display</strong>: Switch language (JA/EN) and theme (light/dark/match device).',
+    'tutorial.header.settings': '<strong>Display</strong>: Switch language (JA/EN) and theme (match device/light/dark).',
     'tutorial.header.fav': '<strong>Favorites</strong>: Save frequently used routes and switch with one tap.',
     // Page 4 - Done
     'tutorial.done.title': 'You\'re All Set!',
