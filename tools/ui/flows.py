@@ -14,9 +14,10 @@
 8. 入れ替えのボタンで，直近の選択の記憶も入れ替わる．
 9. 位置情報を待つ間に出発欄を書き換えると，その入力を「現在地」で上書きしない．URL の from=here&auto=0 では探さない．
 10. 一覧の行と詳細の見出しの添え書きは所要時間・運賃・乗換回数だけ（乗車・降車の徒歩を書かない）．「その他の順」の見出しは開いた一覧に出さない．
-11. 「便をずらす」の欄は 3 本を出し，ずらす時間を 1 時間にすると出る便が変わり，選んだ経路は再読み込みしても同じ．
+11. 乗換の後に乗る便の出る時刻は主色のボタンで，押すと画面の下端から便の一覧が開き（Escape で閉じて時刻のボタンへ戻る），3 本を出し，ずらす時間を 1 時間にすると出る便が変わる．
+    便を選ぶと履歴を 1 つ進めてその経路を出し，戻る・進むで行き来でき，選んだ経路は再読み込みしても同じで，「検索の結果へ戻る」で一覧へ戻る．
 12. 見出しのカードの地図のボタンでポップアップの地図を開くと，出発地・目的地のピン（文字 S・G）と，今日の経路では今の位置（推定）の記号と，地図の右下に重ねた今の位置のボタンを出し，再生のバーは無い．
-13. 時刻の並びは同じ停留所の点を 2 つ続けず（電車とバスの乗換は駅とバス停の記号の違う 2 点），乗換の待ちの後に乗る時刻を路線名の行に出す．
+13. 時刻の並びは同じ停留所の点を 2 つ続けず（電車とバスの乗換は駅とバス停の記号の違う 2 点），乗換の待ちの後に乗る時刻を路線名の行に出す．徒歩で着いて待つ点は出る時刻だけを出す．
 14. 途中の停留所のボタンは時刻の列の中央に ▲・数・▼ を縦に並べ（開いている間は三角を逆向き），上下の時刻の真ん中に置き，時刻とは重ならない．途中の停留所の名前は停留所の名前と同じ本文の色で，路線名の灰色と違う．
     詳細ページの今の位置の印は出発前は出さず，乗っている間は前後の点の間を時計に合わせて下へ動き，到着後は消える．
     地図の今の位置の記号は移動中だけ影と明るさが強弱し（miMoving），出発前・乗換の待ち・到着後は動かない．
@@ -249,11 +250,23 @@ async def check_shift_and_map(br, pw, base):
     await p.wait_for_timeout(1200)
     if '徒歩' in await p.inner_text('.rd-head .trip-meta'):
         bad.append('詳細の見出しの添え書きに徒歩の説明')
-    b = p.locator('.rt-alt-btn').first
-    if (await b.inner_text()).strip() != '便をずらす':
-        bad.append('乗換のボタンの名前: ' + await b.inner_text())
+    # 乗換の後に乗る便の出る時刻は青いボタンで，押すと下から便の一覧（シート）が開く（2026-12-09 のユーザーの指示．「便をずらす」のボタンは無い）
+    b = p.locator('.rd-time-btn').first
+    look = await b.evaluate("""e => { const k = document.createElement('i'); k.style.color = 'var(--primary)'; document.body.appendChild(k); const prim = getComputedStyle(k).color; k.remove();
+      return [e.tagName, getComputedStyle(e).color, prim, /^\\d\\d:\\d\\d$/.test(e.textContent), document.querySelectorAll('.rt-alt-btn, .rd-sub-alt').length]; }""")
+    if look[0] != 'BUTTON' or look[1] != look[2] or not look[3] or look[4]:
+        bad.append(f'乗る便の時刻のボタン（要素・色・主色・時刻の形・便をずらすの旧ボタン）: {look}')
     await b.click()
-    await p.wait_for_selector('.rt-shift')
+    await p.wait_for_selector('.rt-sheet .rt-shift')
+    await p.wait_for_timeout(400)
+    sb = await p.evaluate("() => [document.querySelector('.rt-sheet').getBoundingClientRect().bottom, innerHeight, document.activeElement.className]")
+    if abs(sb[0] - sb[1]) > 1:
+        bad.append(f'便の一覧が画面の下端に無い: 下端 {sb[0]}，画面の高さ {sb[1]}')
+    await p.keyboard.press('Escape')   # Escape で閉じ，押した時刻のボタンへ戻る
+    if await p.locator('.rt-sheet').count() or not await p.evaluate("() => document.activeElement.classList.contains('rd-time-btn')"):
+        bad.append('Escape で便の一覧が閉じない，または時刻のボタンへ戻らない')
+    await b.click()
+    await p.wait_for_selector('.rt-sheet .rt-shift')
     first0 = [await x.inner_text() for x in await p.locator('.rt-alts .rt-alt').all()]
     for _ in range(4):
         await p.click('.rt-shift-btn[data-d="15"]')
@@ -264,9 +277,21 @@ async def check_shift_and_map(br, pw, base):
     since = await p.inner_text('.rt-shift-from')
     if not re.fullmatch(r'\d{1,2}:\d\d 以降の便', since.strip()):
         bad.append('ずらした時刻の目安: ' + since)
+    # 便を選ぶと履歴を 1 つ進めてその経路の詳細へ移り，ブラウザの戻る・進むで元の経路と選んだ経路を行き来する
+    times0, url0, hist0 = await p.inner_text('.rd-times'), p.url, await p.evaluate('history.length')
     await p.locator('.rt-alts .rt-alt').nth(1).click()
     await p.wait_for_selector('.rd-node')
     want = await p.inner_text('.rd-times')
+    if await p.locator('.rt-sheet').count() or p.url == url0 or await p.evaluate('history.length') != hist0 + 1 or want == times0:
+        bad.append(f'便を選んだ後（一覧が閉じる・URL・履歴の数・時刻）: {await p.locator(".rt-sheet").count()}，{p.url == url0}，{await p.evaluate("history.length")} / {hist0}，{want} / {times0}')
+    await p.go_back()
+    await p.wait_for_selector('.rd-node')
+    if await p.inner_text('.rd-times') != times0 or p.url != url0:
+        bad.append('ブラウザの戻るで元の経路に戻らない: ' + await p.inner_text('.rd-times'))
+    await p.go_forward()
+    await p.wait_for_selector('.rd-node')
+    if await p.inner_text('.rd-times') != want:
+        bad.append('ブラウザの進むで選んだ経路に移らない: ' + await p.inner_text('.rd-times'))
     await p.evaluate('sessionStorage.clear()')
     await p.reload()
     await p.wait_for_selector('.rd-node', timeout=20000)
@@ -317,11 +342,19 @@ async def check_shift_and_map(br, pw, base):
         bad.append('徒歩の行が「徒歩 n分（概算）」でない: ' + ' / '.join(walks))
     bad += (await mid_buttons(p))['bad']   # 待った後に出る時刻の行がある詳細で，途中の停留所のボタンが時刻と重ならない
     # 1 時間ずらして選んだ経路は乗換で待つため，待ちの後に乗る時刻を出す
-    if not await p.locator('.rd-node-sub > .rd-dep-time').count():
-        bad.append('ずらして待ちのある経路で，待ちの後に乗る時刻が無い')
+    # 徒歩で着いて待つ点は出る時刻を点の時刻に出す（2026-12-09）ため，待つ点のどれかが出る時刻を出していればよい
+    shown = await p.locator('.rd-node[data-dep]').evaluate_all("els => els.map(e => { const m = +e.dataset.dep, s = String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); return [...e.querySelectorAll('.rd-node-time, .rd-dep-time')].some(x => x.textContent === s); })")
+    if not shown or not all(shown):
+        bad.append(f'ずらして待ちのある経路で，待ちの後に乗る時刻が無い: {shown}')
     # 時刻の並びの下の待ち・乗車・徒歩の合計と徒歩なしの比較は出さない（2026-12-09 のユーザーの指示）
     if await p.locator('.rt-sum, .rd-nowalk').count() or re.search(r'徒歩なしの最良|乗車 \d', await p.inner_text('#rd-body')):
         bad.append('詳細に待ち・乗車・徒歩の合計か徒歩なしの比較が残る')
+    # 「検索の結果へ戻る」は，便を選んで進めた詳細（再読み込みの後も）からでも一覧へ戻る
+    await p.keyboard.press('Escape')   # 地図を閉じる
+    await p.click('#rd-back')
+    await p.wait_for_selector('.rt-j', timeout=20000)
+    if not p.url.split('?')[0].endswith('/route.html'):
+        bad.append('便を選んだ後の「検索の結果へ戻る」が一覧へ戻らない: ' + p.url)
     await c.close()
     return bad
 
@@ -463,6 +496,29 @@ async def check_map_motion(br, pw, base):
     return bad
 
 
+async def check_walk_wait(br, pw, base):
+    # 徒歩で着いて待つ点（新西金沢駅から歩いた西金沢駅）は着いた時刻を出さず，出る時刻だけを点の時刻に出す（2026-12-09 のユーザーの指示）
+    import datetime
+    bad = []
+    c, p = await page(br, pw)
+    await p.clock.install(time=datetime.datetime(2026, 12, 9, 6, 0, 0))
+    await p.goto(base + 'route.html?from=' + urllib.parse.quote('野町駅') + '&to=' + urllib.parse.quote('松任駅'))
+    await p.wait_for_selector('.rt-j', timeout=20000)
+    await p.locator('.rt-j a').first.click()
+    await p.wait_for_selector('.rd-node', timeout=20000)
+    got = await p.locator('.rd-node').evaluate_all("els => els.filter(e => e.querySelector('.rd-node-text').textContent === '西金沢駅').map(e => [e.dataset.dep || null, [...e.querySelectorAll('.rd-node-time, .rd-dep-time')].map(x => x.textContent)])")
+    fmt = lambda m: f'{int(m) // 60:02d}:{int(m) % 60:02d}'
+    if len(got) != 1 or not got[0][0] or got[0][1] != [fmt(got[0][0])]:
+        bad.append(f'徒歩で着いて待つ西金沢駅の時刻（出る時刻・出した時刻）: {got}')
+    # その時刻はボタンで，開いた便の一覧の見出しは歩いた先の乗る停留所（2026-12-09）
+    await p.locator('.rd-time-btn').first.click()
+    await p.wait_for_selector('.rt-sheet .rt-alt')
+    if (await p.inner_text('#rt-sheet-title')).strip() != '西金沢駅 から乗る便':
+        bad.append('歩いて乗り換える便の一覧の見出し: ' + await p.inner_text('#rt-sheet-title'))
+    await c.close()
+    return bad
+
+
 async def check_walk_graph(br, pw, base):
     c, p = await page(br, pw)
     got = []
@@ -502,7 +558,7 @@ async def main():
         n, bad = await check_handoff(br, pw, base)
         bad += await check_here_lang(br, pw, base)
         bad += await check_long_task(br, pw, base)
-        for f in (check_url_and_back, check_fare_theme, check_loading_lang, check_midnight, check_swap, check_here_wait, check_meta, check_shift_and_map, check_now_marker, check_map_motion, check_walk_graph):
+        for f in (check_url_and_back, check_fare_theme, check_loading_lang, check_midnight, check_swap, check_here_wait, check_meta, check_shift_and_map, check_now_marker, check_map_motion, check_walk_wait, check_walk_graph):
             bad += await f(br, pw, base)
         await br.close()
     for b in bad:

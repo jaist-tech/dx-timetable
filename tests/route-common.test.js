@@ -182,6 +182,19 @@ test('時刻の並び: 鶴来駅で電車から JAIST シャトルに乗り換�
   }
 });
 
+test('時刻の並び: 徒歩で着いて待つ点は着いた時刻を出さず，出る時刻だけを出す（depOnly）', async () => {
+  const net = await getNet(); await net.ensureDate(WK);
+  const kinds = StopIcons.kindsByStop(Planner.listLines(net, WK));
+  const { r } = RC.plan(Planner, net, st({ time: '06:00', mode: 'depart' }), '野町駅', '松任駅');
+  const j = r.journeys.find(x => x.legs.some((l, k) => k > 0 && x.legs[k - 1].type === 'walk' && l.type === 'trip' && l.dep > x.legs[k - 1].arr));
+  assert.ok(j, '新西金沢駅から西金沢駅へ歩いて待つ経路');
+  const ns = RC.timelineNodes(j.legs, {}, kinds);
+  const w = ns.find(n => n.depOnly);
+  assert.ok(w && w.name === '西金沢駅' && w.dep > w.time, JSON.stringify(ns.map(n => [n.name, n.time, n.dep, n.depOnly])));
+  // 電車・バスで着いて待つ点は今までどおり着いた時刻を出す
+  assert.ok(ns.filter(n => n !== w).every(n => !n.depOnly));
+});
+
 test('時刻の並び: 徒歩の乗換は点線，徒歩で始まる停留所は止まる路線の記号，座標の出発地は施設の記号', async () => {
   const net = await getNet(); await net.ensureDate(WK);
   const kinds = StopIcons.kindsByStop(Planner.listLines(net, WK));

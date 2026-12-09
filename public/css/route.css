@@ -102,16 +102,21 @@
 .rt-shift-btn{width:40px;height:36px;border:1px solid var(--border);border-radius:8px;background:var(--card);color:var(--text);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
 .rt-shift-btn:disabled{opacity:.35;cursor:default}
 .rt-shift-val{min-width:5em;text-align:center;font-size:.9rem;font-weight:700;color:var(--text);font-variant-numeric:tabular-nums;white-space:nowrap}
-/* 時刻の並びの中では，左の時刻の列と線の幅まで広げて読みやすくし，線を隠す */
-.rd-node-sub .rt-alts{margin-left:calc(-1 * (var(--rd-x0) + 36px));background:var(--card);position:relative;z-index:2}
 .rt-alt{flex-wrap:wrap}
 @media (max-width:360px){.rt-shift{flex-wrap:wrap}.rt-shift-label{flex-basis:100%}.rt-shift-val{flex:1}}
 .rt-shift-label,.rt-shift-val{position:relative;top:calc(-1 * var(--lift))}   /* 文字を行の中心へ上げる（tools/ui/align.py で測る） */
 .rt-alt-tag{font-size:.7rem;font-weight:700;color:var(--primary);border:1px solid currentColor;border-radius:4px;padding:0 4px;line-height:1.5;white-space:nowrap}
 
-.rt-alt-btn{border:1px solid var(--border);background:none;color:var(--text-secondary);border-radius:8px;padding:calc(2px - var(--lift)) 8px calc(2px + var(--lift));font-size:.74rem;cursor:pointer;display:inline-flex;align-items:center;gap:4px;margin-top:4px}
-.rt-alt-btn[aria-expanded=true]{color:var(--primary);border-color:currentColor}
-.rt-alts{margin:6px 0 2px;border:1px solid var(--border);border-radius:8px;overflow:hidden}
+/* 乗換の後に乗る便の出る時刻は青いボタンにし，押すと下から便の一覧（シート）を開く（2026-12-09 のユーザーの指示．それまでは路線名の下の「便をずらす」のボタンで，その場に開いた）．
+   文字の大きさ・位置は時刻の span と同じにする．路線名の行の時刻（高さ 1 行）は上下の余白を同じ量の負の外側の余白で打ち消し，位置を変えずに押せる範囲を広げる */
+button.rd-time-btn{appearance:none;-webkit-appearance:none;border:0;background:none;padding:0;font-family:inherit;color:var(--primary);cursor:pointer}
+button.rd-dep-time.rd-time-btn{padding:6px 0;margin-top:-6px;margin-bottom:-6px}
+.rt-pop.rt-sheet-pop{align-items:flex-end}
+.rt-sheet{position:relative;background:var(--card);color:var(--text);width:min(560px,100%);max-height:85vh;overflow-y:auto;box-sizing:border-box;border-radius:14px 14px 0 0;padding:8px 12px calc(14px + env(safe-area-inset-bottom));box-shadow:0 -6px 24px rgba(0,0,0,.2);display:flex;flex-direction:column;gap:8px;animation:rtSheetUp .22s ease-out}
+.rt-sheet h3{margin:0;font-size:1rem;min-width:0;overflow-wrap:anywhere;--lift:.09em;position:relative;top:calc(-1 * var(--lift))}   /* 文字を閉じるボタンの中心へ上げる（tools/ui/align.py で測る） */
+@keyframes rtSheetUp{from{transform:translateY(100%)}to{transform:none}}
+@media (prefers-reduced-motion:reduce){.rt-sheet{animation:none}}
+.rt-alts{border:1px solid var(--border);border-radius:8px;overflow:hidden}
 .rt-alt{display:flex;width:100%;gap:10px;align-items:center;border:none;border-bottom:1px solid var(--border);background:none;color:var(--text);padding:8px 10px;font-size:.88rem;cursor:pointer;text-align:left}
 .rt-alt:last-child{border-bottom:none}
 .rt-alt[aria-current=true]{background:var(--bg);font-weight:700}
@@ -174,11 +179,9 @@
 #rt-when-text,.rt-adv>span,.rt-submit>span,.rt-opt-toggle b{position:relative;top:calc(-1 * var(--lift))}
 /* 文字の位置は 1 px 単位に丸められるため，上げる量は部品ごとに tools/ui/align.py の測定で決定した値にする */
 .rt-pop-modes button{--lift:.12em}
-.rt-alt-btn{--lift:.13em}
 .rt-wheel-sep{position:relative;top:-.2em}   /* 「:」は数字の中心より下に描かれるため，数字の中心へ上げる */
 /* 時刻の間の矢印は文字の中心より少し上に描かれるため，時刻の数字の中心に下げる */
 .rt-j .trip-arrow,.rd-times .trip-arrow{position:relative;top:.04em}
-.rt-alt-btn svg{position:relative;top:var(--lift)}
 /* お気に入り（右上の星．今の条件が保存済みなら星を塗る） */
 #fav-dropdown-btn.saved svg path{fill:currentColor}
 /* 一覧を横に滑らせてタブを切り替えたとき，滑らせた向きから一覧を入れる */
@@ -241,9 +244,8 @@
    オレンジの文字は乗り遅れの注意とタブの並びの基準だけに使う */
 .rd-sub-wait{color:#E65100}
 [data-theme="dark"] .rd-sub-wait{color:#FFB74D}
-.rd-sub-alt .rt-alt-btn{margin-top:2px}
 /* 今の位置の印（時刻表からの推定．route-detail.js の placeNow．下向きの三角）．点と線の中心に置き，10 秒ごとの移動は滑らかにする．
-   便をずらす欄（z-index 2）の下に隠れ，停留所の点（z-index 1．先に並ぶ）の上に重なる */
+   停留所の点（z-index 1．先に並ぶ）の上に重なる */
 .rd-now{position:absolute;left:calc(var(--rd-x0) + 15px);top:0;width:26px;height:22px;margin:-11px 0 0 -13px;z-index:1;pointer-events:none;transition:top .8s linear}
 /* 下向きの三角（進む向き）．線路の幅より大きくし（2026-12-09 のユーザーの指示），縁はカードの色と影で線路・点と重なっても形が分かるようにする */
 .rd-now svg{display:block;fill:var(--primary);stroke:var(--card);stroke-width:2.5;stroke-linejoin:round;paint-order:stroke;filter:drop-shadow(0 1px 2px rgba(0,0,0,.35))}

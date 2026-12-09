@@ -68,7 +68,7 @@ DETAIL = [
     ('待ちの後に乗る時刻', '.rd-sub-route:has(>.rd-dep-time)', ['TEXT', '.rd-dep-time'], 'baseline'),
     # 途中の停留所のボタン（時刻の列の △・数・▽ の縦並び．2026-12-09）は縦に並ぶため，左右の中央は flows.py の check_now_marker で測る
     ('途中の停留所の点', '.rd-mid', ['.rd-mid-stop:first-child .rd-mid-name', '.rd-mid-stop:first-child .rd-mid-dot'], 'same'),
-    ('便をずらすのボタン', '.rt-detail .rt-alt-btn', ['svg', 'TEXT'], 'center'),
+    ('便の一覧の見出し', '.rt-sheet .jm-head', ['h3', '.jm-close svg'], 'center'),
     ('ずらす時間の行', '.rt-shift', ['.rt-shift-label', '.rt-shift-val', '.rt-shift-btn svg'], 'center'),
     ('地図で見るのボタン', '.rd-head .rt-mapbtn', ['svg'], 'center'),
 ]
@@ -293,11 +293,12 @@ async def main():
         await p.evaluate('document.fonts.ready.then(() => 0)')
         for b in await p.query_selector_all('.rd-mid-btn'):   # 途中の停留所を開いて測る
             await b.click()
-        await p.locator('.rt-alt-btn').first.click()   # 便をずらすの欄を開いて測る
+        await p.locator('.rd-time-btn').first.click()   # 乗る便の時刻を押して，下から開く便の一覧を測る
         await p.wait_for_selector('.rt-shift', timeout=30000)
         # 点の間の線（前の点から次の点の上端まで伸びる）は測る部分に重なるため，詳細では見えなくして測る
         await p.add_style_tag(content='.rd-seg::before{visibility:hidden!important}')
         await run_checks(p, DETAIL, a.tol, out, '詳細')
+        await p.keyboard.press('Escape')   # 便の一覧を閉じる（後ろを暗くする幕が線の色の測定に重なるため）
         await p.add_style_tag(content='.rd-seg::before{visibility:visible!important}')
         await line_checks(p, out)
         # 詳細の時刻の列（幅が決まっている）が折り返し・はみ出しをしないか．日本語と英語，Pixel 7 と 320 px の幅で調べる
@@ -313,11 +314,12 @@ async def main():
             await p.set_viewport_size({'width': 412, 'height': 839})
         await p.evaluate("localStorage.setItem('lang', 'ja')")
         # 待ちの後に乗る時刻は同じ種類の乗換（バス同士・電車同士・歩いて着いた停留所）にだけ出る．電車とバスの乗換は駅とバス停の 2 点に
-        # 分けて出る時刻を次の点に置くため（2026-12-09），2 行目の経路に無ければ，出る経路を一覧の先頭から探して測る
+        # 分けて出る時刻を次の点に置くため（2026-12-09），2 行目の経路に無ければ，出る経路を一覧の先頭から探して測る．
+        # 徒歩で着いて待つ点は出る時刻だけを点の時刻に出すため（2026-12-09），小松駅でバスを乗り継ぐ JAIST→小松空港で探す
         dep_item = [x for x in DETAIL if x[0] == '待ちの後に乗る時刻']
         if not await p.locator(dep_item[0][1]).count():
             out[:] = [o for o in out if not (o[0] == '詳細' and o[1] == '待ちの後に乗る時刻')]
-            await p.goto(base + 'route.html?from=JAIST&to=' + urllib.parse.quote('金沢駅') + '&depart=06:30')
+            await p.goto(base + 'route.html?from=JAIST&to=' + urllib.parse.quote('小松空港') + '&depart=06:30')
             await p.wait_for_selector('.rt-j', timeout=30000)
             n_rows, hit = await p.locator('.rt-j a.rt-jlink').count(), False
             for i in range(n_rows):

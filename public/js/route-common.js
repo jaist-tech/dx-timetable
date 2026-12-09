@@ -44,7 +44,7 @@
       'route.tab.transfers': '乗換回数順', 'route.tab.more': 'その他の順', 'route.tab.fareOff': '準備中',
       'route.favSave': 'お気に入りに保存', 'route.favDup': 'この条件は保存済みです．',
       'route.favSaved': 'お気に入りに保存しました．メイン画面の星の一覧にも表示されます．', 'route.favNeed': '出発と到着を入力してから保存してください．',
-      'route.altBtn': '便をずらす', 'route.altNone': 'この時刻以降に乗れる便がありません', 'route.shiftFrom': '${time} 以降の便',
+      'route.altBtn': '便をずらす', 'route.altTitle': '${stop} から乗る便', 'route.altTime': '${time} 発．乗る便を選ぶ', 'route.altNone': 'この時刻以降に乗れる便がありません', 'route.shiftFrom': '${time} 以降の便',
       'route.shift': 'ずらす時間', 'route.shiftNone': 'なし', 'route.shiftLess': '15分短く', 'route.shiftMore': '15分長く', 'route.fastest': '最速',
       'route.gain': '時間がほとんど縮まない乗換を除く',
       'route.advReset': '既定に戻す', 'route.advDefault': '既定', 'route.advSumTr': '乗換 ${v} 回まで', 'route.advSumWait': '乗換待ち ${v}まで',
@@ -86,7 +86,7 @@
       'route.tab.transfers': 'by transfers', 'route.tab.more': 'Other order', 'route.tab.fareOff': 'pending',
       'route.favSave': 'Save to favorites', 'route.favDup': 'This search is already saved.',
       'route.favSaved': 'Saved to favorites. It also appears in the star list on the main screen.', 'route.favNeed': 'Enter the origin and destination before saving.',
-      'route.altBtn': 'Shift trip', 'route.altNone': 'No trips after this time', 'route.shiftFrom': 'Trips from ${time}',
+      'route.altBtn': 'Shift trip', 'route.altTitle': 'Trips from ${stop}', 'route.altTime': 'Departs ${time}. Choose another trip', 'route.altNone': 'No trips after this time', 'route.shiftFrom': 'Trips from ${time}',
       'route.shift': 'Stay for', 'route.shiftNone': 'none', 'route.shiftLess': '15 min less', 'route.shiftMore': '15 min more', 'route.fastest': 'Fastest',
       'route.gain': 'Skip transfers that barely save time',
       'route.advReset': 'Reset', 'route.advDefault': 'Default', 'route.advSumTr': 'up to ${v} transfers', 'route.advSumWait': 'transfer wait up to ${v}',
@@ -306,9 +306,10 @@
   function timelineNodes(legs, ends, stopKinds) {
     const L = legs, nodes = [], E = ends || {};
     const tripIdx = L.map((l, k) => (l.type === 'trip' ? k : -1)).filter(k => k >= 0);
-    // time は着いた（出発点では出る）時刻，dep は同じ停留所で待ってから出る時刻（待たなければ null）
+    // time は着いた（出発点では出る）時刻，dep は同じ停留所で待ってから出る時刻（待たなければ null）．
+    // depOnly は徒歩で着いて待つ点で，着いた時刻を出さず出る時刻だけを点の時刻に出す（2026-12-09 のユーザーの指示）
     // 乗車・降車の印は付けない（2026-12-08 のユーザーの指示）
-    const node = (name, time, lab) => ({ name, time, lab, dep: null, kinds: [], subs: [], line: null, mid: null });
+    const node = (name, time, lab) => ({ name, time, lab, dep: null, depOnly: false, kinds: [], subs: [], line: null, mid: null });
     const endKinds = name => (name === '出発地' && E.from ? [E.from] : name === '目的地' && E.to ? [E.to] : []);
     L.forEach((l, k) => {
       const prev = L[k - 1];
@@ -330,6 +331,7 @@
           // 点と点を結ぶ線は移動だけを表す（待ちを 2 点と破線で描かない．2026-12-08 のユーザーの指示）
           start.subs.push({ type: 'wait', min: w, transfer: tripIdx.some(i => i < k), tight: w <= 3 && prev.type === 'trip' && l.type === 'trip' });
           start.dep = l.dep;
+          if (prev.type === 'walk') start.depOnly = true;
         } else if (l.type === 'trip') start.lab = 'trip.dep';
       }
       if (l.type === 'trip') {
