@@ -279,6 +279,10 @@ async def check_shift_and_map(br, pw, base):
     labels = await p.locator('.jm-pop .jm-pin text').all_text_contents()
     if labels != ['S', 'G']:
         bad.append(f'地図のピンの文字: {labels}')
+    # ピンは乗り物の記号・停留所の記号より上に重なる（2026-12-09 のユーザーの指示）
+    zs = await p.evaluate("() => { const all = [...document.querySelectorAll('.jm-pop .leaflet-marker-icon')], z = e => +e.style.zIndex; return [Math.min(...all.filter(e => e.classList.contains('jm-pin')).map(z)), Math.max(...all.filter(e => !e.classList.contains('jm-pin')).map(z))]; }")
+    if not zs[0] > zs[1]:
+        bad.append(f'地図のピンの重なり: ピンの最小 {zs[0]}，ほかの記号の最大 {zs[1]}')
     # 同じ名前の点が続いてよいのは，電車とバスの乗換で駅とバス停の記号が違うときだけ（2026-12-09 のユーザーの指示）
     names = await p.locator('.rd-node .rd-node-head').evaluate_all("els => els.map(e => [e.querySelector('.rd-node-text').textContent, [...e.querySelectorAll('.si')].map(x => x.className).join(' ')])")
     if any(a == b for a, b in zip(names, names[1:])):
