@@ -45,7 +45,7 @@ FORM = HEADER + [
     ('現在地のボタン', '#rt-here', ['svg'], 'center'),
     ('入れ替えのボタン', '#rt-swap', ['svg'], 'center'),
     ('日時の欄', '#rt-when', ['#rt-when-date', '#rt-when-time', 'svg'], 'center'),
-    ('詳細設定', '#rt-adv', ['svg:first-child', 'span[data-i18n]', '#rt-adv-sum', 'svg:last-child'], 'center'),
+    ('詳細設定', '#rt-adv', ['span[data-i18n]', '#rt-adv-sum', 'svg:last-child'], 'center'),
     ('検索', '#rt-go', ['span'], 'center'),
     ('お気に入りの星', '#fav-dropdown-btn', ['svg'], 'center'),
 ]

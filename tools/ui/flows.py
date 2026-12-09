@@ -13,11 +13,12 @@
 7. 開いたまま 0 時を過ぎると，日付の選択肢の今日と見出しの日付が新しい日になり，選んでいた日はそのまま．
 8. 入れ替えのボタンで，直近の選択の記憶も入れ替わる．
 9. 位置情報を待つ間に出発欄を書き換えると，その入力を「現在地」で上書きしない．URL の from=here&auto=0 では探さない．
-10. 一覧の行と詳細の見出しの添え書きは所要時間・乗換回数・運賃だけ（乗車・降車の徒歩を書かない）．
+10. 一覧の行と詳細の見出しの添え書きは所要時間・運賃・乗換回数だけ（乗車・降車の徒歩を書かない）．
 11. 「便をずらす」の欄は 3 本を出し，ずらす時間を 1 時間にすると出る便が変わり，選んだ経路は再読み込みしても同じ．
 12. 見出しのカードの地図のボタンでポップアップの地図を開くと，出発地・目的地のピンと，今日の経路では今の位置（推定）の記号と，地図の右下に重ねた今の位置のボタンを出し，再生のバーは無い．
 13. 時刻の並びは同じ停留所の点を 2 つ続けず（電車とバスの乗換は駅とバス停の記号の違う 2 点），乗換の待ちの後に乗る時刻を路線名の行に出す．
-14. 停留所名だけの検索では歩行者の経路網（walkgraph.json）を読まず，座標の地点の検索では 1 回だけ読む．
+14. 詳細ページの今の位置の印は出発前は出さず，乗っている間は前後の点の間を時計に合わせて下へ動き，到着後は消える．
+15. 停留所名だけの検索では歩行者の経路網（walkgraph.json）を読まず，座標の地点の検索では 1 回だけ読む．
     地図の徒歩の線は道路に沿った折れ線（3 点以上）になる．
 
 使い方: uv run tools/ui/flows.py --exe <chrome-headless-shell のパス> [public のパス]
@@ -305,6 +306,38 @@ async def check_shift_and_map(br, pw, base):
     return bad
 
 
+async def check_now_marker(br, pw, base):
+    # 詳細ページの時刻の並びの今の位置の印（2026-12-09 のユーザーの指示）: 出発前は出さず，乗っている間は前後の点の間に置き，時計が進むと下へ動き，到着後は消える
+    import datetime
+    bad = []
+    c, p = await page(br, pw)
+    await p.clock.install(time=datetime.datetime(2026, 12, 9, 7, 55, 0))
+    await p.goto(base + 'route.html?from=' + urllib.parse.quote('野町駅') + '&to=JAIST')
+    await p.wait_for_selector('.rt-j', timeout=20000)
+    await p.locator('.rt-j a').first.click()
+    await p.wait_for_selector('.rd-node', timeout=20000)
+    state = "() => { const tl = document.querySelector('.rd-tl'), mk = tl.querySelector('.rd-now'), top = tl.getBoundingClientRect().top; return { shown: !mk.hidden, y: parseFloat(mk.style.top), nodes: [...tl.querySelectorAll('.rd-node')].map(n => { const r = n.querySelector('.rd-dot').getBoundingClientRect(); return [+n.dataset.t, n.dataset.dep ? +n.dataset.dep : null, r.top + r.height / 2 - top]; }) }; }"
+    s0 = await p.evaluate(state)
+    nodes = s0['nodes']
+    if s0['shown'] and nodes[0][0] > 7 * 60 + 55:
+        bad.append('出発前に今の位置の印が出る')
+    now = 7 * 60 + 55
+    ys = []
+    for frac in (0.3, 0.7):   # 最初の区間の 3 割・7 割の時刻へ進める（10 秒ごとの置き直しを待つ）
+        target = nodes[0][0] + (nodes[1][0] - nodes[0][0]) * frac
+        await p.clock.fast_forward(int((target - now) * 60000) + 11000)
+        now = target + 11 / 60
+        st = await p.evaluate(state)
+        ys.append(st['y'] if st['shown'] else None)
+    if None in ys or not (nodes[0][2] < ys[0] < ys[1] < nodes[1][2]):
+        bad.append(f'乗っている間の今の位置の印: {ys}（前後の点 {nodes[0][2]:.0f}・{nodes[1][2]:.0f}）')
+    await p.clock.fast_forward(int((nodes[-1][0] - now) * 60000) + 71000)
+    if (await p.evaluate(state))['shown']:
+        bad.append('到着後も今の位置の印が出る')
+    await c.close()
+    return bad
+
+
 async def check_walk_graph(br, pw, base):
     c, p = await page(br, pw)
     got = []
@@ -344,7 +377,7 @@ async def main():
         n, bad = await check_handoff(br, pw, base)
         bad += await check_here_lang(br, pw, base)
         bad += await check_long_task(br, pw, base)
-        for f in (check_url_and_back, check_fare_theme, check_loading_lang, check_midnight, check_swap, check_here_wait, check_meta, check_shift_and_map, check_walk_graph):
+        for f in (check_url_and_back, check_fare_theme, check_loading_lang, check_midnight, check_swap, check_here_wait, check_meta, check_shift_and_map, check_now_marker, check_walk_graph):
             bad += await f(br, pw, base)
         await br.close()
     for b in bad:
