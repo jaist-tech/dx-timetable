@@ -143,6 +143,7 @@
     const list = document.getElementById(b.getAttribute('aria-controls')), open = list.hidden;
     list.hidden = !open;
     b.setAttribute('aria-expanded', String(open));
+    placeMid(); placeNow(false);   // 開閉の直後にその場で置き直す（ボタンと今の位置の印が 1 コマ遅れて動かないように）
   }
 
   function render() {
@@ -157,11 +158,20 @@
     $('rd-body').querySelectorAll('.rd-time-btn').forEach(b => b.addEventListener('click', () => openAlts(b)));
     $('rd-body').querySelectorAll('.rd-mid-btn').forEach(b => b.addEventListener('click', () => toggleMid(b)));
     bindMap();
-    // 途中の停留所の開閉や字体の読み込みで並びの高さが変わったら，途中の停留所のボタンと今の位置の印をすぐに置き直す．
-    // 最初の配置も ResizeObserver の最初の通知（描画の前）で行う（2026-12-09 までは直後にも呼び，同じ計算を 2 回していた）
+    placeMid(); placeNow(false);
+    // 字体の読み込みや画面の幅の変化で並びの高さが変わったら，次の描画の前に置き直す．
+    // ResizeObserver の通知の中で書き込むと並びの高さが同じコマの中でまた変わり，「ResizeObserver loop completed with undelivered
+    // notifications」のエラーが出ていた（2026-12-09 のレビューで確認）．開閉は toggleMid がその場で置き直す
     if (nowObs) nowObs.disconnect();
-    if (typeof ResizeObserver === 'function') { nowObs = new ResizeObserver(() => { placeMid(); placeNow(false); }); nowObs.observe($('rd-body').querySelector('.rd-tl')); }
-    else { placeMid(); placeNow(false); }
+    if (typeof ResizeObserver === 'function') {
+      let queued = false;
+      nowObs = new ResizeObserver(() => {
+        if (queued) return;
+        queued = true;
+        requestAnimationFrame(() => { queued = false; placeMid(); placeNow(false); });
+      });
+      nowObs.observe($('rd-body').querySelector('.rd-tl'));
+    }
   }
   // 途中の停留所のボタン（時刻の列の「▲ 数 ▼」）は，閉じているときの上の時刻（点の時刻．待った後に出る時刻があればそれ）と
   // 下の時刻（次の点の時刻）の真ん中に置く（2026-12-09 のユーザーの指示）．真ん中は字形（下線を含む）の間の真ん中にし，上下の見える間隔をそろえる．
