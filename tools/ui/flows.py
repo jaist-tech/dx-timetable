@@ -14,11 +14,11 @@
 8. 入れ替えのボタンで，直近の選択の記憶も入れ替わる．
 9. 位置情報を待つ間に出発欄を書き換えると，その入力を「現在地」で上書きしない．URL の from=here&auto=0 では探さない．
 10. 一覧の行と詳細の見出しの添え書きは所要時間・運賃・乗換回数だけ（乗車・降車の徒歩を書かない）．「その他の順」の見出しは開いた一覧に出さない．
-11. 乗換の後に乗る便の出る時刻は主色のボタンで，押すと画面の下端から便の一覧が開き（Escape で閉じて時刻のボタンへ戻る），3 本を出し，ずらす時間を 1 時間にすると出る便が変わる．
-    便を選ぶと履歴を 1 つ進めてその経路を出し，戻る・進むで行き来でき，選んだ経路は再読み込みしても同じで，「検索の結果へ戻る」で一覧へ戻る．
+11. 乗換の後に乗る便の出る時刻は主色のボタンで，押すと画面の下端から便の一覧が開き（Escape で閉じて時刻のボタンへ戻る），ずらす時間の欄は無く，その日の最後の便まで出発の時刻順に並べる．
+    1 時間以上後の便を選ぶと履歴を 1 つ進めてその経路を出し，戻る・進むで行き来でき，選んだ経路は再読み込みしても同じで，「検索の結果へ戻る」で一覧へ戻る．
 12. 見出しのカードの地図のボタンでポップアップの地図を開くと，出発地・目的地のピン（文字 S・G）と，今日の経路では今の位置（推定）の記号と，地図の右下に重ねた今の位置のボタンを出し，再生のバーは無い．
 13. 時刻の並びは同じ停留所の点を 2 つ続けず（電車とバスの乗換は駅とバス停の記号の違う 2 点），乗換の待ちの後に乗る時刻を路線名の行に出す．徒歩で着いて待つ点は出る時刻だけを出す．
-14. 途中の停留所のボタンは時刻の列の中央に ▲・数・▼ を縦に並べ（開いている間は三角を逆向き），上下の時刻の真ん中に置き，時刻とは重ならない．途中の停留所の名前は停留所の名前と同じ本文の色で，路線名の灰色と違う．
+14. 途中の停留所のボタンは時刻の列の中央に ▲・数・▼ を縦に並べ（開いている間は三角を逆向き），閉じているときの上下の時刻の真ん中に置き，開いても動かず，時刻とは重ならず，数と上下の三角の間隔がそろう．途中の停留所の名前は停留所の名前と同じ本文の色で，路線名の灰色と違う．
     詳細ページの今の位置の印は出発前は出さず，乗っている間は前後の点の間を時計に合わせて下へ動き，到着後は消える．
     地図の今の位置の記号は移動中だけ影と明るさが強弱し（miMoving），出発前・乗換の待ち・到着後は動かない．
 15. 停留所名だけの検索では歩行者の経路網（walkgraph.json）を読まず，座標の地点の検索では 1 回だけ読む．
@@ -80,6 +80,9 @@ async def check_here_lang(br, pw, base):
     await p.goto(base + 'route.html?to=' + urllib.parse.quote('金沢駅'))
     await p.wait_for_function('() => window.JaistRoute')
     await p.click('#rt-here')
+    await p.wait_for_selector('.rt-j', timeout=20000)
+    # 最初の一覧の後に残りの日の組み立てで一覧を描き直すため，描き直しを待ってから数える（2026-12-09．直後に数えると 0 件になることがあった）
+    await p.wait_for_timeout(800)
     await p.wait_for_selector('.rt-j', timeout=20000)
     n0 = await p.locator('.rt-j').count()
     await p.evaluate("setLang('en')")
@@ -257,7 +260,7 @@ async def check_shift_and_map(br, pw, base):
     if look[0] != 'BUTTON' or look[1] != look[2] or not look[3] or look[4]:
         bad.append(f'乗る便の時刻のボタン（要素・色・主色・時刻の形・便をずらすの旧ボタン）: {look}')
     await b.click()
-    await p.wait_for_selector('.rt-sheet .rt-shift')
+    await p.wait_for_selector('.rt-sheet .rt-alt')
     await p.wait_for_timeout(400)
     sb = await p.evaluate("() => [document.querySelector('.rt-sheet').getBoundingClientRect().bottom, innerHeight, document.activeElement.className]")
     if abs(sb[0] - sb[1]) > 1:
@@ -266,20 +269,20 @@ async def check_shift_and_map(br, pw, base):
     if await p.locator('.rt-sheet').count() or not await p.evaluate("() => document.activeElement.classList.contains('rd-time-btn')"):
         bad.append('Escape で便の一覧が閉じない，または時刻のボタンへ戻らない')
     await b.click()
-    await p.wait_for_selector('.rt-sheet .rt-shift')
-    first0 = [await x.inner_text() for x in await p.locator('.rt-alts .rt-alt').all()]
-    for _ in range(4):
-        await p.click('.rt-shift-btn[data-d="15"]')
-    val = await p.inner_text('.rt-shift-val')
-    first1 = [await x.inner_text() for x in await p.locator('.rt-alts .rt-alt').all()]
-    if len(first0) != 3 or val != '+1時間' or first0 == first1 or '最速' not in first0[0]:
-        bad.append(f'便をずらすの欄: ずらさない {len(first0)} 本，値 {val}，ずらした後に変わる {first0 != first1}')
-    since = await p.inner_text('.rt-shift-from')
-    if not re.fullmatch(r'\d{1,2}:\d\d 以降の便', since.strip()):
-        bad.append('ずらした時刻の目安: ' + since)
+    await p.wait_for_selector('.rt-sheet .rt-alt')
+    # 便の一覧はずらす時間の −・＋ を持たず，その日の最後の便まで出発の時刻順に並べ，最速の印と今の便の印は 1 つずつ（2026-12-09 のユーザーの指示）
+    alts = await p.locator('.rt-alts .rt-alt').evaluate_all("els => els.map(e => [e.querySelector('.rt-alt-times').textContent, !!e.querySelector('.rt-alt-tag'), e.getAttribute('aria-current') === 'true'])")
+    mins = lambda s: int(s[:2]) * 60 + int(s[3:5])
+    deps = [mins(a[0].split('→')[0]) for a in alts]
+    cur = next((i for i, a in enumerate(alts) if a[2]), None)
+    if (await p.locator('.rt-shift, .rt-shift-btn').count() or len(alts) < 5 or deps != sorted(deps) or sum(a[1] for a in alts) != 1
+            or cur is None or sum(a[2] for a in alts) != 1 or deps[-1] - deps[0] < 6 * 60):
+        bad.append(f'便の一覧: {len(alts)} 本，時刻順 {deps == sorted(deps)}，最速 {sum(a[1] for a in alts)}，今の便 {cur}，最初と最後 {alts[0][0] if alts else None}・{alts[-1][0] if alts else None}')
+    # 今の便より 1 時間以上後の便を選ぶ（乗換で待つため，待ちの後に乗る時刻が出る）
+    pick = next((i for i, d in enumerate(deps) if cur is not None and d >= deps[cur] + 60), 1)
     # 便を選ぶと履歴を 1 つ進めてその経路の詳細へ移り，ブラウザの戻る・進むで元の経路と選んだ経路を行き来する
     times0, url0, hist0 = await p.inner_text('.rd-times'), p.url, await p.evaluate('history.length')
-    await p.locator('.rt-alts .rt-alt').nth(1).click()
+    await p.locator('.rt-alts .rt-alt').nth(pick).click()
     await p.wait_for_selector('.rd-node')
     want = await p.inner_text('.rd-times')
     if await p.locator('.rt-sheet').count() or p.url == url0 or await p.evaluate('history.length') != hist0 + 1 or want == times0:
@@ -360,15 +363,17 @@ async def check_shift_and_map(br, pw, base):
 
 
 async def mid_buttons(p):
-    # 途中の停留所のボタン: 時刻の列の中央に ▲・数・▼ を上から縦に並べ，上の時刻（点の時刻．待った後に出る時刻があればそれ）と
-    # 下の時刻（次の点の時刻．一覧を開いていれば最初の途中の停留所の時刻）の中心の真ん中に置き，見えている時刻とは重ならない（2026-12-09 のユーザーの指示）
+    # 途中の停留所のボタン: 時刻の列の中央に ▲・数・▼ を上から縦に並べ，閉じているときの上の時刻（点の時刻．待った後に出る時刻があればそれ）と
+    # 下の時刻（次の点の時刻）の中心の真ん中に置き（開いている間も同じ位置），見えている時刻とは重ならない（2026-12-09 のユーザーの指示）
     got = await p.evaluate("""() => { const vis = e => e.getClientRects().length > 0, c = r => (r.top + r.bottom) / 2;
       const glyph = e => { const q = document.createRange(); q.selectNodeContents(e); const g = q.getBoundingClientRect(), r = e.getBoundingClientRect(); return [g.top, g.bottom, r.left, r.right]; };
       const boxes = [...document.querySelectorAll('.rd-node-time, .rd-dep-time, .rd-mid-time')].filter(vis).map(glyph), nodes = [...document.querySelectorAll('.rd-node')];
       return [...document.querySelectorAll('.rd-mid-btn')].map(b => {
         const col = b.closest('.rd-tl').querySelector('.rd-node-time').getBoundingClientRect(), k = [...b.children].map(e => e.getBoundingClientRect()), r = b.getBoundingClientRect();
         const node = b.closest('.rd-node'), ups = [...node.querySelectorAll('.rd-node-time, .rd-dep-time')], open = b.getAttribute('aria-expanded') === 'true';
-        const low = open ? document.getElementById(b.getAttribute('aria-controls')).querySelector('.rd-mid-time') : nodes[nodes.indexOf(node) + 1].querySelector('.rd-node-time');
+        // 開いている間も閉じているときの位置に置く．閉じているときの次の点の時刻の位置は，開いた一覧の高さを引いて求める
+        const lr = nodes[nodes.indexOf(node) + 1].querySelector('.rd-node-time').getBoundingClientRect(), lh = open ? document.getElementById(b.getAttribute('aria-controls')).getBoundingClientRect().height : 0;
+        const low = { top: lr.top - lh, bottom: lr.bottom - lh, getBoundingClientRect() { return this; } };
         return { kids: [...b.children].map(e => e.tagName.toLowerCase() + (e.textContent || '')), cx: k.map(q => q.left + q.width / 2), top: k.map(q => q.top), col: col.left + col.width / 2,
           label: b.getAttribute('aria-label'), open, flip: [...b.querySelectorAll('svg')].map(e => getComputedStyle(e).transform !== 'none'), off: c(r) - (c(ups[ups.length - 1].getBoundingClientRect()) + c(low.getBoundingClientRect())) / 2,
           hit: boxes.filter(([t, bo, l, ri]) => t < r.bottom && bo > r.top && l < r.right && ri > r.left).length }; }); }""")
@@ -404,6 +409,8 @@ async def mid_ink(p):
                 bands.append((cur, y)); cur = None
         if cur is not None:
             bands.append((cur, h))
+        edge = 2.5 * dpr   # 開いている間は枠も主色のため，上下の端の枠の帯を除く
+        bands = [x for x in bands if x[0] >= edge and x[1] <= h - edge]
         if len(bands) != 3:
             out.append(f'途中の停留所のボタンの字形の帯が 3 つでない: {bands}')
             continue
@@ -431,9 +438,14 @@ async def check_now_marker(br, pw, base):
     bad += mb['bad'] + await mid_ink(p)
     if not mb['n']:
         bad.append('途中の停留所のボタンが無い')
-    await p.locator('.rd-mid-btn').first.click()   # 開いた後は上の時刻と最初の途中の停留所の時刻の真ん中
+    # 開いた後も閉じているときと同じ位置で，開いた一覧の時刻とは重ならない（2026-12-09 のユーザーの指示）
+    y0 = await p.locator('.rd-mid-btn').first.evaluate('e => e.getBoundingClientRect().top + scrollY')
+    await p.locator('.rd-mid-btn').first.click()
     await p.wait_for_timeout(300)
-    bad += (await mid_buttons(p))['bad']
+    y1 = await p.locator('.rd-mid-btn').first.evaluate('e => e.getBoundingClientRect().top + scrollY')
+    if abs(y1 - y0) > 0.5:
+        bad.append(f'途中の停留所のボタンが開くと動く: {y0:.1f} → {y1:.1f}')
+    bad += (await mid_buttons(p))['bad'] + await mid_ink(p)
     await p.locator('.rd-mid-btn').first.click()
     await p.wait_for_timeout(300)
     if s0['shown'] and nodes[0][0] > 7 * 60 + 55:

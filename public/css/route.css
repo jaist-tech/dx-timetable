@@ -97,19 +97,13 @@
 .rd-head .rt-mapbtn{margin:0;width:40px;height:40px;padding:0;justify-content:center;flex-shrink:0}
 .rd-head .rt-mapbtn svg{width:20px;height:20px}
 /* 便をずらす: ずらす時間（15 分刻み）の行と，最速とその後の 2 本 */
-.rt-shift{display:flex;align-items:center;gap:6px;padding:6px 8px 6px 10px;border-bottom:1px solid var(--border);font-size:.8rem;color:var(--text-secondary)}
-.rt-shift-label{margin-right:auto;white-space:nowrap;--lift:.04em}   /* 小さい文字の上げ量は align.py の測定で決定した値 */
-.rt-shift-btn{width:40px;height:36px;border:1px solid var(--border);border-radius:8px;background:var(--card);color:var(--text);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
-.rt-shift-btn:disabled{opacity:.35;cursor:default}
-.rt-shift-val{min-width:5em;text-align:center;font-size:.9rem;font-weight:700;color:var(--text);font-variant-numeric:tabular-nums;white-space:nowrap}
 .rt-alt{flex-wrap:wrap}
-@media (max-width:360px){.rt-shift{flex-wrap:wrap}.rt-shift-label{flex-basis:100%}.rt-shift-val{flex:1}}
-.rt-shift-label,.rt-shift-val{position:relative;top:calc(-1 * var(--lift))}   /* 文字を行の中心へ上げる（tools/ui/align.py で測る） */
 .rt-alt-tag{font-size:.7rem;font-weight:700;color:var(--primary);border:1px solid currentColor;border-radius:4px;padding:0 4px;line-height:1.5;white-space:nowrap}
 
 /* 乗換の後に乗る便の出る時刻は青いボタンにし，押すと下から便の一覧（シート）を開く（2026-12-09 のユーザーの指示．それまでは路線名の下の「便をずらす」のボタンで，その場に開いた）．
-   文字の大きさ・位置は時刻の span と同じにする．路線名の行の時刻（高さ 1 行）は上下の余白を同じ量の負の外側の余白で打ち消し，位置を変えずに押せる範囲を広げる */
-button.rd-time-btn{appearance:none;-webkit-appearance:none;border:0;background:none;padding:0;font-family:inherit;color:var(--primary);cursor:pointer}
+   文字の大きさ・位置は時刻の span と同じにする．押せると分かるよう下線を付ける（2026-12-09 のユーザーの指示）．
+   路線名の行の時刻（高さ 1 行）は上下の余白を同じ量の負の外側の余白で打ち消し，位置を変えずに押せる範囲を広げる */
+button.rd-time-btn{appearance:none;-webkit-appearance:none;border:0;background:none;padding:0;font-family:inherit;color:var(--primary);cursor:pointer;text-decoration:underline;text-decoration-thickness:1.5px;text-underline-offset:3px}
 button.rd-dep-time.rd-time-btn{padding:6px 0;margin-top:-6px;margin-bottom:-6px}
 .rt-pop.rt-sheet-pop{align-items:flex-end}
 .rt-sheet{position:relative;background:var(--card);color:var(--text);width:min(560px,100%);max-height:85vh;overflow-y:auto;box-sizing:border-box;border-radius:14px 14px 0 0;padding:8px 12px calc(14px + env(safe-area-inset-bottom));box-shadow:0 -6px 24px rgba(0,0,0,.2);display:flex;flex-direction:column;gap:8px;animation:rtSheetUp .22s ease-out}
@@ -121,10 +115,8 @@ button.rd-dep-time.rd-time-btn{padding:6px 0;margin-top:-6px;margin-bottom:-6px}
 .rt-alt:last-child{border-bottom:none}
 .rt-alt[aria-current=true]{background:var(--bg);font-weight:700}
 .rt-alt small{color:var(--text-secondary);margin-left:auto}
-.rt-alt-times{display:inline-flex;gap:6px;font-variant-numeric:tabular-nums}
+.rt-alt-times{display:inline-flex;gap:6px;font-variant-numeric:tabular-nums;position:relative;top:-.08em}   /* 小さい文字（所要・乗換）の中心にそろえる（tools/ui/align.py で測る） */
 .rt-alt-arrow{color:var(--text-secondary)}
-.rt-shift-from{font-size:.78rem;color:var(--text-secondary);padding:0 10px 6px;border-bottom:1px solid var(--border)}
-.rt-shift-from:empty{display:none}
 .rt-alt-empty{padding:8px 10px;font-size:.8rem;color:var(--text-secondary)}
 .rt-walkonly{display:flex;flex-direction:column;gap:2px;padding:12px 16px;margin-bottom:10px}
 .rt-wo-title{font-weight:600}
@@ -254,10 +246,11 @@ button.rd-dep-time.rd-time-btn{padding:6px 0;margin-top:-6px;margin-bottom:-6px}
 .rd-mid[hidden]{display:none}
 /* 途中の停留所の数のボタンは，時刻の列の中央に置いた縦長の小さな丸い枠に ▲・数・▼ を縦に並べ，行の高さを取らない（2026-12-09 のユーザーの指示）．
    上下は上の時刻と下の時刻の真ん中（route-detail.js の placeMid が top に中心の位置を書く．書く前は点の上下の中央の少し下） */
-.rd-mid-btn{position:absolute;left:calc(var(--rd-tw) / 2 - 12px);top:calc(50% + 13px);transform:translateY(-50%);width:24px;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;gap:1px;padding:3px 0;border:1px solid var(--border);border-radius:12px;background:var(--bg);color:var(--text-secondary);font-size:.7rem;font-weight:600;line-height:1;cursor:pointer;font-variant-numeric:tabular-nums}
+/* 幅 28 px・数 .8rem・三角 10×6 px（2026-12-09 のユーザーの指示で幅 24 px・.7rem・8×5 px から大きくした） */
+.rd-mid-btn{position:absolute;left:calc(var(--rd-tw) / 2 - 14px);top:20px;width:28px;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;gap:1px;padding:5px 0;border:1px solid var(--border);border-radius:14px;background:var(--bg);color:var(--text-secondary);font-size:.8rem;font-weight:600;line-height:1;cursor:pointer;font-variant-numeric:tabular-nums}
 .rd-mid-btn svg{display:block;flex-shrink:0}
 /* 数の箱を数字の字形（大文字の高さから基準線まで）に切り詰め，上下の三角との間隔をそろえる．切り詰めの無いブラウザでは行の箱の下寄りに字形が来るため 1px 上げる（2026-12-09 のユーザーの指示） */
-.rd-mid-n{display:block;margin:1.5px 0}
+.rd-mid-n{display:block;margin:2px 0}
 @supports (text-box:trim-both cap alphabetic){.rd-mid-n{text-box:trim-both cap alphabetic}}
 @supports not (text-box:trim-both cap alphabetic){.rd-mid-n{position:relative;top:-1px;margin:0}}
 .rd-mid-btn[aria-expanded="true"]{color:var(--primary);border-color:var(--primary)}
