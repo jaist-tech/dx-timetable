@@ -242,9 +242,11 @@
 .rd-sub-wait{color:#E65100}
 [data-theme="dark"] .rd-sub-wait{color:#FFB74D}
 .rd-sub-alt .rt-alt-btn{margin-top:2px}
-/* 今の位置の印（時刻表からの推定．route-detail.js の placeNow）．点と線の中心に置き，10 秒ごとの移動は滑らかにする．
+/* 今の位置の印（時刻表からの推定．route-detail.js の placeNow．下向きの三角）．点と線の中心に置き，10 秒ごとの移動は滑らかにする．
    便をずらす欄（z-index 2）の下に隠れ，停留所の点（z-index 1．先に並ぶ）の上に重なる */
-.rd-now{position:absolute;left:calc(var(--rd-x0) + 15px);top:0;width:14px;height:14px;margin:-7px 0 0 -7px;box-sizing:border-box;border-radius:50%;background:var(--primary);color:var(--on-primary);border:2px solid var(--card);box-shadow:0 0 0 4px color-mix(in srgb,var(--primary) 28%,transparent);z-index:1;pointer-events:none;transition:top .8s linear}
+.rd-now{position:absolute;left:calc(var(--rd-x0) + 15px);top:0;width:18px;height:16px;margin:-8px 0 0 -9px;z-index:1;pointer-events:none;transition:top .8s linear}
+/* 下向きの三角（進む向き）．縁はカードの色で線路・点と重なっても形が分かるようにする */
+.rd-now svg{display:block;fill:var(--primary);stroke:var(--card);stroke-width:2.2;stroke-linejoin:round;paint-order:stroke}
 .rd-now[hidden]{display:none}
 .rd-mid{padding-bottom:14px}
 /* 途中の停留所の数のボタンは時刻の列（幅 --rd-tw）に置き，△・数・▽を縦に並べて列の中央にそろえる（2026-12-09 のユーザーの指示）．

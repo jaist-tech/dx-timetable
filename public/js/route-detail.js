@@ -116,7 +116,8 @@
       }
       if (n.line) h += '</div>';
     }
-    h += `<span class="rd-now" hidden role="img" aria-label="${esc(t('route.nowPos'))}" title="${esc(t('route.nowPos'))}"></span></div>`;
+    // 今の位置の印は下向きの三角（進む向きが分かるように．2026-12-09 のユーザーの指示）
+    h += `<span class="rd-now" hidden role="img" aria-label="${esc(t('route.nowPos'))}" title="${esc(t('route.nowPos'))}"><svg viewBox="0 0 18 16" width="18" height="16" aria-hidden="true"><path d="M2 2.5H16L9 14Z"/></svg></span></div>`;
     // 時刻の並びの下の待ち・乗車・徒歩の合計と「徒歩なしの最良より n 分速い」は出さない（2026-12-09 のユーザーの指示）
     return h;
   }
