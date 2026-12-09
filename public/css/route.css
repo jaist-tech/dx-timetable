@@ -247,9 +247,11 @@
 .rd-now{position:absolute;left:calc(var(--rd-x0) + 15px);top:0;width:14px;height:14px;margin:-7px 0 0 -7px;box-sizing:border-box;border-radius:50%;background:var(--primary);color:var(--on-primary);border:2px solid var(--card);box-shadow:0 0 0 4px color-mix(in srgb,var(--primary) 28%,transparent);z-index:1;pointer-events:none;transition:top .8s linear}
 .rd-now[hidden]{display:none}
 .rd-mid{padding-bottom:14px}
-.rd-mid-btn{display:inline-flex;align-items:center;gap:4px;background:var(--bg);border:1px solid var(--border);border-radius:12px;padding:3px 12px 3px 9px;font-size:.8rem;color:var(--text-secondary);cursor:pointer}
-.rd-mid-btn svg{transition:transform .15s;position:relative;top:var(--lift)}
-.rd-mid-btn[aria-expanded="true"] svg{transform:rotate(90deg)}
+/* 途中の停留所の数のボタンは時刻の列（幅 --rd-tw）に置き，△・数・▽を縦に並べて列の中央にそろえる（2026-12-09 のユーザーの指示）．
+   時刻の文字（右寄せ）は列の幅とほぼ同じ幅のため，中心の差は 1px 未満 */
+.rd-mid-btn{display:flex;flex-direction:column;align-items:center;gap:1px;width:var(--rd-tw);margin-left:calc(-1 * (var(--rd-x0) + 36px));padding:2px 0;background:none;border:none;font-size:.8rem;line-height:1.2;color:var(--text-secondary);cursor:pointer;font-variant-numeric:tabular-nums}
+.rd-mid-btn svg{display:block;flex-shrink:0}
+.rd-mid-btn[aria-expanded="true"]{color:var(--primary)}
 .rd-mid-list{padding-top:6px}
 .rd-mid-stop{position:relative;display:flex;justify-content:space-between;gap:8px;font-size:.85rem;color:var(--text-secondary);padding:4px 0}
 .rd-mid-time{position:absolute;left:calc(-1 * (var(--rd-x0) + 36px));top:4px;width:var(--rd-tw);text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
