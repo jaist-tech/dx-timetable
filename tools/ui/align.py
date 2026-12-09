@@ -66,7 +66,7 @@ DETAIL = [
     ('時刻の並びの記号', '.rd-node .rd-node-name', ['.rd-node-text', '.si-set'], 'same'),
     ('時刻の並びの時刻', '.rd-node .rd-node-head', ['.rd-node-text', '.rd-node-time'], 'baseline'),
     ('待ちの後に乗る時刻', '.rd-sub-route:has(>.rd-dep-time)', ['TEXT', '.rd-dep-time'], 'baseline'),
-    ('途中の停留所のボタン', '.rd-mid-btn', ['span', 'svg'], 'same'),
+    # 途中の停留所のボタン（時刻の列の △・数・▽ の縦並び．2026-12-09）は縦に並ぶため，左右の中央は flows.py の check_now_marker で測る
     ('途中の停留所の点', '.rd-mid', ['.rd-mid-stop:first-child .rd-mid-name', '.rd-mid-stop:first-child .rd-mid-dot'], 'same'),
     ('便をずらすのボタン', '.rt-detail .rt-alt-btn', ['svg', 'TEXT'], 'center'),
     ('ずらす時間の行', '.rt-shift', ['.rt-shift-label', '.rt-shift-val', '.rt-shift-btn svg'], 'center'),

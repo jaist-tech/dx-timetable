@@ -62,7 +62,9 @@
   // 停留所ごとに点を置き，点の間の線を区間の種類で描き分ける（電車は線路，バスは道路，徒歩は点線．同じ停留所での待ちは点 1 つで線を引かない）．
   // 停留所の名前の横には駅・バス停・施設などの記号（stop-icons.js）を付ける．
   // 途中の停留所は「途中 n 駅」のボタンで開く．乗換の停留所から乗る行には「後の便」のボタンを置く．
-  const CHEV_SVG = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
+  // 途中の停留所の数の上下の三角（△・▽．字体によらず同じ形にするため記号で描く）
+  const TRI_UP = '<svg class="rd-tri" viewBox="0 0 12 10" width="11" height="9" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="M6 1.2L10.8 8.8H1.2Z"/></svg>';
+  const TRI_DOWN = '<svg class="rd-tri" viewBox="0 0 12 10" width="11" height="9" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="M6 8.8L10.8 1.2H1.2Z"/></svg>';
   // 出発地・目的地（座標）の記号: 現在地，名前の付いた地点（JAIST MAP の施設など），名前の無い座標
   function endKind(side) {
     const v = state[side];
@@ -107,7 +109,9 @@
       if (n.mid) {
         const mids = n.mid.stops.slice(1, -1);
         const label = t(n.mid.kind === 'train' ? 'route.midTrain' : 'route.midBus', { n: mids.length });
-        h += `<div class="rd-mid"><button type="button" class="rd-mid-btn" aria-expanded="false">${CHEV_SVG}<span>${esc(label)}</span></button>`
+        // 途中の停留所の数は時刻の列に「△ 数 ▽」と縦に並べる（2026-12-09 のユーザーの指示．それまでは名前の列の「> 途中n停留所」のボタン）．
+        // 押すと開閉し，読み上げと tooltip は「途中n停留所」
+        h += `<div class="rd-mid"><button type="button" class="rd-mid-btn" aria-expanded="false" aria-label="${esc(label)}" title="${esc(label)}">${TRI_UP}<span class="rd-mid-n">${mids.length}</span>${TRI_DOWN}</button>`
           + `<div class="rd-mid-list" hidden>${mids.map(s => `<div class="rd-mid-stop" data-t="${s.time}"><span class="rd-mid-dot"></span><span class="rd-mid-name">${esc(tStop(s.name))}</span><span class="rd-mid-time">${f(s.time)}</span></div>`).join('')}</div></div>`;
       }
       if (n.line) h += '</div>';

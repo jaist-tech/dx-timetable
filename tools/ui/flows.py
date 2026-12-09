@@ -17,7 +17,8 @@
 11. 「便をずらす」の欄は 3 本を出し，ずらす時間を 1 時間にすると出る便が変わり，選んだ経路は再読み込みしても同じ．
 12. 見出しのカードの地図のボタンでポップアップの地図を開くと，出発地・目的地のピンと，今日の経路では今の位置（推定）の記号と，地図の右下に重ねた今の位置のボタンを出し，再生のバーは無い．
 13. 時刻の並びは同じ停留所の点を 2 つ続けず（電車とバスの乗換は駅とバス停の記号の違う 2 点），乗換の待ちの後に乗る時刻を路線名の行に出す．
-14. 詳細ページの今の位置の印は出発前は出さず，乗っている間は前後の点の間を時計に合わせて下へ動き，到着後は消える．
+14. 途中の停留所のボタンは時刻の列の中央に △・数・▽ を縦に並べる．
+    詳細ページの今の位置の印は出発前は出さず，乗っている間は前後の点の間を時計に合わせて下へ動き，到着後は消える．
 15. 停留所名だけの検索では歩行者の経路網（walkgraph.json）を読まず，座標の地点の検索では 1 回だけ読む．
     地図の徒歩の線は道路に沿った折れ線（3 点以上）になる．
 
@@ -319,6 +320,16 @@ async def check_now_marker(br, pw, base):
     state = "() => { const tl = document.querySelector('.rd-tl'), mk = tl.querySelector('.rd-now'), top = tl.getBoundingClientRect().top; return { shown: !mk.hidden, y: parseFloat(mk.style.top), nodes: [...tl.querySelectorAll('.rd-node')].map(n => { const r = n.querySelector('.rd-dot').getBoundingClientRect(); return [+n.dataset.t, n.dataset.dep ? +n.dataset.dep : null, r.top + r.height / 2 - top]; }) }; }"
     s0 = await p.evaluate(state)
     nodes = s0['nodes']
+    # 途中の停留所のボタンは時刻の列に △・数・▽ を上から縦に並べ，左右の中央を時刻の列の中央にそろえる（2026-12-09 のユーザーの指示）
+    mb = await p.evaluate("""() => [...document.querySelectorAll('.rd-mid-btn')].map(b => {
+      const col = b.closest('.rd-tl').querySelector('.rd-node-time').getBoundingClientRect(), k = [...b.children].map(e => e.getBoundingClientRect());
+      return { kids: [...b.children].map(e => e.tagName.toLowerCase() + (e.textContent || '')), cx: k.map(r => r.left + r.width / 2), top: k.map(r => r.top), col: col.left + col.width / 2, label: b.getAttribute('aria-label') }; })""")
+    for b in mb:
+        if not (len(b['kids']) == 3 and b['kids'][0] == b['kids'][2] == 'svg' and re.fullmatch(r'span\d+', b['kids'][1])
+                and b['top'][0] < b['top'][1] < b['top'][2] and max(abs(x - b['col']) for x in b['cx']) < 1.0 and re.fullmatch(r'途中\d+(駅|停留所)', b['label'] or '')):
+            bad.append(f'途中の停留所のボタン: {b}')
+    if not mb:
+        bad.append('途中の停留所のボタンが無い')
     if s0['shown'] and nodes[0][0] > 7 * 60 + 55:
         bad.append('出発前に今の位置の印が出る')
     now = 7 * 60 + 55
