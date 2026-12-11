@@ -1,5 +1,5 @@
 {
- "_about": "変更履歴（about-changelog.html が表示する）．新しい順．kind は app（アプリの機能）か timetable（時刻表の追加）．date は本番（main）に入った日（日本時間）．timetable の files は manifest のファイル（regular/ か special/ から）で，tools/check_changelog.py が manifest の全ファイルがどこかの項目に載っているかを確かめる．文は利用者向けに人が書き，git の記録から作らない．",
+ "_about": "変更履歴（about-changelog.html が表示する）．新しい順．kind は app（アプリの機能）か timetable（時刻表の追加）．date は本番（main）に入った日（日本時間）．timetable の files は manifest のファイル（regular/ か special/ から）で，tools/changelog/changelog.py が manifest の全ファイルがどこかの項目に載っているかを確認する．文は利用者向けに人が書き，git の記録から作らない．",
  "entries": [
   {
    "date": "2026-12-12",
