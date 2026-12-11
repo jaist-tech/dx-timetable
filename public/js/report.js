@@ -2,7 +2,7 @@
 // フォームは tools/report-form/create_form.gs で作った（2026-12-12 に時刻表の誤りの報告から，目的を選ぶ連絡のフォームにした）．REPORT_FORM_ENTRY は tools/report-form/sync_form.py --write が公開中のフォームから書く．
 // URL を変えないため，フォームは作り直さずに create_form.gs の updateContactForm で更新する（2026-12-12）
 var REPORT_FORM_URL = 'https://docs.google.com/forms/d/e/1FAIpQLSfEH0zKMwIKdEXWUmfsYThBZuKBN9gPLoV0zDon8sVKL78L-A/viewform';
-var REPORT_FORM_ENTRY = { route: 'entry.77689200', date: 'entry.1276988168', data: 'entry.22426830' };
+var REPORT_FORM_ENTRY = { purpose: 'entry.298711717', url: 'entry.1515415373', route: 'entry.77689200', date: 'entry.1276988168', data: 'entry.22426830' };
 
 // 今日の日付（YYYY-MM-DD）．デバッグ用の日時の指定があればそれを使う
 function reportToday() {
