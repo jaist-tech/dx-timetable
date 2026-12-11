@@ -432,8 +432,8 @@ function updateMeta() {
     metaHtml += '<a href="' + entry.sourceUrl + '" target="_blank" rel="noopener">' + t('timetable.sourceLink') + '</a>';
   }
   if (entry && typeof reportFormUrl === 'function') {
-    // 連絡のフォームを，目的「時刻表の誤り」とこのページの URL を入れて開く（路線・日付・データの項目は 2026-12-12 に除いた）
-    var url = reportFormUrl({ purpose: '時刻表の誤り', url: location.href });
+    // 連絡のフォームを，目的に「時刻表の誤り」を選んだ状態で開く（路線・日付・データ・URL の項目は 2026-12-12 に除いた）
+    var url = reportFormUrl({ purpose: '時刻表の誤り' });
     if (metaHtml) metaHtml += ' ';
     metaHtml += '<a href="' + url + '" target="_blank" rel="noopener">' + t('timetable.reportLink') + '</a>';
   }

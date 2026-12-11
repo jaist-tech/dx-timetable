@@ -4,7 +4,7 @@
     python3 tools/report-form/sync_form.py --write  # report.js に書き込む
 
 フォームの回答のページ（ログイン不要）に埋め込まれた項目の一覧（FB_PUBLIC_LOAD_DATA_）を読む．
-Apps Script の実行ログを貼る手間をなくすため．あわせて，目的の選択肢，1 ページ目が目的だけか，URL の項目の置き場所，
+Apps Script の実行ログを貼る手間をなくすため．あわせて，目的の選択肢，1 ページ目が目的だけか，ページの並び，
 除いた項目が残っていないかを検査し，違えば終了コード 1 を返す．
 """
 import argparse
@@ -20,8 +20,8 @@ from test_form import ROOT, REMOVED  # noqa: E402
 REPORT_JS = os.path.join(ROOT, "public", "js", "report.js")
 GS = os.path.join(ROOT, "tools", "report-form", "create_form.gs")
 TYPE_CHOICE = 2  # FB_PUBLIC_LOAD_DATA_ の項目の種類（2 ラジオボタン）
-# 事前入力する項目（report.js の REPORT_FORM_ENTRY の名前: フォームの題の候補）．目的と URL は 2026-12-12 の連絡のフォームで加えた
-TITLES = {"purpose": ["目的"], "url": ["開いていたページの URL"]}
+# 事前入力する項目（report.js の REPORT_FORM_ENTRY の名前: フォームの題の候補）．2026-12-12 から目的だけ
+TITLES = {"purpose": ["目的"]}
 
 
 TYPE_PAGE = 8  # ページ区切り
@@ -70,7 +70,7 @@ def main():
     url = re.search(r"REPORT_FORM_URL = '([^']+)'", js).group(1)
     raw = form_data(url)
     items = form_items(raw)
-    # 1 ページ目は目的だけ．URL の項目は時刻表の誤りのページにだけ置く（2026-12-12 のユーザーの指示）
+    # 1 ページ目は目的だけ（2026-12-12 のユーザーの指示）
     pg = pages(raw)
     if pg[""] != ["目的"]:
         problems_first = [f"1 ページ目に目的のほかの項目がある: {pg['']}（Apps Script の updateContactForm を実行する）"]
@@ -82,9 +82,6 @@ def main():
     want_pages = ["", "時刻表の誤り", "バグ報告", "ご要望", "ご意見・ご感想", "その他"]
     if list(pg) != want_pages:
         problems_first.append(f"ページの並びが {want_pages} でない: {list(pg)}（Apps Script の updateContactForm を実行する）")
-    url_pages = sorted(t for t, its in pg.items() for i in its if "URL" in i)
-    if url_pages != ["時刻表の誤り"]:
-        problems_first.append(f"URL の項目のあるページが時刻表の誤りだけでない: {url_pages}")
 
     entries, problems = {}, problems_first
     for key, titles in TITLES.items():

@@ -2,8 +2,8 @@
 
     python3 -m unittest discover -s tools/report-form -p 'test_*.py'
 
-時刻表一覧の「誤りを報告」は，目的と開いていたページの URL をフォームに事前入力する．
-路線・時刻表の日付・正しい情報の根拠・データの項目は 2026-12-12 のユーザーの指示で除いた．
+時刻表一覧の「誤りを報告」は，目的（時刻表の誤り）だけをフォームに事前入力する．
+路線・時刻表の日付・正しい情報の根拠・データ・URL の項目は 2026-12-12 のユーザーの指示で除いた．
 """
 import os
 import re
@@ -41,7 +41,6 @@ class FormHelp(unittest.TestCase):
 
     def test_link_names_exist_on_screen(self):
         c = gs_consts()
-        self.assertIn("「誤りを報告」", c["URL_HELP"])
         ja = i18n_ja_values()
         for name, text in c.items():
             self.assertNotIn("アプリから開いた", text, name)
@@ -78,12 +77,12 @@ class Removed(unittest.TestCase):
     """除いた項目は，フォームを作る処理にもアプリの事前入力にも残さない"""
 
     def test_removed_items_are_not_built_or_prefilled(self):
-        self.assertEqual(REMOVED, ["路線", "時刻表の日付", "表示していた日付", "正しい情報の根拠", "データ", "バグのあったページの URL"])
+        self.assertEqual(REMOVED, ["路線", "時刻表の日付", "表示していた日付", "正しい情報の根拠", "データ", "開いていたページの URL", "バグのあったページの URL"])
         gs = read("tools/report-form/create_form.gs")
         for t in REMOVED:
             self.assertNotIn(f"ensure_(form, '{t}'", gs)
         js = read("public/js/report.js")
-        self.assertRegex(js, r"var REPORT_FORM_ENTRY = \{ purpose: 'entry\.\d+', url: 'entry\.\d+' \};")
+        self.assertRegex(js, r"var REPORT_FORM_ENTRY = \{ purpose: 'entry\.\d+' \};")
 
 
 if __name__ == "__main__":
