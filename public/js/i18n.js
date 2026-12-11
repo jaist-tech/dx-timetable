@@ -124,7 +124,7 @@ const TRANSLATIONS = {
     // About page
     'about.title': 'このサービスについて - JAISTのりかえ',
     'about.appName': 'JAISTのりかえ',
-    'about.appVersion': '2026年6月版ダイヤ準拠',
+    'about.lastUpdated': '最終更新 ${d}',   // d は変更履歴（data/changelog.json）の最新の日付
     'about.aboutHeading': 'このサービスについて',
     'about.aboutText': 'JAISTと周辺地域を結ぶ交通手段の時刻表・乗換案内サービスです。以下の路線に対応しています。',
     'about.route.shuttle': 'JAISTシャトルバス',
@@ -345,7 +345,7 @@ const TRANSLATIONS = {
     // About page
     'about.title': 'About - JAIST Norikae',
     'about.appName': 'JAIST Norikae',
-    'about.appVersion': 'Based on June 2026 timetable',
+    'about.lastUpdated': 'Last updated ${d}',
     'about.aboutHeading': 'About This Service',
     'about.aboutText': 'A timetable and transfer guide app for transportation connecting JAIST and surrounding areas. The following lines are supported:',
     'about.route.shuttle': 'JAIST Shuttle Bus',

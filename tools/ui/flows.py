@@ -826,7 +826,7 @@ ABOUT_LINKS = [('about-disclaimer.html', '免責事項'), ('about-data.html', '�
 
 async def check_about_pages(br, pw, base):
     """このサービスについての並びと，連絡の下の見出しの無い一覧から開く 4 つのページ（2026-12-12 のユーザーの指示）．
-    変更履歴は日付ごとに並び，英語に切り替えると種類の名前も変わる．歩くだけの候補の距離は「約 n m」だけを示す"""
+    変更履歴は日付ごとに並び，英語に切り替えると種類の名前も変わる．上部の最終更新は変更履歴の最新の日付．歩くだけの候補の距離は「約 n m」だけを示す"""
     bad = []
     c, p = await page(br, pw)
     errs = []
@@ -840,6 +840,10 @@ async def check_about_pages(br, pw, base):
                      items: [...n.querySelectorAll('a')].map(a => [a.getAttribute('href'), a.textContent.trim()]) } : null }""")
     if not links or links['prev'] != '連絡' or links['title'] or [tuple(x) for x in links['items']] != ABOUT_LINKS:
         bad.append(f'連絡の下の一覧 {links}')
+    await p.wait_for_function("/^最終更新 \\d{4}\\/\\d\\d\\/\\d\\d$/.test(document.getElementById('last-updated').textContent)", timeout=10000)
+    newest = await p.evaluate("fetch('data/changelog.json').then(r => r.json()).then(d => d.entries[0].date)")
+    if await p.locator('#last-updated').text_content() != '最終更新 ' + newest.replace('-', '/'):
+        bad.append('最終更新の日付が変更履歴の最新の日付と違う')
     first = await p.locator('.content > .card').first.inner_text()
     if '使い方ガイドを表示する' not in first or 'のみバス' not in first:
         bad.append('このサービスについての欄に使い方ガイドのリンクかのみバスが無い')

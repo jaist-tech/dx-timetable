@@ -14,6 +14,12 @@
    "en": "Added this changelog page."
   },
   {
+   "date": "2026-12-12",
+   "kind": "app",
+   "ja": "このサービスについての上部に，最終更新の日付を表示するようにしました．",
+   "en": "The About page now shows the date of the last update."
+  },
+  {
    "date": "2026-12-10",
    "kind": "app",
    "ja": "経路検索（試験公開）を追加しました．のみバスを含む全路線から，停留所や地点の間の経路を運賃・乗換の回数とともに探せます．",

@@ -60,7 +60,8 @@
 
 <div class="content">
   <div class="app-name" data-i18n="about.appName">JAISTのりかえ</div>
-  <div class="app-version" data-i18n="about.appVersion">2026年6月版ダイヤ準拠</div>
+  <!-- 最終更新の日付は変更履歴の最新の項目の日付（下の script．以前の「2026年6月版ダイヤ準拠」は更新されず古くなっていた．2026-12-12） -->
+  <div class="app-version" id="last-updated">&nbsp;</div>
 
   <div class="card">
     <h2 data-i18n="about.aboutHeading">このサービスについて</h2>
@@ -127,6 +128,13 @@
 <script src="js/about-page.js"></script>
 <script>
 document.getElementById('report-link').href = reportFormUrl({ date: reportToday() });
+var LAST_UPDATED = null;
+function renderPage() {
+  if (LAST_UPDATED) document.getElementById('last-updated').textContent = t('about.lastUpdated', { d: LAST_UPDATED.replace(/-/g, '/') });
+}
+fetch('data/changelog.json').then(function(r) { return r.json(); })
+  .then(function(d) { LAST_UPDATED = d.entries[0].date; renderPage(); })
+  .catch(function() {});   // 読めなければ空のまま（行の高さは &nbsp; で保つ）
 </script>
 </body>
 </html>
