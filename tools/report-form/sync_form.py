@@ -4,8 +4,8 @@
     python3 tools/report-form/sync_form.py --write  # report.js に書き込む
 
 フォームの回答のページ（ログイン不要）に埋め込まれた項目の一覧（FB_PUBLIC_LOAD_DATA_）を読む．
-Apps Script の実行ログを貼る手間をなくすため．あわせて，路線が選択式で時刻表一覧の路線を全て含むか，
-日付がカレンダー（日付の項目）かを検査し，違えば終了コード 1 を返す．
+Apps Script の実行ログを貼る手間をなくすため．あわせて，目的の選択肢，1 ページ目が目的だけか，URL の項目の置き場所，
+除いた項目が残っていないかを検査し，違えば終了コード 1 を返す．
 """
 import argparse
 import json
@@ -15,14 +15,13 @@ import sys
 import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from test_routes import ROOT, timetable_routes  # noqa: E402
+from test_form import ROOT, REMOVED  # noqa: E402
 
 REPORT_JS = os.path.join(ROOT, "public", "js", "report.js")
 GS = os.path.join(ROOT, "tools", "report-form", "create_form.gs")
-TYPE_CHOICE, TYPE_LIST, TYPE_DATE = 2, 3, 9  # FB_PUBLIC_LOAD_DATA_ の項目の種類（2 ラジオボタン，3 プルダウン，9 日付）
+TYPE_CHOICE = 2  # FB_PUBLIC_LOAD_DATA_ の項目の種類（2 ラジオボタン）
 # 事前入力する項目（report.js の REPORT_FORM_ENTRY の名前: フォームの題の候補）．目的と URL は 2026-12-12 の連絡のフォームで加えた
-TITLES = {"purpose": ["目的"], "url": ["開いていたページの URL"], "route": ["路線"],
-          "date": ["時刻表の日付", "表示していた日付"], "data": ["データ"]}
+TITLES = {"purpose": ["目的"], "url": ["開いていたページの URL"]}
 
 
 TYPE_PAGE = 8  # ページ区切り
@@ -77,6 +76,12 @@ def main():
         problems_first = [f"1 ページ目に目的のほかの項目がある: {pg['']}（Apps Script の updateContactForm を実行する）"]
     else:
         problems_first = []
+    left = [t for its in pg.values() for t in its if t in REMOVED]
+    if left:
+        problems_first.append(f"除いたはずの項目が残っている: {left}（Apps Script の updateContactForm を実行する）")
+    want_pages = ["", "時刻表の誤り", "バグ報告", "ご要望", "ご意見・ご感想", "その他"]
+    if list(pg) != want_pages:
+        problems_first.append(f"ページの並びが {want_pages} でない: {list(pg)}（Apps Script の updateContactForm を実行する）")
     url_pages = sorted(t for t, its in pg.items() for i in its if "URL" in i)
     if url_pages != ["バグ報告", "時刻表の誤り"]:
         problems_first.append(f"URL の項目のあるページが時刻表の誤りとバグ報告でない: {url_pages}")
@@ -90,18 +95,10 @@ def main():
         kind, entry, choices = items[title]
         entries[key] = f"entry.{entry}"
         print(f"{key}: {title} → entry.{entry}（種類 {kind}）")
-        if key == "route":
-            missing = [r for r in timetable_routes() if r not in choices]
-            if kind != TYPE_LIST:
-                problems.append("路線が選択式でない（Apps Script の updateContactForm を実行する）")
-            elif missing:
-                problems.append(f"路線の選択肢に無い路線: {missing}（ROUTES に追加して updateContactForm を実行する）")
         if key == "purpose":
             want = re.findall(r"'([^']+)'", re.search(r"const PURPOSES = \[(.*?)\];", open(GS, encoding="utf-8").read(), re.S).group(1))
             if kind != TYPE_CHOICE or choices != want:
                 problems.append(f"目的の選択肢が create_form.gs の PURPOSES と違う（{choices}．Apps Script の updateContactForm を実行する）")
-        if key == "date" and kind != TYPE_DATE:
-            problems.append("日付がカレンダーでない（Apps Script の updateContactForm を実行する）")
 
     if len(entries) == len(TITLES):
         line = "var REPORT_FORM_ENTRY = { " + ", ".join(f"{k}: '{v}'" for k, v in entries.items()) + " };"

@@ -127,7 +127,7 @@
 <script src="js/report.js"></script>
 <script src="js/about-page.js"></script>
 <script>
-document.getElementById('report-link').href = reportFormUrl({ date: reportToday() });
+document.getElementById('report-link').href = reportFormUrl({});
 var LAST_UPDATED = null;
 function renderPage() {
   if (LAST_UPDATED) document.getElementById('last-updated').textContent = t('about.lastUpdated', { d: LAST_UPDATED.replace(/-/g, '/') });

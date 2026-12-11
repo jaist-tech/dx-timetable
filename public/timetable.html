@@ -432,16 +432,8 @@ function updateMeta() {
     metaHtml += '<a href="' + entry.sourceUrl + '" target="_blank" rel="noopener">' + t('timetable.sourceLink') + '</a>';
   }
   if (entry && typeof reportFormUrl === 'function') {
-    // 時刻表の誤りの報告．路線・今日の日付・表示中のデータのファイル名（曜日の別）をフォームに入れる
-    // 路線はフォームの選択肢（tools/report-form/create_form.gs の ROUTES）と同じ日本語名にする
-    var sp = getCurrentSpecialEntries().find(function(e) { return e.schedule_key === currentDay; });
-    var url = reportFormUrl({
-      purpose: '時刻表の誤り',
-      url: location.href,
-      route: TRANSLATIONS.ja[entry.i18nKey],
-      date: todayStr(),
-      data: (sp ? data._file + ' / ' + sp.file : data._file) + '（' + dayLabel(currentDay) + '）',
-    });
+    // 連絡のフォームを，目的「時刻表の誤り」とこのページの URL を入れて開く（路線・日付・データの項目は 2026-12-12 に除いた）
+    var url = reportFormUrl({ purpose: '時刻表の誤り', url: location.href });
     if (metaHtml) metaHtml += ' ';
     metaHtml += '<a href="' + url + '" target="_blank" rel="noopener">' + t('timetable.reportLink') + '</a>';
   }

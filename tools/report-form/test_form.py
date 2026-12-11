@@ -1,9 +1,9 @@
-"""連絡のフォームの試験（路線の選択肢が時刻表一覧の路線を全て含むか，説明のリンク名，目的の選択肢）
+"""連絡のフォーム（create_form.gs）の試験（説明のリンク名，目的の選択肢，除いた項目）
 
     python3 -m unittest discover -s tools/report-form -p 'test_*.py'
 
-時刻表一覧の「誤りを報告」は路線の日本語名をフォームに事前入力する．選択肢に無い名前は選ばれないため，
-路線を追加したら create_form.gs の ROUTES にも追加し，updateContactForm を実行する．
+時刻表一覧の「誤りを報告」は，目的と開いていたページの URL をフォームに事前入力する．
+路線・時刻表の日付・正しい情報の根拠・データの項目は 2026-12-12 のユーザーの指示で除いた．
 """
 import os
 import re
@@ -17,30 +17,6 @@ def read(rel):
         return f.read()
 
 
-def form_routes():
-    block = re.search(r"const ROUTES = \[(.*?)\];", read("tools/report-form/create_form.gs"), re.S).group(1)
-    return re.findall(r"'([^']+)'", block)
-
-
-def timetable_routes():
-    """timetable.html の JSON_FILES の i18nKey を，i18n.js の日本語の表で名前にする"""
-    keys = re.findall(r"i18nKey: '([^']+)'", read("public/timetable.html"))
-    i18n = read("public/js/i18n.js")
-    ja = i18n[i18n.index("  ja: {"):i18n.index("  en: {")]
-    names = dict(re.findall(r"'([^']+)':\s*'([^']*)'", ja))
-    return [names[k] for k in keys]
-
-
-class FormRoutes(unittest.TestCase):
-    def test_all_timetable_routes_are_choices(self):
-        routes = timetable_routes()
-        self.assertGreater(len(routes), 10)
-        self.assertEqual([r for r in routes if r not in form_routes()], [])
-
-    def test_choices_are_unique(self):
-        self.assertEqual(len(form_routes()), len(set(form_routes())))
-
-
 def gs_consts():
     """create_form.gs の文字の定数（'…' か，'…' を + でつないだもの・配列を join したもの）を {名前: 文字} で返す"""
     gs = read("tools/report-form/create_form.gs")
@@ -50,6 +26,9 @@ def gs_consts():
         if parts and not body.lstrip().startswith("FormApp"):
             out[name] = ("\n" if ".join(" in body else "").join(parts)
     return out
+
+
+REMOVED = re.findall(r"'([^']+)'", re.search(r"const REMOVED_TITLES = \[(.*?)\];", read("tools/report-form/create_form.gs"), re.S).group(1))
 
 
 def i18n_ja_values():
@@ -62,8 +41,7 @@ class FormHelp(unittest.TestCase):
 
     def test_link_names_exist_on_screen(self):
         c = gs_consts()
-        self.assertIn("「誤りを報告」", c["ROUTE_HELP"])
-        self.assertIn("「誤りを報告」", c["DATA_HELP"])
+        self.assertIn("「誤りを報告」", c["URL_HELP"])
         ja = i18n_ja_values()
         for name, text in c.items():
             self.assertNotIn("アプリから開いた", text, name)
@@ -81,6 +59,31 @@ class Purposes(unittest.TestCase):
         used = re.findall(r"purpose: '([^']+)'", read("public/timetable.html"))
         self.assertTrue(used)
         self.assertEqual([u for u in used if u not in purposes], [])
+
+
+class Pages(unittest.TestCase):
+    """目的ごとに別のページへ分岐する（ご要望・ご意見・ご感想・その他も別々．2026-12-12 のユーザーの指示）"""
+
+    def test_each_purpose_has_its_own_page(self):
+        gs = read("tools/report-form/create_form.gs")
+        nav = re.findall(r"purpose\.createChoice\(PURPOSES\[(\d)\], (\w+)\)", gs)
+        self.assertEqual([int(i) for i, _ in nav], [0, 1, 2, 3, 4])
+        self.assertEqual(len({p for _, p in nav}), 5, nav)
+        c = gs_consts()
+        notes = [c[k] for k in ("REQUEST_NOTE", "OPINION_NOTE", "OTHER_NOTE")]
+        self.assertEqual(len(set(notes)), 3)
+
+
+class Removed(unittest.TestCase):
+    """除いた項目は，フォームを作る処理にもアプリの事前入力にも残さない"""
+
+    def test_removed_items_are_not_built_or_prefilled(self):
+        self.assertEqual(REMOVED, ["路線", "時刻表の日付", "表示していた日付", "正しい情報の根拠", "データ"])
+        gs = read("tools/report-form/create_form.gs")
+        for t in REMOVED:
+            self.assertNotIn(f"ensure_(form, '{t}'", gs)
+        js = read("public/js/report.js")
+        self.assertRegex(js, r"var REPORT_FORM_ENTRY = \{ purpose: 'entry\.\d+', url: 'entry\.\d+' \};")
 
 
 if __name__ == "__main__":
