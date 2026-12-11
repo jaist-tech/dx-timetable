@@ -185,9 +185,10 @@
     const arriveAt = mode === 'arrive' && tm ? tm : null;
     lastState = listState();
     // 歩くだけ（上限の分以内なら一覧の先頭に表示する．時間のかかる経路に添えていた「歩く方が早い」は 2026-12-08 に除いた）
+    // 距離は「約 n m」だけを示す．道のりと直線距離の近似の別，OSM の出典の表示は 2026-12-12 に除いた（出典はライセンスのページにある）
     const wo = Planner.walkOnly(net, { date, from, to, walk: o.walk, walkOnlyMaxMin: +$('rt-walkonly').value });
     const woCard = wo ? '<div class="card rt-walkonly"><span class="rt-wo-title">' + esc(t('route.walkOnly', { n: wo.minutes })) + '</span><span class="rt-wo-sub">'
-      + esc(t('route.basis.' + wo.basis, { m: Math.round(wo.meters / 10) * 10 })) + '</span></div>' : '';
+      + esc(t('route.walkDist', { m: Math.round(wo.meters / 10) * 10 })) + '</span></div>' : '';
     // 徒歩 15 分以内に停留所が無い地点（JAIST MAP の遠いピンなど）は，候補の停留所を徒歩 30 分まで広げる（RouteCommon.plan）
     const pr = RouteCommon.plan(Planner, net, lastState, from, to, planMemo);
     const q = pr.q, r = pr.r, far = pr.far, hasCoord = pr.hasCoord;

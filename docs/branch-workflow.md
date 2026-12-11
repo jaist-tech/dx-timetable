@@ -33,3 +33,16 @@ main は GitHub Pages と Vercel に紐づくため，main へのマージ・pus
 - ユーザーがプレビューで確認して push し，GitHub で main への PR を作り，承認してマージする．
 - 手元の main が GitHub の main より古いと，古い起点でブランチが作られる．
 - 新しい main を起点に実行されるよう，ユーザーが main を手元に取り込んだ後に確認する．
+
+## 変更履歴
+
+「このサービスについて」の変更履歴のページ（`about-changelog.html`）は `public/data/changelog.json` を表示する．
+
+| 項目の種類 | 書く人・時 | 日付 |
+|---|---|---|
+| アプリ（`app`） | 機能のブランチを main に入れる人が，PR の前に利用者向けの文で書く | main に入った日（日本時間） |
+| 時刻表（`timetable`） | 時刻表の自動更新が，反映した区間と期間から決まった形の文で加える．手で追加した時刻表は `python3 tools/changelog/changelog.py --add-missing 日付` で加える | 反映を準備した日 |
+
+- 文は git の記録から作らず，利用者が読んで分かる形にする（2026-12-12 のユーザーの指示）．
+- `tools/ui/all.sh` の最後に `tools/changelog/changelog.py` が走り，manifest の時刻表のファイルが変更履歴に記載されていないと失敗する．
+- 機能のブランチの項目の日付は，main に入れる日に合わせて直す．

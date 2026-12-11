@@ -819,6 +819,61 @@ async def check_detail_errors(br, pw, base):
     await c.close()
     return [f'詳細ページのエラー: {e}' for e in errs]
 
+ABOUT_HEADS = ['このサービスについて', '時刻表一覧', '時刻表データの出典', '連絡', '経路検索（試験公開）', '開発']
+ABOUT_LINKS = [('about-disclaimer.html', '免責事項'), ('about-data.html', 'データと仕組みについて'),
+               ('about-license.html', 'ライセンス・帰属表示'), ('about-changelog.html', '変更履歴')]
+
+
+async def check_about_pages(br, pw, base):
+    """このサービスについての並びと，連絡の下の見出しの無い一覧から開く 4 つのページ（2026-12-12 のユーザーの指示）．
+    変更履歴は日付ごとに並び，英語に切り替えると種類の名前も変わる．上部の最終更新は変更履歴の最新の日付．歩くだけの候補の距離は「約 n m」だけを示す"""
+    bad = []
+    c, p = await page(br, pw)
+    errs = []
+    p.on('pageerror', lambda e: errs.append(str(e)))
+    await p.goto(base + 'about.html')
+    heads = await p.locator('.content > .card > h2').all_text_contents()
+    if heads != ABOUT_HEADS:
+        bad.append(f'このサービスについての見出しの並び {heads}')
+    links = await p.evaluate("""() => { const n = document.querySelector('nav.about-links');
+        return n ? { prev: n.previousElementSibling.querySelector('h2').textContent, title: !!n.querySelector('h2'),
+                     items: [...n.querySelectorAll('a')].map(a => [a.getAttribute('href'), a.textContent.trim()]) } : null }""")
+    if not links or links['prev'] != '連絡' or links['title'] or [tuple(x) for x in links['items']] != ABOUT_LINKS:
+        bad.append(f'連絡の下の一覧 {links}')
+    await p.wait_for_function("/^最終更新 \\d{4}\\/\\d\\d\\/\\d\\d$/.test(document.getElementById('last-updated').textContent)", timeout=10000)
+    newest = await p.evaluate("fetch('data/changelog.json').then(r => r.json()).then(d => d.entries[0].date)")
+    if await p.locator('#last-updated').text_content() != '最終更新 ' + newest.replace('-', '/'):
+        bad.append('最終更新の日付が変更履歴の最新の日付と違う')
+    first = await p.locator('.content > .card').first.inner_text()
+    if '使い方ガイドを表示する' not in first or 'のみバス' not in first:
+        bad.append('このサービスについての欄に使い方ガイドのリンクかのみバスが無い')
+    for href, name in ABOUT_LINKS:
+        await p.goto(base + 'about.html')
+        await p.click(f'nav.about-links a[href="{href}"]')
+        await p.wait_for_load_state()
+        h = await p.locator('.content h2').first.text_content()
+        back = await p.get_attribute('.back-btn', 'href')
+        if h != name or back != 'about.html' or not (await p.title()).startswith(name):
+            bad.append(f'{href}: 見出し {h}・戻り先 {back}・題 {await p.title()}')
+    await p.wait_for_selector('.cl-day', timeout=10000)
+    days = await p.locator('.cl-date').all_text_contents()
+    kinds = set(await p.locator('.cl-kind').all_text_contents())
+    if len(days) < 5 or days != sorted(days, reverse=True) or kinds != {'アプリ', '時刻表'}:
+        bad.append(f'変更履歴の日付 {days[:3]}… 種類 {kinds}')
+    await p.evaluate("setLang('en')")
+    kinds = set(await p.locator('.cl-kind').all_text_contents())
+    if kinds != {'App', 'Timetable'} or await p.title() != 'Changelog - JAIST Norikae':
+        bad.append(f'英語の変更履歴 {kinds} {await p.title()}')
+    await p.evaluate("setLang('ja')")
+    await p.goto(base + 'route.html?from=JAIST&to=' + urllib.parse.quote('先端大学'))
+    await p.wait_for_selector('.rt-walkonly', timeout=20000)
+    sub = await p.locator('.rt-walkonly .rt-wo-sub').text_content()
+    if not re.fullmatch(r'約 \d+ m', sub or ''):
+        bad.append(f'歩くだけの候補の距離の表示 {sub!r}')
+    await c.close()
+    return bad + [f'情報のページのエラー: {e}' for e in errs]
+
+
 async def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--exe', required=True)
@@ -836,7 +891,7 @@ async def main():
     handoffs = [make_handoff(c, i, ci) for ci, c in enumerate(CASES) for i in (0, 2, 4)]
     checks = [check_here_lang, check_url_and_back, check_fare_theme, check_loading_lang, check_midnight, check_swap, check_here_wait, check_meta,
               check_shift_and_map, check_now_marker, check_map_motion, check_walk_wait, check_two_times, check_walk_graph,
-              check_overlay_back, check_list_lang_and_reasons, check_detail_errors]
+              check_overlay_back, check_list_lang_and_reasons, check_detail_errors, check_about_pages]
     want = [w for w in a.only.split(',') if w]
     skip = [w for w in a.skip.split(',') if w]
     pick = (lambda f: (not want or any(w in f.__name__ for w in want)) and not any(w in f.__name__ for w in skip))

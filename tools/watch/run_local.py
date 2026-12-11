@@ -26,6 +26,7 @@ from datetime import datetime
 REMOTE = "git@github.com:jaist-tech/dx-timetable.git"  # push 先（クローンの pushurl にだけ設定．取得はしない）
 LOCAL_REPO = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 MORNING = os.path.expanduser("~/project/morning-paper")
+CHANGELOG = "public/data/changelog.json"  # 変更履歴．反映した時刻表の項目を tools/changelog/changelog.py が加える
 
 
 def sh(args, cwd, check=True, **kw):
@@ -114,7 +115,8 @@ def data_fingerprint(d, base, ref=None):
     else:
         names = sh(["git", "diff", "--name-only", base, ref, "--", "public/data"], cwd=d).stdout.split()
     h = hashlib.sha256()
-    for name in sorted(names):
+    # 変更履歴（changelog.json）は反映の日付を含み実行の日ごとに変わるため，同じ反映かの判定から除く（項目は manifest のファイルから決まる）
+    for name in sorted(n for n in names if n != CHANGELOG):
         r = sh(["git", "show", f"{ref or ''}:{name}"], cwd=d, check=False)
         body = _normalize(r.stdout) if r.returncode == 0 else "<deleted>"
         h.update(f"{name}\0{body}\0".encode())
@@ -223,7 +225,13 @@ def run(args):
     if not needs:
         return 0, ok, note
     fp = ""
+    cl_report = ""
     if changed:
+        # 変更履歴に，反映した時刻表の項目を加える（文は manifest の区間と期間から作る．公開の前にプレビューで確かめる）
+        tool = os.path.join(d, "tools", "changelog", "changelog.py")
+        if os.path.exists(tool):
+            c = sh([sys.executable, tool, "--add-missing", datetime.now().strftime("%Y-%m-%d")], cwd=d, check=False)
+            cl_report = "## 変更履歴\n" + (c.stdout if c.returncode == 0 else f"要手動: 変更履歴の項目を加えられなかった（終了コード {c.returncode}）\n{c.stderr[-500:]}")
         sh(["git", "add", "public/data", "tools/watch/state.json"], cwd=d)
         fp = data_fingerprint(d, args.base)
     flags = [f"nomi_bad={nomi_bad}", f"src_err={src_err}", "crashed=" + ",".join(x[0] for x in crashed)]
@@ -274,6 +282,7 @@ def run(args):
 ## 解析レポート
 {a.stdout}
 {nomi_report}
+{cl_report}
 {gate}"""
     if args.no_mail:
         print(body)

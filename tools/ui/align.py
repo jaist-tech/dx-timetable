@@ -36,7 +36,7 @@ HEADER = [
     ('見出し', 'header', ['.header-left svg', '#header-time', '#settings-dropdown-btn'], 'center'),
     ('見出しの日付と時刻', 'header .header-center', ['#header-time', '#header-date', '#header-dow'], 'baseline'),
 ]
-HEADER_PAGES = ['index.html', 'timetable.html', 'about.html']
+HEADER_PAGES = ['index.html', 'timetable.html', 'about.html', 'about-disclaimer.html', 'about-data.html', 'about-license.html', 'about-changelog.html']
 FORM = HEADER + [
     ('設定のボタン', '#settings-dropdown-btn', ['svg.settings-icon-lang', '.settings-sep', 'svg.settings-icon-sun'], 'center'),
     ('出発・到着の見出し', '.rt-flabel', ['ALL'], 'center'),

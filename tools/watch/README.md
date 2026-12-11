@@ -106,4 +106,5 @@ cron（月・木 09:00）→ run_local.py（手元のコード）: クローン�
 - 反映の内容が，起点の同じ既存の `auto/timetable-*` のブランチと同じときは，新しいブランチを作らずにそのブランチを案内する
 - 同じ内容かの判定では，見出しの日付・期限までの残り日数・公式ページ上の表記・JSON の `added_at` を除いて比較する（`test_run_local.py` で試験する）
 - 2026-11-26〜12-03 は判定に日付が入っていたため，同じ内容のブランチとメールが実行のたびに作られた（修正済み）
+- 反映した時刻表は，commit の前に変更履歴（`public/data/changelog.json`）へ項目として加える（`tools/changelog/changelog.py --add-missing`．文は区間と期間から作り，メールの「変更履歴」の節に出す）．変更履歴は実行の日付を含むため，同じ内容かの判定から除く
 - cron: `0 9 * * 1,4 ~/project/dx-timetable/tools/watch/run_local.sh`（ログ `~/project/tmp/dx-timetable-watch.log`）．2026-10-10 まで `run_local.sh` の cd が 1 階層多く一度も動いていなかった（修正済み）

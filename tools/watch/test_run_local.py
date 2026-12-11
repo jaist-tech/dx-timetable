@@ -73,6 +73,12 @@ class SameBranch(unittest.TestCase):
         fp = self.stage([1, 2], "2026-12-03T09:00:00")
         self.assertIsNone(run_local.same_branch(self.d, "main", fp))
 
+    def test_changelog_is_ignored(self):
+        # 変更履歴（changelog.json）は反映の日付を含むため，日の違う実行でも同じ反映と判定する
+        write(self.d, "public/data/changelog.json", {"entries": [{"date": "2026-12-03", "kind": "timetable"}]})
+        fp = self.stage([1], "2026-12-03T09:00:00")
+        self.assertEqual(run_local.same_branch(self.d, "main", fp), "auto/timetable-20261126")
+
     def test_other_base_is_not_reused(self):
         write(self.d, "public/data/manifest.json", {"segments": {"a": 1}})
         git(self.d, "add", ".")
