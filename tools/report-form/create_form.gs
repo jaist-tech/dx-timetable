@@ -112,8 +112,8 @@ function buildForm_(form) {
   form.setCollectEmail(false);
   form.setLimitOneResponsePerUser(false);
   form.setAllowResponseEdits(false);
-  // 公開を止めたフォームは，受付を開いても回答者に「受け付けは終了しました」と出る（2026-12-12 に本番のフォームで起きた）．
-  // このため先に公開にする（setPublished は 2025 年からの機能で，無い環境では呼ばない）
+  // 2026-12-12 に本番のフォームで，受付を開いても回答者に「受け付けは終了しました」と出た．公開が止まっていたためと推察し，
+  // 先に公開にする（setPublished は 2025 年からの機能で，無い環境では呼ばない）
   if (typeof form.setPublished === 'function') form.setPublished(true);
   form.setAcceptingResponses(true);
 
