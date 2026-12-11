@@ -25,15 +25,35 @@ TITLES = {"purpose": ["目的"], "url": ["開いていたページの URL"], "ro
           "date": ["時刻表の日付", "表示していた日付"], "data": ["データ"]}
 
 
-def form_items(url):
-    """回答のページの項目を {題: (種類, entry の番号, 選択肢)} で返す"""
+TYPE_PAGE = 8  # ページ区切り
+
+
+def form_data(url):
+    """回答のページに埋め込まれた項目の一覧（ページ区切りを含む，並びのまま）"""
     req = urllib.request.Request(url, headers={"User-Agent": "report-form-sync"})
     html = urllib.request.urlopen(req, timeout=30).read().decode("utf-8")
     m = re.search(r"FB_PUBLIC_LOAD_DATA_ = (.*?);</script>", html, re.S)
     if not m:
         raise SystemExit(f"フォームの項目を読めない（公開されていないか，ページの形が変わった）: {url}")
+    return json.loads(m.group(1))[1][1]
+
+
+def pages(raw):
+    """{ページの題（1 ページ目は ''）: [項目の題]}"""
+    out, cur = {"": []}, ""
+    for it in raw:
+        if it[3] == TYPE_PAGE:
+            cur = it[1]
+            out[cur] = []
+        else:
+            out[cur].append(it[1])
+    return out
+
+
+def form_items(raw):
+    """項目を {題: (種類, entry の番号, 選択肢)} で返す"""
     items = {}
-    for it in json.loads(m.group(1))[1][1]:
+    for it in raw:
         if not it[4]:
             continue  # 見出し・説明など回答の無い項目
         entry = it[4][0]
@@ -49,9 +69,19 @@ def main():
 
     js = open(REPORT_JS, encoding="utf-8").read()
     url = re.search(r"REPORT_FORM_URL = '([^']+)'", js).group(1)
-    items = form_items(url)
+    raw = form_data(url)
+    items = form_items(raw)
+    # 1 ページ目は目的だけ．URL は時刻表の誤りとバグ報告のページにだけ置く（2026-12-12 のユーザーの指示）
+    pg = pages(raw)
+    if pg[""] != ["目的"]:
+        problems_first = [f"1 ページ目に目的のほかの項目がある: {pg['']}（Apps Script の updateContactForm を実行する）"]
+    else:
+        problems_first = []
+    url_pages = sorted(t for t, its in pg.items() for i in its if "URL" in i)
+    if url_pages != ["バグ報告", "時刻表の誤り"]:
+        problems_first.append(f"URL の項目のあるページが時刻表の誤りとバグ報告でない: {url_pages}")
 
-    entries, problems = {}, []
+    entries, problems = {}, problems_first
     for key, titles in TITLES.items():
         title = next((t for t in titles if t in items), None)
         if title is None:

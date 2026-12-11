@@ -8,10 +8,11 @@
  * 実行の後，python3 tools/report-form/sync_form.py --write で public/js/report.js の entry の番号を公開中のフォームに合わせる．
  *
  * 構成（2026-12-12 のユーザーの指示で，時刻表の誤りの報告から，目的を選ぶ連絡のフォームにした）
- *   1 ページ目     目的（PURPOSES から 1 つ）・開いていたページの URL．目的で次のページへ分岐する
- *   時刻表の誤り   路線・時刻表の日付・違っていた内容・正しい情報の根拠・データ → 送信
- *   バグ報告       起きたこと・端末とブラウザ → 送信
+ *   1 ページ目     目的（PURPOSES から 1 つ）．目的で次のページへ分岐する
+ *   時刻表の誤り   路線・時刻表の日付・違っていた内容・正しい情報の根拠・開いていたページの URL・データ → 送信
+ *   バグ報告       起きたこと・バグのあったページの URL・端末とブラウザ → 送信
  *   ご要望・ご意見 内容（要望・意見・感想・その他）→ 送信
+ * URL は時刻表の誤りとバグ報告のページにだけ置き，どちらも任意にする（2026-12-12 のユーザーの指示．sync_form.py が確認する）
  * 名前・メールアドレスは集めない（回答にログインを求めない）．このため画像の添付（ファイルのアップロードの項目）は使わない．
  * ファイルのアップロードの項目は回答者に Google アカウントへのログインを求めるため．
  *
@@ -38,8 +39,9 @@ const CONFIRMATION = 'ご連絡をありがとうございます．内容を確�
 const PURPOSE_TITLE = '目的';
 const PURPOSES = ['時刻表の誤り', 'バグ報告', '本サービスに関するご要望', '本サービスに関するご意見・ご感想', 'その他'];
 const URL_TITLE = '開いていたページの URL';
-const URL_HELP = '時刻表一覧の「誤りを報告」から開いた場合は自動で入ります．ほかの場合は，誤りやバグのあったページの URL（ブラウザのアドレス欄）を貼ってください．'
-  + '経路検索の URL には出発地・到着地・日時・条件が入っており，同じ画面を再現できます．ご要望・ご意見では空欄で構いません．';
+const URL_HELP = '任意です．時刻表一覧の「誤りを報告」から開いた場合は自動で入ります．経路検索で見つけた誤りは，そのページの URL（ブラウザのアドレス欄）を貼ると，同じ画面を再現できます．';
+const BUG_URL_TITLE = 'バグのあったページの URL';
+const BUG_URL_HELP = '任意です．ブラウザのアドレス欄の URL を貼ってください．経路検索の URL には出発地・到着地・日時・条件が入っており，同じ画面を再現できます．';
 
 const ROUTES = [
   'JAIST Shuttle 鶴来線',
@@ -82,7 +84,7 @@ const BUG_SECTION = 'バグ報告';
 const BUG_NOTE = [
   '画面の表示や動作がおかしいときに書いてください．',
   '・もう一度同じ操作をして，同じことが起きるかを確認してから送ると，原因を特定しやすくなります．',
-  '・1 ページ目の「開いていたページの URL」があると，同じ画面を再現できます．',
+  '・バグのあったページの URL があると，同じ画面を再現できます（任意）．',
   '・画像は添付できません．画面に出ていた文（エラーの文など）は，そのまま書き写してください．',
 ].join('\n');
 const BUG_TITLE = '起きたこと';
@@ -116,23 +118,25 @@ function buildForm_(form) {
 
   const T = FormApp.ItemType;
   const purpose = ensure_(form, PURPOSE_TITLE, T.MULTIPLE_CHOICE, function() { return form.addMultipleChoiceItem(); }).asMultipleChoiceItem();
-  const url = ensure_(form, URL_TITLE, T.TEXT, function() { return form.addTextItem(); });
   const ttPage = ensure_(form, TIMETABLE_SECTION, T.PAGE_BREAK, function() { return form.addPageBreakItem(); }).asPageBreakItem();
   const route = ensure_(form, '路線', T.LIST, function() { return form.addListItem(); }).asListItem();
   const date = ensure_(form, [DATE_TITLE, '表示していた日付'], T.DATE, function() { return form.addDateItem(); });
   const wrong = ensure_(form, WRONG_TITLE, T.PARAGRAPH_TEXT, function() { return form.addParagraphTextItem(); });
   const source = ensure_(form, SOURCE_TITLE, T.CHECKBOX, function() { return form.addCheckboxItem(); }).asCheckboxItem();
+  const url = ensure_(form, URL_TITLE, T.TEXT, function() { return form.addTextItem(); });
   const data = ensure_(form, 'データ', T.TEXT, function() { return form.addTextItem(); });
   const bugPage = ensure_(form, BUG_SECTION, T.PAGE_BREAK, function() { return form.addPageBreakItem(); }).asPageBreakItem();
   const bug = ensure_(form, BUG_TITLE, T.PARAGRAPH_TEXT, function() { return form.addParagraphTextItem(); });
+  const bugUrl = ensure_(form, BUG_URL_TITLE, T.TEXT, function() { return form.addTextItem(); });
   const device = ensure_(form, DEVICE_TITLE, T.TEXT, function() { return form.addTextItem(); });
   const freePage = ensure_(form, FREE_SECTION, T.PAGE_BREAK, function() { return form.addPageBreakItem(); }).asPageBreakItem();
   const free = ensure_(form, FREE_TITLE, T.PARAGRAPH_TEXT, function() { return form.addParagraphTextItem(); });
 
-  const order = [purpose, url, ttPage, route, date, wrong, source, data, bugPage, bug, device, freePage, free];
+  const order = [purpose, ttPage, route, date, wrong, source, url, data, bugPage, bug, bugUrl, device, freePage, free];
   order.forEach(function(item, i) { form.moveItem(item.getIndex(), i); });
 
-  url.setHelpText(URL_HELP);
+  url.setHelpText(URL_HELP).asTextItem().setRequired(false);
+  bugUrl.setHelpText(BUG_URL_HELP).asTextItem().setRequired(false);
   ttPage.setTitle(TIMETABLE_SECTION).setHelpText(TIMETABLE_NOTE);
   route.setTitle('路線').setHelpText(ROUTE_HELP).setChoiceValues(ROUTES).setRequired(true);
   date.setTitle(DATE_TITLE).setHelpText(DATE_HELP);
