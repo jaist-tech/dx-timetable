@@ -1,4 +1,4 @@
-"""公開中の報告フォームから entry の番号を読み取り，public/js/report.js の REPORT_FORM_ENTRY に書く
+"""公開中の連絡のフォームから entry の番号を読み取り，public/js/report.js の REPORT_FORM_ENTRY に書く
 
     python3 tools/report-form/sync_form.py          # 読み取った番号と検査の結果を表示する（書き込まない）
     python3 tools/report-form/sync_form.py --write  # report.js に書き込む
@@ -18,8 +18,11 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from test_routes import ROOT, timetable_routes  # noqa: E402
 
 REPORT_JS = os.path.join(ROOT, "public", "js", "report.js")
-TYPE_LIST, TYPE_DATE = 3, 9  # FB_PUBLIC_LOAD_DATA_ の項目の種類（3 プルダウン，9 日付）
-TITLES = {"route": ["路線"], "date": ["時刻表の日付", "表示していた日付"], "data": ["データ"]}
+GS = os.path.join(ROOT, "tools", "report-form", "create_form.gs")
+TYPE_CHOICE, TYPE_LIST, TYPE_DATE = 2, 3, 9  # FB_PUBLIC_LOAD_DATA_ の項目の種類（2 ラジオボタン，3 プルダウン，9 日付）
+# 事前入力する項目（report.js の REPORT_FORM_ENTRY の名前: フォームの題の候補）．目的と URL は 2026-12-12 の連絡のフォームで加えた
+TITLES = {"purpose": ["目的"], "url": ["開いていたページの URL"], "route": ["路線"],
+          "date": ["時刻表の日付", "表示していた日付"], "data": ["データ"]}
 
 
 def form_items(url):
@@ -60,11 +63,15 @@ def main():
         if key == "route":
             missing = [r for r in timetable_routes() if r not in choices]
             if kind != TYPE_LIST:
-                problems.append("路線が選択式でない（Apps Script の updateReportForm を実行する）")
+                problems.append("路線が選択式でない（Apps Script の updateContactForm を実行する）")
             elif missing:
-                problems.append(f"路線の選択肢に無い路線: {missing}（ROUTES に追加して updateReportForm を実行する）")
+                problems.append(f"路線の選択肢に無い路線: {missing}（ROUTES に追加して updateContactForm を実行する）")
+        if key == "purpose":
+            want = re.findall(r"'([^']+)'", re.search(r"const PURPOSES = \[(.*?)\];", open(GS, encoding="utf-8").read(), re.S).group(1))
+            if kind != TYPE_CHOICE or choices != want:
+                problems.append(f"目的の選択肢が create_form.gs の PURPOSES と違う（{choices}．Apps Script の updateContactForm を実行する）")
         if key == "date" and kind != TYPE_DATE:
-            problems.append("日付がカレンダーでない（Apps Script の updateReportForm を実行する）")
+            problems.append("日付がカレンダーでない（Apps Script の updateContactForm を実行する）")
 
     if len(entries) == len(TITLES):
         line = "var REPORT_FORM_ENTRY = { " + ", ".join(f"{k}: '{v}'" for k, v in entries.items()) + " };"

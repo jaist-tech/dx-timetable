@@ -436,6 +436,8 @@ function updateMeta() {
     // 路線はフォームの選択肢（tools/report-form/create_form.gs の ROUTES）と同じ日本語名にする
     var sp = getCurrentSpecialEntries().find(function(e) { return e.schedule_key === currentDay; });
     var url = reportFormUrl({
+      purpose: '時刻表の誤り',
+      url: location.href,
       route: TRANSLATIONS.ja[entry.i18nKey],
       date: todayStr(),
       data: (sp ? data._file + ' / ' + sp.file : data._file) + '（' + dayLabel(currentDay) + '）',
