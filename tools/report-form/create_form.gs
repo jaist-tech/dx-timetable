@@ -103,10 +103,7 @@ function updateContactForm() {
 }
 
 function createContactForm() {
-  const form = FormApp.create(TITLE);
-  // 2025 年以降に API で作るフォームは未公開で作られることがあるため，対応している環境では公開にする
-  if (typeof form.setPublished === 'function') form.setPublished(true);
-  buildForm_(form);
+  buildForm_(FormApp.create(TITLE));   // 公開は buildForm_ が行う（API で作るフォームは未公開で作られることがある）
 }
 
 // 項目を題で探し，無ければ作って，上の構成の順に並べ直す．既存の項目は消さない（回答の列を残すため）
@@ -115,6 +112,9 @@ function buildForm_(form) {
   form.setCollectEmail(false);
   form.setLimitOneResponsePerUser(false);
   form.setAllowResponseEdits(false);
+  // 公開を止めたフォームは，受付を開いても回答者に「受け付けは終了しました」と出る（2026-12-12 に本番のフォームで起きた）．
+  // このため先に公開にする（setPublished は 2025 年からの機能で，無い環境では呼ばない）
+  if (typeof form.setPublished === 'function') form.setPublished(true);
   form.setAcceptingResponses(true);
 
   const T = FormApp.ItemType;
@@ -193,6 +193,7 @@ function logUrls_(form) {
     .withItemResponse(findItem_(form, DATE_TITLE).asDateItem().createResponse(new Date(2026, 11, 4)))
     .withItemResponse(findItem_(form, 'データ').asTextItem().createResponse('__DATA__'))
     .toPrefilledUrl();
+  Logger.log('公開: ' + (typeof form.isPublished === 'function' ? form.isPublished() : '（確認できない環境）') + '，受付: ' + form.isAcceptingResponses());
   Logger.log('編集の URL: ' + form.getEditUrl());
   Logger.log('回答の URL: ' + form.getPublishedUrl());
   Logger.log('事前入力の URL: ' + prefill);
