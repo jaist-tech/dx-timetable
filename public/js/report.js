@@ -1,7 +1,8 @@
 // 連絡のフォーム（Google フォーム「JAISTのりかえ ご連絡フォーム」）への URL を作る．
 // フォームは tools/report-form/create_form.gs で作った（2026-12-12 に時刻表の誤りの報告から，目的を選ぶ連絡のフォームにした）．REPORT_FORM_ENTRY は tools/report-form/sync_form.py --write が公開中のフォームから書く．
-var REPORT_FORM_URL = 'https://docs.google.com/forms/d/e/1FAIpQLSfEH0zKMwIKdEXWUmfsYThBZuKBN9gPLoV0zDon8sVKL78L-A/viewform';
-var REPORT_FORM_ENTRY = { route: 'entry.77689200', date: 'entry.1276988168', data: 'entry.22426830' };
+// 2026-12-12 に createContactForm で作り直した連絡のフォーム（以前の時刻表の誤りの報告フォームは回答の受付を終えている）
+var REPORT_FORM_URL = 'https://docs.google.com/forms/d/e/1FAIpQLSfuzIkwCzyrTlSQWqLiTwSLKKPLTjQzMsIwdmeldG2rx2SEzQ/viewform';
+var REPORT_FORM_ENTRY = { purpose: 'entry.1783810940', url: 'entry.1167737361', route: 'entry.61963624', date: 'entry.117954982', data: 'entry.1415973680' };
 
 // 今日の日付（YYYY-MM-DD）．デバッグ用の日時の指定があればそれを使う
 function reportToday() {

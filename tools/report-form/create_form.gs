@@ -18,7 +18,8 @@
  * ROUTES は public/timetable.html の路線の一覧（日本語名）と同じにする．PURPOSES はアプリが事前入力する値と同じにする．
  * どちらも tools/report-form/test_routes.py で試験する．
  */
-const FORM_ID = '16Mjs3Eo4Lv6uBnCXNtcA2uaaGYU0GDFgKgGcBdIMyA8';
+// 2026-12-12 に createContactForm で作ったフォーム．以前のフォーム（16Mjs3Eo…）は回答の受付を終えている
+const FORM_ID = '1Y0JSHO9QxdgPUWxGFB6zLIMRK0uI7FnnrShvWzZvnXk';
 
 const TITLE = 'JAISTのりかえ ご連絡フォーム';
 const DESCRIPTION = [
