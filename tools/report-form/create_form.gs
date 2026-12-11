@@ -4,7 +4,7 @@
  * 使い方: サークルの Google アカウントで https://script.google.com/home を開き，
  * プロジェクトにこのファイルの全文を貼って，次のどちらかの関数を実行する．
  *   updateContactForm  作成済みのフォーム（FORM_ID）を下の構成に合わせる（何回実行してもよい．既存の項目と回答は残す）
- *   createContactForm  フォームを新しく作る（FORM_ID のフォームが使えなくなったときだけ）
+ *   createContactForm  フォームを新しく作る（回答の URL が変わり，アプリのリンクも替える必要があるため，ふつうは実行しない）
  * 実行の後，python3 tools/report-form/sync_form.py --write で public/js/report.js の entry の番号を公開中のフォームに合わせる．
  *
  * 構成（2026-12-12 のユーザーの指示で，時刻表の誤りの報告から，目的を選ぶ連絡のフォームにした）
@@ -19,8 +19,9 @@
  * ROUTES は public/timetable.html の路線の一覧（日本語名）と同じにする．PURPOSES はアプリが事前入力する値と同じにする．
  * どちらも tools/report-form/test_routes.py で試験する．
  */
-// 2026-12-12 に createContactForm で作ったフォーム．以前のフォーム（16Mjs3Eo…）は回答の受付を終えている
-const FORM_ID = '1Y0JSHO9QxdgPUWxGFB6zLIMRK0uI7FnnrShvWzZvnXk';
+// 本番のアプリがリンクしているフォーム．URL を変えないため，作り直さずに updateContactForm で更新する（2026-12-12 のユーザーの判断）．
+// 2026-12-12 に誤って createContactForm で作った別のフォーム（1Y0JSHO9…）は使わない
+const FORM_ID = '16Mjs3Eo4Lv6uBnCXNtcA2uaaGYU0GDFgKgGcBdIMyA8';
 
 const TITLE = 'JAISTのりかえ ご連絡フォーム';
 const DESCRIPTION = [
