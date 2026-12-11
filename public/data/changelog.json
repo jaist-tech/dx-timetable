@@ -1,0 +1,173 @@
+{
+ "_about": "変更履歴（about-changelog.html が表示する）．新しい順．kind は app（アプリの機能）か timetable（時刻表の追加）．date は本番（main）に入った日（日本時間）．timetable の files は manifest のファイル（regular/ か special/ から）で，tools/check_changelog.py が manifest の全ファイルがどこかの項目に載っているかを確かめる．文は利用者向けに人が書き，git の記録から作らない．",
+ "entries": [
+  {
+   "date": "2026-12-12",
+   "kind": "app",
+   "ja": "このサービスについてのページを整理し，免責事項・データと仕組み・ライセンスをそれぞれのページに分けました．",
+   "en": "Reorganized the About page and moved the disclaimer, data & how it works, and licenses to their own pages."
+  },
+  {
+   "date": "2026-12-12",
+   "kind": "app",
+   "ja": "変更履歴のページを追加しました．",
+   "en": "Added this changelog page."
+  },
+  {
+   "date": "2026-12-10",
+   "kind": "app",
+   "ja": "経路検索（試験公開）を追加しました．のみバスを含む全路線から，停留所や地点の間の経路を運賃・乗換の回数とともに探せます．",
+   "en": "Added route search (trial). It finds routes between stops or places across all lines including Nomibus, with fares and the number of transfers."
+  },
+  {
+   "date": "2026-12-10",
+   "kind": "app",
+   "ja": "経路検索の条件をお気に入りに保存し，トップの一覧から開けるようにしました．",
+   "en": "Route search conditions can now be saved as favorites and opened from the list on the top page."
+  },
+  {
+   "date": "2026-12-10",
+   "kind": "app",
+   "ja": "テーマの設定に「端末に合わせる」を追加しました．",
+   "en": "Added \"Match device\" to the theme setting."
+  },
+  {
+   "date": "2026-12-10",
+   "kind": "app",
+   "ja": "トップの便の一覧を，地図の読み込みを待たずに表示するようにしました．",
+   "en": "The trip list on the top page now appears without waiting for the map to load."
+  },
+  {
+   "date": "2026-12-10",
+   "kind": "app",
+   "ja": "時刻表一覧とこのサービスについてのページに，時刻表の誤りを報告するフォームへのリンクを追加しました．",
+   "en": "Added links to a form for reporting timetable errors on the timetable page and the About page."
+  },
+  {
+   "date": "2026-12-10",
+   "kind": "timetable",
+   "ja": "JAIST シャトル小松線（12/1〜12/28）と小松空港連絡バス（12/1〜12/24）の時刻表を追加しました．",
+   "en": "Added timetables for the JAIST Shuttle Komatsu Line (Dec 1–28) and the Komatsu Airport Shuttle (Dec 1–24).",
+   "files": [
+    "regular/shuttle_komatsu_2026-12-01_2026-12-28.json",
+    "regular/limo_komatsu_2026-12-01_2026-12-24.json"
+   ]
+  },
+  {
+   "date": "2026-11-24",
+   "kind": "timetable",
+   "ja": "JAIST シャトル小松線（9 月〜11 月）と小松空港連絡バス（9/1〜11/30）の時刻表を追加しました．",
+   "en": "Added timetables for the JAIST Shuttle Komatsu Line (September to November) and the Komatsu Airport Shuttle (Sep 1–Nov 30).",
+   "files": [
+    "regular/shuttle_komatsu_2026-09-01_2026-09-30.json",
+    "regular/shuttle_komatsu_2026-10-01_2026-10-31.json",
+    "regular/shuttle_komatsu_2026-11-01_2026-11-30.json",
+    "regular/limo_komatsu_2026-09-01_2026-09-30.json",
+    "regular/limo_komatsu_2026-10-01_2026-10-24.json",
+    "regular/limo_komatsu_2026-10-25_2026-11-30.json"
+   ]
+  },
+  {
+   "date": "2026-11-24",
+   "kind": "app",
+   "ja": "時刻表の改定を自動で確認し，更新を準備する仕組みを導入しました．",
+   "en": "Introduced automatic checks for timetable revisions to prepare updates."
+  },
+  {
+   "date": "2026-07-21",
+   "kind": "timetable",
+   "ja": "JAIST シャトルの夏季特別ダイヤ（8/8〜8/9，8/11〜8/15）と，小松空港連絡バスの 7 月の時刻表を追加しました．",
+   "en": "Added the JAIST Shuttle summer special schedule (Aug 8–9 and Aug 11–15) and the July timetable of the Komatsu Airport Shuttle.",
+   "files": [
+    "special/shuttle_komatsu_2026-08-08_2026-08-15.json",
+    "special/shuttle_tsurugi_2026-08-08_2026-08-15.json",
+    "regular/limo_komatsu_2026-07-01_2026-07-31.json"
+   ]
+  },
+  {
+   "date": "2026-06-15",
+   "kind": "app",
+   "ja": "検索で，今日から 1 週間のうちの日付を選べるようにしました．",
+   "en": "Search now lets you choose a date within the next week."
+  },
+  {
+   "date": "2026-06-15",
+   "kind": "timetable",
+   "ja": "のみバス（全 12 路線，2026 年 3 月 14 日改正）の時刻表を，時刻表一覧に追加しました．",
+   "en": "Added Nomibus timetables (all 12 routes, revised March 14, 2026) to the timetable page.",
+   "files": [
+    "regular/nomi_junkan_iwamoto_2026-03-14_null.json",
+    "regular/nomi_junkan_nagaya_2026-03-14_null.json",
+    "regular/nomi_junkan_negami_2026-03-14_null.json",
+    "regular/nomi_junkan_takaza_2026-03-14_null.json",
+    "regular/nomi_junkan_terai_2026-03-14_null.json",
+    "regular/nomi_junkan_tsubono_2026-03-14_null.json",
+    "regular/nomi_kanko_matsui_2026-03-14_null.json",
+    "regular/nomi_kanko_tojimura_2026-03-14_null.json",
+    "regular/nomi_renkei_kitamawari_2026-03-14_null.json",
+    "regular/nomi_renkei_minamimawari_2026-03-14_null.json",
+    "regular/nomi_renkei_nichu_2026-03-14_null.json",
+    "regular/nomi_renkei_teraiko_2026-03-14_null.json"
+   ]
+  },
+  {
+   "date": "2026-05-31",
+   "kind": "timetable",
+   "ja": "JAIST シャトル（鶴来線の 6/1 改正，小松線の 6 月）と小松空港連絡バス（5 月・6 月）の時刻表を追加しました．",
+   "en": "Added timetables for the JAIST Shuttle (Tsurugi Line revised June 1, Komatsu Line for June) and the Komatsu Airport Shuttle (May and June).",
+   "files": [
+    "regular/shuttle_tsurugi_2026-06-01_null.json",
+    "regular/shuttle_komatsu_2026-06-01_2026-06-30.json",
+    "regular/limo_komatsu_2026-05-01_2026-05-31.json",
+    "regular/limo_komatsu_2026-06-01_2026-06-30.json"
+   ]
+  },
+  {
+   "date": "2026-04-27",
+   "kind": "app",
+   "ja": "GW などの特別ダイヤを，期間中の検索と時刻表一覧に表示するようにしました．",
+   "en": "Special schedules such as Golden Week are now shown in search and on the timetable page during their periods."
+  },
+  {
+   "date": "2026-04-27",
+   "kind": "app",
+   "ja": "JAIST シャトル小松線に予約が必要であることを，検索の画面に表示するようにしました．",
+   "en": "The search screen now notes that the JAIST Shuttle Komatsu Line requires a reservation."
+  },
+  {
+   "date": "2026-04-27",
+   "kind": "timetable",
+   "ja": "JAIST シャトルの GW 特別ダイヤ（5/2〜5/6）と，小松線の 4/25〜5/31 の時刻表を追加しました．",
+   "en": "Added the JAIST Shuttle Golden Week special schedule (May 2–6) and the Komatsu Line timetable for Apr 25–May 31.",
+   "files": [
+    "special/shuttle_komatsu_2026-05-02_2026-05-06.json",
+    "special/shuttle_tsurugi_2026-05-02_2026-05-06.json",
+    "regular/shuttle_komatsu_2026-04-25_2026-05-31.json"
+   ]
+  },
+  {
+   "date": "2026-04-07",
+   "kind": "app",
+   "ja": "JAISTのりかえを公開しました．JAIST シャトル（鶴来線・小松線）・北陸鉄道石川線・IR いしかわ鉄道・小松空港連絡バスの便を，乗換を含めて探せます．",
+   "en": "Launched JAIST Norikae. You can search services, including transfers, on the JAIST Shuttle (Tsurugi and Komatsu lines), the Hokuriku Railway Ishikawa Line, IR Ishikawa Railway and the Komatsu Airport Shuttle."
+  },
+  {
+   "date": "2026-04-07",
+   "kind": "app",
+   "ja": "お気に入りのルート，地図での便の位置の表示（時刻表からの推定），日本語と英語，明暗のテーマを用意しました．",
+   "en": "Included favorite routes, trip positions on the map (estimated from timetables), Japanese and English, and light and dark themes."
+  },
+  {
+   "date": "2026-04-07",
+   "kind": "timetable",
+   "ja": "IR いしかわ鉄道（3/14 改正）・北陸鉄道石川線（4/1 改正）・JAIST シャトル（4/1〜）・小松空港連絡バス（3/29〜4/30）の時刻表を収録しました．",
+   "en": "Included timetables of IR Ishikawa Railway (revised Mar 14), the Hokuriku Railway Ishikawa Line (revised Apr 1), the JAIST Shuttle (from Apr 1) and the Komatsu Airport Shuttle (Mar 29–Apr 30).",
+   "files": [
+    "regular/ir_ishikawa_2026-03-14_null.json",
+    "regular/ishikawa_line_2026-04-01_null.json",
+    "regular/shuttle_tsurugi_2026-04-01_null.json",
+    "regular/limo_komatsu_2026-03-29_2026-04-30.json"
+   ]
+  }
+ ]
+}

@@ -5,7 +5,7 @@
  * 新しいプロジェクトに このファイルの全文を貼って，次のどちらかの関数を実行する．
  *   createReportForm  フォームを新しく作る（作成済み．2026-12-04 に選択式・カレンダーの形で作り直した）
  *   updateReportForm  作成済みのフォーム（FORM_ID）の「路線」を選択式に，「時刻表の日付」をカレンダーにし，
- *                     路線の選択肢を ROUTES に合わせる（何回実行してもよい）
+ *                     路線の選択肢を ROUTES に，各項目の説明を ROUTE_HELP・DATE_HELP・DATA_HELP に合わせる（何回実行してもよい）
  * 実行の後，python3 tools/report-form/sync_form.py --write で public/js/report.js の entry の番号を公開中のフォームに合わせる．
  *
  * ROUTES は public/timetable.html の路線の一覧（日本語名）と同じにする（tools/report-form/test_routes.py で試験する）．
@@ -52,7 +52,7 @@ function createReportForm() {
   addDateItem_(form);
   form.addTextItem()
     .setTitle('データ')
-    .setHelpText('アプリから開いた場合は自動で入ります．そのままにしてください．');
+    .setHelpText(DATA_HELP);
   form.addParagraphTextItem()
     .setTitle('違っていた内容')
     .setHelpText('例: 小松駅 8:20 発と表示されたが，公式の時刻表では 8:25 発．')
@@ -70,7 +70,7 @@ function updateReportForm() {
   // 路線: 選択式でなければ同じ位置で選択式に置き換え，選択式なら選択肢だけを ROUTES にする
   const route = findItem_(form, '路線');
   if (route.getType() === FormApp.ItemType.LIST) {
-    route.asListItem().setChoiceValues(ROUTES);
+    route.asListItem().setChoiceValues(ROUTES).setHelpText(ROUTE_HELP);
   } else {
     const index = route.getIndex();
     form.deleteItem(route);
@@ -88,13 +88,15 @@ function updateReportForm() {
     form.moveItem(addDateItem_(form).getIndex(), index);
   }
 
+  findItem_(form, 'データ').setHelpText(DATA_HELP);
+
   logUrls_(form);
 }
 
 function addRouteItem_(form) {
   return form.addListItem()
     .setTitle('路線')
-    .setHelpText('アプリから開いた場合は自動で選ばれます．')
+    .setHelpText(ROUTE_HELP)
     .setChoiceValues(ROUTES)
     .setRequired(true);
 }
@@ -102,7 +104,12 @@ function addRouteItem_(form) {
 // 時刻表の日付は，誤りのあった時刻表がどの日のものかを示す．開発側はこの日付から，アプリが使ったデータのファイルと
 // 平日・土日祝・特別ダイヤの別を求め，同じ日の公式の時刻表と比較する
 const DATE_TITLE = '時刻表の日付';
-const DATE_HELP = '誤りのあった時刻表の日付です．ふつうは見た日で，経路検索で日付を選んだときはその日です．アプリから開いた場合は今日の日付が入ります．';
+const DATE_HELP = '誤りのあった時刻表の日付です．ふつうは見た日で，経路検索で日付を選んだときはその日です．「誤りを報告」や「報告のフォームを開く」から開いた場合は今日の日付が入ります．';
+
+// 説明の「誤りを報告」は時刻表一覧（timetable.html）の各時刻表の下のリンク，「報告のフォームを開く」は「このサービスについて」の連絡の欄のリンク．
+// 以前は「アプリから開いた場合」と書いていたが，どこから開いた場合かが分からないと指摘された（2026-12-12）
+const ROUTE_HELP = '時刻表一覧の「誤りを報告」から開いた場合は，自動で選ばれます．';
+const DATA_HELP = '時刻表一覧の「誤りを報告」から開いた場合は，表示していた時刻表のファイルが自動で入ります．そのままにしてください．';
 
 function addDateItem_(form) {
   return form.addDateItem().setTitle(DATE_TITLE).setHelpText(DATE_HELP);

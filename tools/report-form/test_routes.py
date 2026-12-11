@@ -41,5 +41,21 @@ class FormRoutes(unittest.TestCase):
         self.assertEqual(len(form_routes()), len(set(form_routes())))
 
 
+class FormHelp(unittest.TestCase):
+    """項目の説明は，フォームを開くリンクを画面の表示名（「誤りを報告」など）で示す（2026-12-12．「アプリから開いた場合」では場所が分からないと指摘された）"""
+
+    def test_help_names_existing_links(self):
+        gs = read("tools/report-form/create_form.gs")
+        helps = dict(re.findall(r"const (\w+_HELP) = '([^']*)';", gs))
+        self.assertEqual(sorted(helps), ["DATA_HELP", "DATE_HELP", "ROUTE_HELP"])
+        i18n = read("public/js/i18n.js")
+        ja = set(re.findall(r"':\s*'([^']*)'", i18n[i18n.index("  ja: {"):i18n.index("  en: {")]))
+        for name, text in helps.items():
+            self.assertNotIn("アプリから", text, name)
+            quoted = re.findall(r"「([^」]+)」", text)
+            self.assertTrue(quoted, f"{name} にリンクの表示名が無い")
+            self.assertEqual([q for q in quoted if q not in ja], [], f"{name} のリンクの表示名が画面に無い")
+
+
 if __name__ == "__main__":
     unittest.main()

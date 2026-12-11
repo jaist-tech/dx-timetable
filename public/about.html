@@ -7,130 +7,7 @@
 <link rel="icon" type="image/png" href="favicon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;600;700&display=swap" rel="stylesheet">
-<style>
-*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
-:root{
-  --primary:#1565C0;
-  --bg:#F0F2F5;
-  --card:#FFFFFF;
-  --text:#1A1A2E;
-  --text-secondary:#5F6368;
-  --border:#E0E0E0;
-  --shadow:0 2px 8px rgba(0,0,0,0.08);
-  --radius:12px;
-  --header-height:56px;
-}
-html{font-size:16px}
-body{
-  font-family:'Noto Sans JP',sans-serif;
-  background:var(--bg);
-  color:var(--text);
-  line-height:1.7;
-  min-height:100dvh;
-}
-button{font-family:inherit;border:none;cursor:pointer;background:none}
-header{
-  height:var(--header-height);
-  background:var(--primary);
-  color:#fff;
-  display:flex;
-  align-items:center;
-  padding:0 12px;
-  position:sticky;
-  top:0;
-  z-index:10;
-}
-.header-side{display:flex;align-items:center;gap:6px;flex:1}
-.header-right{justify-content:flex-end}
-/* Noto Sans JP の文字は行の箱の中心より下に描かれるため，日付と時刻の組を少し上げて見出しの中心にそろえる（tools/ui/align.py で測定，2026-12-08） */
-.header-center{
-  position:relative;top:-.08em;
-  display:flex;align-items:baseline;gap:4px;
-  font-size:0.9rem;font-weight:600;
-  font-variant-numeric:tabular-nums;
-  flex-shrink:0;white-space:nowrap;
-}
-.header-center .header-time{font-size:1.25rem;font-weight:700;margin-left:4px}
-.header-center #header-dow{display:inline-block;width:3em;text-align:center}
-.back-btn{
-  display:flex;align-items:center;justify-content:center;
-  width:32px;height:32px;border-radius:50%;transition:background 0.2s;
-  color:#fff;text-decoration:none;
-}
-.back-btn:hover{background:rgba(255,255,255,0.15)}
-.back-btn svg{width:20px;height:20px}
-.settings-dropdown{position:relative;flex-shrink:0}
-.settings-dropdown-btn{
-  color:#fff;opacity:0.8;background:rgba(255,255,255,0.15);
-  padding:4px 8px;border-radius:14px;display:flex;align-items:center;gap:4px;
-  height:28px;transition:opacity 0.2s,background 0.2s;cursor:pointer;
-}
-.settings-dropdown-btn:hover{opacity:1;background:rgba(255,255,255,0.3)}
-.settings-dropdown.open .settings-dropdown-btn{opacity:1;background:rgba(255,255,255,0.3)}
-.settings-sep{width:1px;height:14px;background:rgba(255,255,255,0.4);flex-shrink:0}
-.settings-icon-moon{display:none}
-[data-theme="dark"] .settings-icon-sun{display:none}
-[data-theme="dark"] .settings-icon-moon{display:block}
-.settings-backdrop{display:none;position:fixed;inset:0;z-index:1050}
-.settings-dropdown.open .settings-backdrop{display:block}
-.settings-dropdown-menu{
-  display:none;position:absolute;top:calc(100% + 8px);right:0;
-  background:var(--card);border-radius:12px;box-shadow:0 4px 20px rgba(0,0,0,0.18);
-  min-width:160px;z-index:1100;padding:6px 0;animation:settingsDropIn 0.15s ease;
-}
-.settings-dropdown.open .settings-dropdown-menu{display:block}
-@keyframes settingsDropIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:translateY(0)}}
-.settings-group{padding:4px 0}
-.settings-group+.settings-group{border-top:1px solid var(--border)}
-.settings-group-label{padding:6px 14px 2px;font-size:0.7rem;font-weight:700;color:var(--text-light,#9AA0A6);text-transform:uppercase;letter-spacing:0.5px}
-.settings-option{display:flex;align-items:center;gap:8px;width:100%;padding:9px 14px;font-size:0.82rem;font-weight:500;color:var(--text);background:none;cursor:pointer;transition:background 0.12s}
-.settings-option:hover{background:var(--bg)}
-.settings-check{width:18px;font-size:0.85rem;font-weight:700;color:var(--primary);visibility:hidden;flex-shrink:0}
-.settings-option.active .settings-check{visibility:visible}
-.settings-option-sub{font-weight:400;color:var(--text-secondary);font-size:0.75rem;margin-left:2px}
-.content{max-width:540px;margin:0 auto;padding:16px}
-.card{
-  background:var(--card);border-radius:var(--radius);
-  box-shadow:var(--shadow);padding:20px;margin-bottom:16px;
-}
-.card h2{
-  font-size:0.95rem;font-weight:700;color:var(--primary);
-  margin-bottom:10px;padding-bottom:8px;border-bottom:2px solid var(--bg);
-}
-.card p,.card li{font-size:0.82rem;color:var(--text-secondary);line-height:1.8}
-.card ul{list-style:none;padding:0}
-.card li{padding:4px 0;padding-left:1em;text-indent:-1em}
-.card li::before{content:"\00B7\0020";font-weight:700}
-.card a{color:var(--primary);text-decoration:none}
-.card a:hover{text-decoration:underline}
-.app-name{text-align:center;padding:24px 0 8px;font-size:1.2rem;font-weight:700;color:var(--text)}
-.app-version{text-align:center;font-size:0.75rem;color:var(--text-secondary);margin-bottom:20px}
-.warn{
-  background:#FFF8E1;border-left:3px solid #FFB300;
-  padding:12px 16px;border-radius:0 var(--radius) var(--radius) 0;margin-bottom:16px;
-}
-.warn p{font-size:0.82rem;color:#5D4037;line-height:1.8}
-.warn strong{color:#E65100}
-.static-notice{
-  margin-top:12px;padding:10px 14px;
-  background:#FFF3E0;border-left:3px solid #FF9800;
-  border-radius:0 8px 8px 0;
-  font-size:0.82rem;font-weight:600;color:#E65100;line-height:1.7;
-}
-[data-theme="dark"] .static-notice{background:#332B00;color:#FFB300;border-left-color:#FFB300}
-
-/* Dark theme */
-[data-theme="dark"]{
-  --primary:#64B5F6;--bg:#121212;--card:#1E1E1E;
-  --text:#E0E0E0;--text-secondary:#9E9E9E;--border:#333;
-  --shadow:0 2px 8px rgba(0,0,0,0.3);
-}
-[data-theme="dark"] header{background:#1A237E}
-[data-theme="dark"] .warn{background:#332B00;border-left-color:#FFB300}
-[data-theme="dark"] .warn p{color:#FFD54F}
-[data-theme="dark"] .warn strong{color:#FFB300}
-[data-theme="dark"] details summary h2{color:var(--primary-light,#42A5F5)}
-</style>
+<link rel="stylesheet" href="css/about.css">
 <script>
 (function(){
   var s = localStorage.getItem('theme');
@@ -180,6 +57,7 @@ header{
   </div>
 </header>
 
+
 <div class="content">
   <div class="app-name" data-i18n="about.appName">JAISTのりかえ</div>
   <div class="app-version" data-i18n="about.appVersion">2026年6月版ダイヤ準拠</div>
@@ -192,45 +70,17 @@ header{
       <li><strong data-i18n="about.route.ishikawa">北陸鉄道 石川線</strong> — <span data-i18n="about.route.ishikawaDesc">鶴来駅↔野町駅</span></li>
       <li><strong data-i18n="about.route.ir">IRいしかわ鉄道</strong> — <span data-i18n="about.route.irDesc">小松駅↔金沢駅</span></li>
       <li><strong data-i18n="about.route.limo">小松空港連絡バス</strong> — <span data-i18n="about.route.limoDesc">小松駅↔小松空港</span></li>
+      <li><strong data-i18n="about.route.nomi">のみバス</strong> — <span data-i18n="about.route.nomiDesc">能美市内の連携・循環・観光の各路線（時刻表一覧と経路検索で利用）</span></li>
     </ul>
     <p data-i18n="about.aboutFooter">JAISTから金沢駅・小松空港などへの便を探し、出発時刻と所要時間を確認できます。</p>
     <p class="static-notice" data-i18n="about.staticNotice">本サービスは公式時刻表のデータに基づく静的な情報提供ツールです。リアルタイムの運行状況・位置情報・遅延情報等は反映されません。</p>
+    <p style="margin-top:8px"><a href="index.html?tutorial=1" data-i18n="about.tutorialLink">使い方ガイドを表示する</a></p>
   </div>
 
-  <details class="card">
-    <summary><h2 style="display:inline;cursor:pointer" data-i18n="about.disclaimerHeading">免責事項</h2></summary>
-    <ul>
-      <li data-i18n="about.disclaimer.1">本サービスはJAISTおよび各交通機関（IRいしかわ鉄道・北陸鉄道等）の公式サービスではありません。学生サークルが独自に開発した非公式の情報提供ツールです。</li>
-      <li data-i18n="about.disclaimer.2">時刻表データや経路情報には誤りが含まれる可能性があります。内容の正確性・最新性を保証するものではありません。</li>
-      <li data-i18n="about.disclaimer.3">本サービスの利用により生じたいかなる損害（乗り遅れ等を含む）についても、開発者は責任を負いかねます。</li>
-      <li data-i18n="about.disclaimer.4">正確な運行情報については、各交通機関の公式サイトにてご確認ください。</li>
-    </ul>
-  </details>
-
-  <details class="card">
-    <summary><h2 style="display:inline;cursor:pointer" data-i18n="about.techHeading">データと仕組みについて</h2></summary>
-    <ul>
-      <li data-i18n="about.tech.static">本サービスは独自のサーバーを持たず、ユーザーデータの収集や送信は行っていません（フォント・地図等の外部サービスとの最低限の通信を除く）。</li>
-      <li data-i18n="about.tech.timetable">時刻表データは各交通機関の公式時刻表PDFからプログラムで自動抽出して生成しています。リアルタイムの運行状況・遅延情報等は反映されません。</li>
-      <li data-i18n="about.tech.validity">時刻表データには有効期間があり、ダイヤ改正により内容が変わる場合があります。最新のダイヤは各交通機関の公式サイトをご確認ください。</li>
-      <li data-i18n="about.tech.airport">小松空港→小松駅の発車時刻は、航空便到着の約15分後・所要約12分として算出した推定値です。</li>
-      <li data-i18n="about.tech.transfer">乗換検索では乗換駅ごとに設定された乗換時間（1〜5分）を用いて計算しています。実際の乗換には余裕をもって移動することをお勧めします。</li>
-      <li data-i18n="about.tech.latestConn">乗換がある経路では、乗換駅での待ち時間が短くなるよう、できるだけ遅い便を表示します。余裕がほしいときは早めの便をお選びください。</li>
-      <li data-i18n="about.tech.map">マップ上の経路やバス停・駅の位置は推測に基づいており、正確な位置を保証するものではありません。</li>
-      <li data-i18n="about.tech.storage">お気に入りルートや表示設定（テーマ・言語）はお使いのブラウザに保存されます。ブラウザのサイトデータを削除した場合やプライベートモードでは保存されません。</li>
-    </ul>
-  </details>
-
   <div class="card">
-    <h2 data-i18n="about.timetableHeading">時刻表を確認する</h2>
+    <h2 data-i18n="about.timetableHeading">時刻表一覧</h2>
     <p data-i18n="about.timetableText">本サービスで使用している全路線の時刻表データを一覧で確認できます。</p>
     <p style="margin-top:8px"><a href="timetable.html" data-i18n="about.timetableLink">時刻表一覧ページを開く</a></p>
-  </div>
-
-  <div class="card">
-    <h2 data-i18n="about.routeHeading">経路検索（試験公開）</h2>
-    <p data-i18n="about.routeText">のみバスを含む全路線から，2地点間の経路を探します．条件は画面で選べます．</p>
-    <p style="margin-top:8px"><a href="route.html" data-i18n="about.routeLink">経路検索ページを開く</a></p>
   </div>
 
   <div class="card">
@@ -246,26 +96,23 @@ header{
   </div>
 
   <div class="card">
-    <h2 data-i18n="about.reportHeading">時刻表の誤りを報告する</h2>
+    <h2 data-i18n="about.reportHeading">連絡</h2>
     <p data-i18n="about.reportText">時刻表が公式の時刻表や実際の運行と違っていたら，フォームで知らせてください．報告は Google フォームに送られ，名前・メールアドレスは集めません．</p>
     <p style="margin-top:8px"><a id="report-link" href="#" target="_blank" rel="noopener" data-i18n="about.reportLink">報告のフォームを開く</a></p>
   </div>
 
-  <div class="card">
-    <h2 data-i18n="about.licenseHeading">ライセンス・帰属表示</h2>
-    <ul>
-      <li><strong>Noto Sans JP</strong> — <span data-i18n="about.license.noto">Google Fonts より提供。SIL Open Font License 1.1 に基づき使用しています。</span></li>
-      <li><strong><a href="https://leafletjs.com/" target="_blank" rel="noopener">Leaflet</a></strong> (BSD 2-Clause License) <span data-i18n="about.license.leaflet">を使用しています。</span></li>
-      <li><strong>OpenStreetMap</strong> — <span data-i18n="about.license.osm">地図データは OpenStreetMap contributors より提供されています。</span></li>
-      <li><strong><a href="https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-P11-2022.html" target="_blank" rel="noopener">国土数値情報</a></strong> — <span data-i18n="about.license.ksj">小松空港連絡バスの停留所の座標は，「国土数値情報（バス停留所データ）」（国土交通省）を加工して作成しました（CC BY 4.0，2026 年 12 月 8 日取得）．</span></li>
-      <li><span data-i18n="about.license.busIcon">本サービスで使用しているバスアイコン画像の著作権は、それぞれの作成者に帰属します。</span></li>
-    </ul>
-  </div>
+  <!-- 見出しの無い一覧．各項目は別のページを開く（2026-12-12 のユーザーの指示．以前はこのページの中の折りたたみと札だった） -->
+  <nav class="card about-links" data-i18n-aria="about.linksAria" aria-label="そのほかの情報">
+    <a href="about-disclaimer.html"><span data-i18n="about.disclaimerHeading">免責事項</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg></a>
+    <a href="about-data.html"><span data-i18n="about.techHeading">データと仕組みについて</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg></a>
+    <a href="about-license.html"><span data-i18n="about.licenseHeading">ライセンス・帰属表示</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg></a>
+    <a href="about-changelog.html"><span data-i18n="about.changelogHeading">変更履歴</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg></a>
+  </nav>
 
   <div class="card">
-    <h2 data-i18n="about.tutorialHeading">使い方ガイド</h2>
-    <p data-i18n="about.tutorialText">初回起動時に表示されるサービスの使い方ガイドを再表示できます。</p>
-    <p style="margin-top:8px"><a href="index.html?tutorial=1" data-i18n="about.tutorialLink">使い方ガイドを表示する</a></p>
+    <h2 data-i18n="about.routeHeading">経路検索（試験公開）</h2>
+    <p data-i18n="about.routeText">のみバスを含む全路線から，2地点間の経路を探します．条件は画面で選べます．</p>
+    <p style="margin-top:8px"><a href="route.html" data-i18n="about.routeLink">経路検索ページを開く</a></p>
   </div>
 
   <div class="card">
@@ -277,21 +124,9 @@ header{
 <script src="js/debug.js"></script>
 <script src="js/i18n.js"></script>
 <script src="js/report.js"></script>
+<script src="js/about-page.js"></script>
 <script>
-function updateClock() {
-  var n = (typeof _getDebugDatetimeNow === 'function' && _getDebugDatetimeNow()) || new Date();
-  var h = String(n.getHours()).padStart(2,'0');
-  var m = String(n.getMinutes()).padStart(2,'0');
-  document.getElementById('header-time').textContent = h + ':' + m;
-}
-function refreshUI() {
-  applyStaticTranslations();
-}
-initSettingsDropdown();
-applyStaticTranslations();
 document.getElementById('report-link').href = reportFormUrl({ date: reportToday() });
-updateClock();
-setInterval(updateClock, 10000);
 </script>
 </body>
 </html>

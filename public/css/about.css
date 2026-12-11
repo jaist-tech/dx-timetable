@@ -1,0 +1,132 @@
+/* このサービスについてのページ（about.html）と，そこから開く各ページ（about-*.html）の共通の見た目．
+   2026-12-12 に about.html の中の style から移した */
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --primary:#1565C0;
+  --bg:#F0F2F5;
+  --card:#FFFFFF;
+  --text:#1A1A2E;
+  --text-secondary:#5F6368;
+  --border:#E0E0E0;
+  --shadow:0 2px 8px rgba(0,0,0,0.08);
+  --radius:12px;
+  --header-height:56px;
+}
+html{font-size:16px}
+body{
+  font-family:'Noto Sans JP',sans-serif;
+  background:var(--bg);
+  color:var(--text);
+  line-height:1.7;
+  min-height:100dvh;
+}
+button{font-family:inherit;border:none;cursor:pointer;background:none}
+header{
+  height:var(--header-height);
+  background:var(--primary);
+  color:#fff;
+  display:flex;
+  align-items:center;
+  padding:0 12px;
+  position:sticky;
+  top:0;
+  z-index:10;
+}
+.header-side{display:flex;align-items:center;gap:6px;flex:1}
+.header-right{justify-content:flex-end}
+/* Noto Sans JP の文字は行の箱の中心より下に描かれるため，日付と時刻の組を少し上げて見出しの中心にそろえる（tools/ui/align.py で測定，2026-12-08） */
+.header-center{
+  position:relative;top:-.08em;
+  display:flex;align-items:baseline;gap:4px;
+  font-size:0.9rem;font-weight:600;
+  font-variant-numeric:tabular-nums;
+  flex-shrink:0;white-space:nowrap;
+}
+.header-center .header-time{font-size:1.25rem;font-weight:700;margin-left:4px}
+.header-center #header-dow{display:inline-block;width:3em;text-align:center}
+.back-btn{
+  display:flex;align-items:center;justify-content:center;
+  width:32px;height:32px;border-radius:50%;transition:background 0.2s;
+  color:#fff;text-decoration:none;
+}
+.back-btn:hover{background:rgba(255,255,255,0.15)}
+.back-btn svg{width:20px;height:20px}
+.settings-dropdown{position:relative;flex-shrink:0}
+.settings-dropdown-btn{
+  color:#fff;opacity:0.8;background:rgba(255,255,255,0.15);
+  padding:4px 8px;border-radius:14px;display:flex;align-items:center;gap:4px;
+  height:28px;transition:opacity 0.2s,background 0.2s;cursor:pointer;
+}
+.settings-dropdown-btn:hover{opacity:1;background:rgba(255,255,255,0.3)}
+.settings-dropdown.open .settings-dropdown-btn{opacity:1;background:rgba(255,255,255,0.3)}
+.settings-sep{width:1px;height:14px;background:rgba(255,255,255,0.4);flex-shrink:0}
+.settings-icon-moon{display:none}
+[data-theme="dark"] .settings-icon-sun{display:none}
+[data-theme="dark"] .settings-icon-moon{display:block}
+.settings-backdrop{display:none;position:fixed;inset:0;z-index:1050}
+.settings-dropdown.open .settings-backdrop{display:block}
+.settings-dropdown-menu{
+  display:none;position:absolute;top:calc(100% + 8px);right:0;
+  background:var(--card);border-radius:12px;box-shadow:0 4px 20px rgba(0,0,0,0.18);
+  min-width:160px;z-index:1100;padding:6px 0;animation:settingsDropIn 0.15s ease;
+}
+.settings-dropdown.open .settings-dropdown-menu{display:block}
+@keyframes settingsDropIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:translateY(0)}}
+.settings-group{padding:4px 0}
+.settings-group+.settings-group{border-top:1px solid var(--border)}
+.settings-group-label{padding:6px 14px 2px;font-size:0.7rem;font-weight:700;color:var(--text-light,#9AA0A6);text-transform:uppercase;letter-spacing:0.5px}
+.settings-option{display:flex;align-items:center;gap:8px;width:100%;padding:9px 14px;font-size:0.82rem;font-weight:500;color:var(--text);background:none;cursor:pointer;transition:background 0.12s}
+.settings-option:hover{background:var(--bg)}
+.settings-check{width:18px;font-size:0.85rem;font-weight:700;color:var(--primary);visibility:hidden;flex-shrink:0}
+.settings-option.active .settings-check{visibility:visible}
+.settings-option-sub{font-weight:400;color:var(--text-secondary);font-size:0.75rem;margin-left:2px}
+.content{max-width:540px;margin:0 auto;padding:16px}
+.card{
+  background:var(--card);border-radius:var(--radius);
+  box-shadow:var(--shadow);padding:20px;margin-bottom:16px;
+}
+.card h2{
+  font-size:0.95rem;font-weight:700;color:var(--primary);
+  margin-bottom:10px;padding-bottom:8px;border-bottom:2px solid var(--bg);
+}
+.card p,.card li{font-size:0.82rem;color:var(--text-secondary);line-height:1.8}
+.card ul{list-style:none;padding:0}
+.card li{padding:4px 0;padding-left:1em;text-indent:-1em}
+.card li::before{content:"\00B7\0020";font-weight:700}
+.card a{color:var(--primary);text-decoration:none}
+.card a:hover{text-decoration:underline}
+.app-name{text-align:center;padding:24px 0 8px;font-size:1.2rem;font-weight:700;color:var(--text)}
+.app-version{text-align:center;font-size:0.75rem;color:var(--text-secondary);margin-bottom:20px}
+.static-notice{
+  margin-top:12px;padding:10px 14px;
+  background:#FFF3E0;border-left:3px solid #FF9800;
+  border-radius:0 8px 8px 0;
+  font-size:0.82rem;font-weight:600;color:#E65100;line-height:1.7;
+}
+[data-theme="dark"] .static-notice{background:#332B00;color:#FFB300;border-left-color:#FFB300}
+
+/* Dark theme */
+[data-theme="dark"]{
+  --primary:#64B5F6;--bg:#121212;--card:#1E1E1E;
+  --text:#E0E0E0;--text-secondary:#9E9E9E;--border:#333;
+  --shadow:0 2px 8px rgba(0,0,0,0.3);
+}
+[data-theme="dark"] header{background:#1A237E}
+
+/* 連絡の下の，見出しの無い一覧（免責事項・データと仕組み・ライセンス・変更履歴の各ページへの入口）．行を区切り線で分け，右端に矢印を置く */
+.card.about-links{padding:0;overflow:hidden}
+.card.about-links a{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  padding:13px 20px;font-size:0.88rem;font-weight:500;color:var(--text);text-decoration:none;
+}
+.card.about-links a+a{border-top:1px solid var(--border)}
+.card.about-links a:hover{background:var(--bg);text-decoration:none}
+.card.about-links svg{width:16px;height:16px;color:var(--text-secondary);flex-shrink:0}
+
+/* 変更履歴（about-changelog.html）．日付ごとにまとめ，各行の左に種類（アプリ・時刻表）を置く */
+.cl-day+.cl-day{margin-top:14px;padding-top:12px;border-top:1px solid var(--border)}
+.cl-date{font-size:0.85rem;font-weight:700;color:var(--text);margin-bottom:2px;font-variant-numeric:tabular-nums}
+.card ul.cl-list li{display:grid;grid-template-columns:4.2em 1fr;gap:6px;padding-left:0;text-indent:0}
+.card ul.cl-list li::before{content:none}
+.cl-kind{font-size:0.72rem;font-weight:700;color:var(--text-secondary);padding-top:2px}
+.cl-kind-timetable{color:var(--primary)}
