@@ -18,18 +18,3 @@ function reportFormUrl(fields) {
   });
   return REPORT_FORM_URL + '?' + query.join('&');
 }
-
-// 経路検索の画面の「この画面について連絡する」（#rt-report）．押した時点の URL（出発地・到着地・日時・条件を含む）と日付を入れる．
-// 現在地は URL に座標でなく here と入るため，位置はフォームに送られない
-function bindReportLink(a) {
-  if (!a) return;
-  var set = function() {
-    var d = new URLSearchParams(location.search).get('date') || '';
-    a.href = reportFormUrl({ url: location.href, date: /^\d{4}-\d\d-\d\d$/.test(d) ? d : reportToday() });
-  };
-  set();
-  a.addEventListener('pointerdown', set);
-  a.addEventListener('focus', set);
-  a.addEventListener('click', set);
-}
-bindReportLink(document.getElementById('rt-report'));

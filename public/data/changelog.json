@@ -22,8 +22,8 @@
   {
    "date": "2026-12-12",
    "kind": "app",
-   "ja": "時刻表の誤りの報告フォームを，目的（時刻表の誤り・バグ報告・ご要望・ご意見など）を選ぶ連絡のフォームにし，経路検索の画面からも連絡できるようにしました．",
-   "en": "Turned the timetable error report form into a contact form where you choose the purpose (timetable error, bug, request, comment, etc.), and added a contact link to the route search screens."
+   "ja": "時刻表の誤りの報告フォームを，目的（時刻表の誤り・バグ報告・ご要望・ご意見など）を選ぶ連絡のフォームにしました．",
+   "en": "Turned the timetable error report form into a contact form where you choose the purpose (timetable error, bug, request, comment, etc.)."
   },
   {
    "date": "2026-12-10",

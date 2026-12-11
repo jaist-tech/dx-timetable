@@ -35,7 +35,6 @@
 /* 件数の文は一覧の下へ移したため，文が無いときは高さを取らない（検索の窓と表示順のタブの間を空けすぎない） */
 .rt-status:empty{min-height:0}
 .rt-note{font-size:.74rem;color:var(--text-secondary);margin-top:16px;line-height:1.7}
-.rt-note a{color:var(--primary)}
 .rt-warn{font-size:.74rem;color:#E65100}
 [data-theme="dark"] .rt-warn{color:#FFB300}
 /* 出発・到着: 縦に 2 段，見出しは欄の左（2026-12-08 のユーザーの指示），入れ替えは右側（上下の矢印と向きがそろう）．

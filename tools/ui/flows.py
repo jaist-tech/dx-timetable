@@ -870,11 +870,6 @@ async def check_about_pages(br, pw, base):
     sub = await p.locator('.rt-walkonly .rt-wo-sub').text_content()
     if not re.fullmatch(r'約 \d+ m', sub or ''):
         bad.append(f'歩くだけの候補の距離の表示 {sub!r}')
-    # 経路検索の「この画面について連絡する」は連絡のフォームを開き，フォームに URL の項目があれば押した時点の URL を入れる
-    rep = await p.evaluate("""() => { const a = document.getElementById('rt-report'); a.dispatchEvent(new Event('focus'));
-        return { href: a.href, want: REPORT_FORM_ENTRY.url ? REPORT_FORM_ENTRY.url + '=' + encodeURIComponent(location.href) : '' } }""")
-    if not rep['href'].startswith('https://docs.google.com/forms/') or rep['want'] not in rep['href']:
-        bad.append(f'経路検索の連絡のリンク {rep}')
     await c.close()
     return bad + [f'情報のページのエラー: {e}' for e in errs]
 
