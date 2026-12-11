@@ -70,7 +70,7 @@ def main():
     url = re.search(r"REPORT_FORM_URL = '([^']+)'", js).group(1)
     raw = form_data(url)
     items = form_items(raw)
-    # 1 ページ目は目的だけ．URL は時刻表の誤りとバグ報告のページにだけ置く（2026-12-12 のユーザーの指示）
+    # 1 ページ目は目的だけ．URL の項目は時刻表の誤りのページにだけ置く（2026-12-12 のユーザーの指示）
     pg = pages(raw)
     if pg[""] != ["目的"]:
         problems_first = [f"1 ページ目に目的のほかの項目がある: {pg['']}（Apps Script の updateContactForm を実行する）"]
@@ -83,8 +83,8 @@ def main():
     if list(pg) != want_pages:
         problems_first.append(f"ページの並びが {want_pages} でない: {list(pg)}（Apps Script の updateContactForm を実行する）")
     url_pages = sorted(t for t, its in pg.items() for i in its if "URL" in i)
-    if url_pages != ["バグ報告", "時刻表の誤り"]:
-        problems_first.append(f"URL の項目のあるページが時刻表の誤りとバグ報告でない: {url_pages}")
+    if url_pages != ["時刻表の誤り"]:
+        problems_first.append(f"URL の項目のあるページが時刻表の誤りだけでない: {url_pages}")
 
     entries, problems = {}, problems_first
     for key, titles in TITLES.items():

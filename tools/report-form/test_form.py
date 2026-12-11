@@ -78,7 +78,7 @@ class Removed(unittest.TestCase):
     """除いた項目は，フォームを作る処理にもアプリの事前入力にも残さない"""
 
     def test_removed_items_are_not_built_or_prefilled(self):
-        self.assertEqual(REMOVED, ["路線", "時刻表の日付", "表示していた日付", "正しい情報の根拠", "データ"])
+        self.assertEqual(REMOVED, ["路線", "時刻表の日付", "表示していた日付", "正しい情報の根拠", "データ", "バグのあったページの URL"])
         gs = read("tools/report-form/create_form.gs")
         for t in REMOVED:
             self.assertNotIn(f"ensure_(form, '{t}'", gs)

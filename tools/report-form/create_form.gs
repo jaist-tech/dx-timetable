@@ -10,12 +10,12 @@
  * 構成（2026-12-12 のユーザーの指示で，時刻表の誤りの報告から，目的を選ぶ連絡のフォームにした）
  *   1 ページ目     目的（PURPOSES から 1 つ）．目的で次のページへ分岐する
  *   時刻表の誤り   違っていた内容・開いていたページの URL → 送信
- *   バグ報告       起きたこと・バグのあったページの URL・端末とブラウザ → 送信
+ *   バグ報告       起きたこと・端末とブラウザ → 送信
  *   ご要望         ご要望の内容 → 送信
  *   ご意見・ご感想 ご意見・ご感想の内容 → 送信
  *   その他         内容 → 送信
  *   ご要望・ご意見・ご感想・その他は，それぞれ別のページと文言にする（2026-12-12 のユーザーの指示）
- * URL は時刻表の誤りとバグ報告のページにだけ置き，どちらも任意にする（2026-12-12 のユーザーの指示．sync_form.py が確認する）
+ * URL の項目は時刻表の誤りのページにだけ置き，任意にする．バグ報告では URL を「起きたこと」に書いてもらう（2026-12-12 のユーザーの指示．sync_form.py が確認する）
  * 名前・メールアドレスは集めない（回答にログインを求めない）．このため画像の添付（ファイルのアップロードの項目）は使わない．
  * ファイルのアップロードの項目は回答者に Google アカウントへのログインを求めるため．
  *
@@ -44,8 +44,6 @@ const PURPOSE_TITLE = '目的';
 const PURPOSES = ['時刻表の誤り', 'バグ報告', '本サービスに関するご要望', '本サービスに関するご意見・ご感想', 'その他'];
 const URL_TITLE = '開いていたページの URL';
 const URL_HELP = '任意です．時刻表一覧の「誤りを報告」から開いた場合は自動で入ります．経路検索で見つけた誤りは，そのページの URL（ブラウザのアドレス欄）を貼ると，同じ画面を再現できます．';
-const BUG_URL_TITLE = 'バグのあったページの URL';
-const BUG_URL_HELP = '任意です．ブラウザのアドレス欄の URL を貼ってください．経路検索の URL には出発地・到着地・日時・条件が入っており，同じ画面を再現できます．';
 
 
 // 各ページの説明（注意書き）と項目の説明．「」の中はアプリの画面のリンクの表示名（test_form.py が i18n.js にあるかを確認する）
@@ -54,13 +52,13 @@ const WRONG_TITLE = '違っていた内容';
 const WRONG_HELP = '路線・日付・停留所・時刻と，何と比較したか（公式の時刻表・停留所の掲示・実際に乗った など）を書いてください．\n'
   + '例: 12/10（水）の小松線で，JAIST 8:20 発と表示されたが，公式の時刻表では 8:25 発．';
 // 消す項目の題．以前のバージョンで作った項目が残っていれば updateContactForm が消す（その項目への過去の回答もフォームから消える）
-const REMOVED_TITLES = ['路線', '時刻表の日付', '表示していた日付', '正しい情報の根拠', 'データ'];
+const REMOVED_TITLES = ['路線', '時刻表の日付', '表示していた日付', '正しい情報の根拠', 'データ', 'バグのあったページの URL'];
 
 const BUG_SECTION = 'バグ報告';
 const BUG_NOTE = [
   '画面の表示や動作がおかしいときに書いてください．',
   '・もう一度同じ操作をして，同じことが起きるかを確認してから送ると，原因を特定しやすくなります．',
-  '・バグのあったページの URL があると，同じ画面を再現できます（任意）．',
+  '・開いていたページの URL（ブラウザのアドレス欄）を「起きたこと」に書き添えても構いません．経路検索の URL なら，同じ画面を再現できます．',
   '・画像は添付できません．画面に出ていた文（エラーの文など）は，そのまま書き写してください．',
 ].join('\n');
 const BUG_TITLE = '起きたこと';
@@ -106,7 +104,6 @@ function buildForm_(form) {
   const url = ensure_(form, URL_TITLE, T.TEXT, function() { return form.addTextItem(); });
   const bugPage = ensure_(form, BUG_SECTION, T.PAGE_BREAK, function() { return form.addPageBreakItem(); }).asPageBreakItem();
   const bug = ensure_(form, BUG_TITLE, T.PARAGRAPH_TEXT, function() { return form.addParagraphTextItem(); });
-  const bugUrl = ensure_(form, BUG_URL_TITLE, T.TEXT, function() { return form.addTextItem(); });
   const device = ensure_(form, DEVICE_TITLE, T.TEXT, function() { return form.addTextItem(); });
   // ご要望のページは，以前の「ご要望・ご意見・ご感想」のページ（3 つの目的で共通だった）を題を替えて使う
   const reqPage = ensure_(form, [REQUEST_SECTION, 'ご要望・ご意見・ご感想'], T.PAGE_BREAK, function() { return form.addPageBreakItem(); }).asPageBreakItem();
@@ -118,11 +115,10 @@ function buildForm_(form) {
 
   form.getItems().filter(function(i) { return REMOVED_TITLES.indexOf(i.getTitle()) >= 0; })
     .forEach(function(i) { form.deleteItem(i); });
-  const order = [purpose, ttPage, wrong, url, bugPage, bug, bugUrl, device, reqPage, req, opPage, op, otherPage, other];
+  const order = [purpose, ttPage, wrong, url, bugPage, bug, device, reqPage, req, opPage, op, otherPage, other];
   order.forEach(function(item, i) { form.moveItem(item.getIndex(), i); });
 
   url.setHelpText(URL_HELP).asTextItem().setRequired(false);
-  bugUrl.setHelpText(BUG_URL_HELP).asTextItem().setRequired(false);
   ttPage.setTitle(TIMETABLE_SECTION).setHelpText('');
   wrong.setTitle(WRONG_TITLE).setHelpText(WRONG_HELP).asParagraphTextItem().setRequired(true);
   bugPage.setTitle(BUG_SECTION).setHelpText(BUG_NOTE);
