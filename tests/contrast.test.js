@@ -38,7 +38,7 @@ function ratio(a, b) {
   return (x + 0.05) / (y + 0.05);
 }
 
-test('主色の背景を持つ規則は，文字の色を --on-primary にする', () => {
+test('主色の背景を持つ規則は、文字の色を --on-primary にする', () => {
   const bad = rules(route)
     .filter(r => /background(-color)?\s*:\s*var\(--primary[,)]/.test(r.body) && !NO_TEXT.includes(r.sel))
     .filter(r => !/(^|;)\s*color\s*:\s*var\(--on-primary\)/.test(r.body))

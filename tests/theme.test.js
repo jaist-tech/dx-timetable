@@ -17,7 +17,7 @@ test('設定の一覧を持つページがある', () => {
 });
 
 for (const f of pages) {
-  test(f + ' に端末に合わせる選択肢と，その初期化がある', () => {
+  test(f + ' に端末に合わせる選択肢と、その初期化がある', () => {
     const s = fs.readFileSync(path.join(PUB, f), 'utf8');
     assert.match(s, /data-setting="theme" data-value="system"/);
     assert.deepStrictEqual([...s.matchAll(/data-setting="theme" data-value="(\w+)"/g)].map(m => m[1]), ['system', 'light', 'dark']);

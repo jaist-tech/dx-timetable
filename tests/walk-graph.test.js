@@ -36,7 +36,7 @@ test('経路網: 格子の道で遠回りの道のりと形を返す', () => {
   assert.strictEqual(g.route(a, b, 300).meters, Infinity);
 });
 
-test('経路網: 道から離れた地点は最寄りの線分まで直線で歩き，同じ線分の上は直接歩く', () => {
+test('経路網: 道から離れた地点は最寄りの線分まで直線で歩き、同じ線分の上は直接歩く', () => {
   const g = WalkGraph.build(gridRaw());
   // 下の横の道の 50 m 南の 2 点（同じ線分に射影される）
   const a = { lat: 36.4 - 0.00045, lon: 136.5002 }, b = { lat: 36.4 - 0.00045, lon: 136.5008 };
@@ -57,7 +57,7 @@ const GRAPH = path.join(__dirname, '..', 'public', 'data', 'route', 'walkgraph.j
 const BASE = path.join(__dirname, '..', 'public', 'data') + '/';
 const readJson = async url => JSON.parse(fs.readFileSync(url.split('?')[0], 'utf8'));
 
-test('実データ: 停留所どうしの道のりが walk.json（build_walk.py）とほぼ一致し，座標のある停留所が道路に結べる', () => {
+test('実データ: 停留所どうしの道のりが walk.json（build_walk.py）とほぼ一致し、座標のある停留所が道路に結べる', () => {
   const raw = JSON.parse(fs.readFileSync(GRAPH, 'utf8'));
   assert.ok(fs.statSync(GRAPH).size < 4e6, '読み込みの量の上限（4 MB）');
   const g = WalkGraph.build(raw);
@@ -81,7 +81,7 @@ test('実データ: 停留所どうしの道のりが walk.json（build_walk.py�
   assert.ok(Math.abs(med - 1) < 0.05, '道のりの比の中央値 ' + med);
 });
 
-test('実データ: 座標の地点からの徒歩は経路網の道のりで，直線距離より短くならない', async () => {
+test('実データ: 座標の地点からの徒歩は経路網の道のりで、直線距離より短くならない', async () => {
   const net = await Planner.load(BASE, readJson);
   const WK = '2026-12-09';
   await net.ensureDate(WK);
@@ -99,7 +99,7 @@ test('実データ: 座標の地点からの徒歩は経路網の道のりで，
     const x = Math.sin((stopC.lat - pt.lat) * d / 2) ** 2 + Math.cos(pt.lat * d) * Math.cos(stopC.lat * d) * Math.sin((stopC.lon - pt.lon) * d / 2) ** 2;
     return 2 * R * Math.asin(Math.sqrt(x));
   })();
-  assert.ok(first(after).minutes >= Math.ceil(straight / 80), `徒歩 ${first(after).minutes} 分，直線 ${Math.round(straight)} m`);
+  assert.ok(first(after).minutes >= Math.ceil(straight / 80), `徒歩 ${first(after).minutes} 分、直線 ${Math.round(straight)} m`);
   // 地図の線: 道路に沿った折れ線（端点は地点と停留所）
   const wp = Planner.walkPath(net, pt, { lat: stopC.lat, lon: stopC.lon });
   assert.ok(wp && wp.pts.length > 2 && wp.meters >= straight);

@@ -10,7 +10,7 @@ const PUB = path.join(__dirname, '..', 'public');
 const read = f => fs.readFileSync(path.join(PUB, f), 'utf8');
 const FONT = /<link href="(https:\/\/fonts\.googleapis\.com\/css2\?family=Noto\+Sans\+JP[^"]*)" rel="stylesheet">/;
 
-test('base.css を読むページは，トップと同じ字体を読み込む', () => {
+test('base.css を読むページは、トップと同じ字体を読み込む', () => {
   const want = read('index.html').match(FONT);
   assert.ok(want, 'index.html に字体の読み込みが無い');
   const pages = fs.readdirSync(PUB).filter(f => f.endsWith('.html') && read(f).includes('css/base.css'));

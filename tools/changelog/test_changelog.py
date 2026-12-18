@@ -29,7 +29,7 @@ def log(*entries):
     return {'entries': [dict(e) for e in entries]}
 
 
-APP = {'date': '2026-12-01', 'kind': 'app', 'ja': '機能を追加しました．', 'en': 'Added a feature.'}
+APP = {'date': '2026-12-01', 'kind': 'app', 'ja': '機能を追加しました。', 'en': 'Added a feature.'}
 
 
 class Check(unittest.TestCase):
@@ -54,8 +54,8 @@ class Check(unittest.TestCase):
 class Draft(unittest.TestCase):
     def test_text(self):
         d = c.draft(ALL, MANIFEST)
-        self.assertEqual(d['ja'], 'IR いしかわ鉄道（3/14〜）・小松空港連絡バス（12/1〜12/24，12/25〜1/10）・JAIST シャトル小松線（12 月）'
-                         '・JAIST シャトル鶴来線の年末年始ダイヤ（12/26〜12/31，1/4）・のみバス（2 路線）の時刻表を追加しました．')
+        self.assertEqual(d['ja'], 'IR いしかわ鉄道（3/14〜）・小松空港連絡バス（12/1〜12/24、12/25〜1/10）・JAIST シャトル小松線（12 月）'
+                         '・JAIST シャトル鶴来線の年末年始ダイヤ（12/26〜12/31、1/4）・のみバス（2 路線）の時刻表を追加しました。')
         self.assertEqual(d['en'], 'Added timetables: IR Ishikawa Railway (Mar 14 onward); Komatsu Airport Shuttle (Dec 1–24, Dec 25–Jan 10); '
                          'JAIST Shuttle Komatsu Line (December); JAIST Shuttle Tsurugi Line New Year Holidays (Dec 26–31, Jan 4); Nomibus (2 routes).')
 
