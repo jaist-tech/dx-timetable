@@ -221,11 +221,21 @@ def main():
             print(f"| {name} | {seg} {period} | 反映 {w['data_file']}（便数 {n}） |")
     rebuild = os.path.join(os.path.dirname(__file__), "..", "route", "rebuild.py")
     if not args.dry_run and os.path.exists(rebuild):  # 経路検索の機能のブランチが入った後だけ，派生データ（座標表・データのバージョン）を作り直して試験を回す
-        r = subprocess.run([sys.executable, rebuild])
+        r = subprocess.run([sys.executable, rebuild], text=True, capture_output=True)
         if r.returncode:
-            print("\n経路検索の試験に落ちた（tools/route/rebuild.py）．")
+            # 原因がメールに残るよう，失敗した試験の行と出力の末尾を報告に入れる（以前は stderr を捨てて原因が分からなかった）
+            print(f"\n経路検索の試験に落ちた（tools/route/rebuild.py，終了コード {r.returncode}）．")
+            print(rebuild_failure_excerpt(r.stdout, r.stderr))
             manual += 1
     return 10 if manual else 0
+
+
+
+def rebuild_failure_excerpt(stdout, stderr, limit=1500):
+    """rebuild.py の失敗の要点（node の試験の not ok の行と stderr の末尾）をコードブロックで返す．"""
+    fails = [l for l in stdout.splitlines() if l.lstrip().startswith("not ok")]
+    body = "\n".join(fails[:20] + ([stderr.strip()[-limit:]] if stderr.strip() else []))
+    return "```\n" + (body or stdout.strip()[-limit:]) + "\n```"
 
 
 if __name__ == "__main__":
