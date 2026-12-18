@@ -9,7 +9,7 @@ const path = require('path');
 const pub = path.join(__dirname, '..', 'public');
 const html = fs.readFileSync(path.join(pub, 'index.html'), 'utf8');
 
-test('トップは Leaflet を静的に読まず，地図を開くときに map.js が読む', () => {
+test('トップは Leaflet を静的に読まず、地図を開くときに map.js が読む', () => {
   assert.doesNotMatch(html, /<link[^>]*leaflet[^>]*>/i);
   assert.doesNotMatch(html, /<script[^>]*leaflet[^>]*>/i);
   const map = fs.readFileSync(path.join(pub, 'js', 'map.js'), 'utf8');

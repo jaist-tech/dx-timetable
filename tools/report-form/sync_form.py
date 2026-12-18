@@ -79,7 +79,7 @@ def main():
     left = [t for its in pg.values() for t in its if t in REMOVED]
     if left:
         problems_first.append(f"除いたはずの項目が残っている: {left}（Apps Script の updateContactForm を実行する）")
-    want_pages = ["", "時刻表の誤り", "バグ報告", "ご要望", "ご意見・ご感想", "その他"]
+    want_pages = ["", "時刻表の誤り", "不具合の報告", "ご要望", "ご意見・ご感想", "その他"]
     if list(pg) != want_pages:
         problems_first.append(f"ページの並びが {want_pages} でない: {list(pg)}（Apps Script の updateContactForm を実行する）")
 

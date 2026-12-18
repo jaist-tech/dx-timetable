@@ -102,7 +102,7 @@ def span(a, b, lang):
 def period(e, lang):
     """manifest の項目の期間．特別ダイヤは適用の期間（複数なら並べる），通常は有効の期間（終わりが無ければ「〜から」）"""
     if 'apply_periods' in e:
-        return ('，' if lang == 'ja' else ', ').join(span(p['from'], p['until'], lang) for p in e['apply_periods'])
+        return ('、' if lang == 'ja' else ', ').join(span(p['from'], p['until'], lang) for p in e['apply_periods'])
     if not e.get('valid_until'):
         return md(e['valid_from'], lang) + ('〜' if lang == 'ja' else ' onward')
     return span(e['valid_from'], e['valid_until'], lang)
@@ -123,12 +123,12 @@ def draft(files, manifest):
             ja += 'の' + (e.get('label_ja') or '特別ダイヤ')
             en += ' ' + (e.get('label_en') or 'special schedule')
         groups.setdefault((ja, en), []).append((period(e, 'ja'), period(e, 'en')))
-    parts_ja = [f'{ja}（{"，".join(p[0] for p in ps)}）' for (ja, en), ps in groups.items()]
+    parts_ja = [f'{ja}（{"、".join(p[0] for p in ps)}）' for (ja, en), ps in groups.items()]
     parts_en = [f'{en} ({", ".join(p[1] for p in ps)})' for (ja, en), ps in groups.items()]
     if nomi:
         parts_ja.append(f'{NOMI[0]}（{nomi} 路線）')
         parts_en.append(f'{NOMI[1]} ({nomi} routes)')
-    return {'ja': '・'.join(parts_ja) + 'の時刻表を追加しました．',
+    return {'ja': '・'.join(parts_ja) + 'の時刻表を追加しました。',
             'en': 'Added timetables: ' + '; '.join(parts_en) + '.'}
 
 

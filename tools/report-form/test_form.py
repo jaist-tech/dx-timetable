@@ -54,7 +54,7 @@ class Purposes(unittest.TestCase):
 
     def test_prefilled_purpose_is_a_choice(self):
         purposes = re.findall(r"'([^']+)'", re.search(r"const PURPOSES = \[(.*?)\];", read("tools/report-form/create_form.gs"), re.S).group(1))
-        self.assertEqual(purposes, ["時刻表の誤り", "バグ報告", "本サービスに関するご要望", "本サービスに関するご意見・ご感想", "その他"])
+        self.assertEqual(purposes, ["時刻表の誤り", "不具合の報告", "本サービスに関するご要望", "本サービスに関するご意見・ご感想", "その他"])
         used = re.findall(r"purpose: '([^']+)'", read("public/timetable.html"))
         self.assertTrue(used)
         self.assertEqual([u for u in used if u not in purposes], [])

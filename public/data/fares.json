@@ -3,7 +3,7 @@
   "checked": "2026-10-09",
   "currency": "JPY",
   "passenger": "大人・普通運賃（現金・片道）",
-  "note": "IC・学割・定期は含まない．各 segment の source に出典と確認日"
+  "note": "IC・学割・定期は含まない。各 segment の source に出典と確認日"
  },
  "segments": {
   "shuttle_komatsu": {
@@ -18,13 +18,13 @@
    "fare": 0,
    "source": "https://www.jaist.ac.jp/top/access/",
    "checked": "2026-10-09",
-   "note": "無料．予約なし．乗車時に来学目的・学生証の確認をとる場合がある"
+   "note": "無料。予約なし。乗車時に来学目的・学生証の確認をとる場合がある"
   },
   "limo_komatsu": {
    "kind": "table",
    "source": "https://www.hokutetsu.co.jp/airport-bus/guide/ ・ https://www.hokutetsu.co.jp/_wp/wp-content/uploads/2026/09/limo_komatsu-komatsu_20261001-1024.pdf",
    "checked": "2026-10-09",
-   "note": "2026-08-01 改定後．小松空港行きは乗車停留所ごとの空港までの運賃．小松空港発は小松駅まで 310 円（時刻表 PDF の記載）．途中の停留所どうしの運賃は公式資料に無い",
+   "note": "2026-08-01 改定後。小松空港行きは乗車停留所ごとの空港までの運賃。小松空港発は小松駅まで 310 円（時刻表 PDF の記載）。途中の停留所どうしの運賃は公式資料に無い",
    "pairs": {
     "小松駅>小松空港": 310,
     "西町>小松空港": 310,
@@ -353,7 +353,7 @@
    "kind": "matrix",
    "source": "https://www.ishikawa-railway.jp/fare/index.html ・ 駅別運賃ページ（2026-03-14 改定）",
    "checked": "2026-10-09",
-   "note": "対象は大聖寺〜金沢〜倶利伽羅の 19 駅．往復で同額（検査済み）",
+   "note": "対象は大聖寺〜金沢〜倶利伽羅の 19 駅。往復で同額（検査済み）",
    "fares": {
     "大聖寺駅": {
      "加賀温泉駅": 220,
@@ -742,7 +742,7 @@
    "fare": 100,
    "source": "https://www.city.nomi.ishikawa.jp/docs/1770.html（2022-04-01 更新）",
    "checked": "2026-10-09",
-   "note": "均一．乗継券（同じ日に，のみバス同士の乗継のとき 2 本目は無料．降車時に運転手へ申し出）．未就学児は保護者同伴で無料．回数券 11 枚 1,000 円．定期券あり"
+   "note": "均一。乗継券（同じ日に、のみバス同士の乗継のとき 2 本目は無料。降車時に運転手へ申し出）。未就学児は保護者同伴で無料。回数券 11 枚 1,000 円。定期券あり"
   }
  }
 }
