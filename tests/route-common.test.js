@@ -15,7 +15,7 @@ const WK = '2026-10-09'; // 金
 
 const st = o => Object.assign({}, RC.DEFAULTS, { from: 'JAIST', to: '金沢駅', date: WK }, o);
 
-test('URL の変換: 既定の値は省き，戻すと同じ条件になる', () => {
+test('URL の変換: 既定の値は省き、戻すと同じ条件になる', () => {
   assert.strictEqual(RC.toParams(st()), 'from=JAIST&to=%E9%87%91%E6%B2%A2%E9%A7%85&date=2026-10-09');
   const s = st({ from: '36.45,136.59', fromName: '若竹', mode: 'arrive', time: '9:30', prio: 'fare', maxtr: 'unlimited',
     maxwait: '20', speed: '100', walkonly: '0', gain: false });
@@ -24,7 +24,7 @@ test('URL の変換: 既定の値は省き，戻すと同じ条件になる', ()
   assert.strictEqual(back.sig, 'a@1>b/c@2>d');
 });
 
-test('URL の変換: 形の違う値は既定に戻し，表示名の制御文字を除いて 60 字で切る', () => {
+test('URL の変換: 形の違う値は既定に戻し、表示名の制御文字を除いて 60 字で切る', () => {
   const { state, sig } = RC.fromParams('from=JAIST&to=x&date=2026/10/09&mode=fly&time=9時&prio=zzz&maxtr=-1&speed=9&fromName=' +
     encodeURIComponent('\u0007' + 'あ'.repeat(70)));
   assert.strictEqual(state.date, '');
@@ -72,7 +72,7 @@ test('経路の取り出し: 無い便・空の sig は null', async () => {
   assert.strictEqual(RC.findJourney(Planner, net, q, r.journeys, ''), null);
 });
 
-test('探索の条件: 到着の指定は時刻まで，それ以外はその日の全出発', () => {
+test('探索の条件: 到着の指定は時刻まで、それ以外はその日の全出発', () => {
   const a = RC.makeQuery(st({ mode: 'arrive', time: '9:30' }), 'JAIST', '金沢駅');
   assert.strictEqual(a.arrive, '9:30');
   assert.strictEqual(a.depart, undefined);
@@ -80,7 +80,7 @@ test('探索の条件: 到着の指定は時刻まで，それ以外はその日
   assert.deepStrictEqual([d.depart, d.window, d.maxTransfers, d.minGainPerTransfer, d.nearMaxMin], ['00:00', 2000, null, 0, RC.NEAR_MIN]);
 });
 
-test('一覧のページ: 過ぎた経路とこれから出る経路を別のページに分け，これから出る最初のページを開く（表示順によらない）', () => {
+test('一覧のページ: 過ぎた経路とこれから出る経路を別のページに分け、これから出る最初のページを開く（表示順によらない）', () => {
   assert.strictEqual(RC.PAGE_SIZE, 5);
   // 乗換回数順のように出発の時刻と並びが一致しない一覧（dep は分）
   const js = [700, 500, 720, 510, 520, 730, 530, 540, 740, 550, 560, 750].map((dep, i) => ({ dep, id: i }));
@@ -105,7 +105,7 @@ test('一覧のページ: 過ぎた経路とこれから出る経路を別のペ
   assert.deepStrictEqual(RC.paginate([], { mode: 'depart', ref: 600 }).pages, [[0, 0]]);
 });
 
-test('一覧のページ: 安・楽などは表示順で 5 件ずつに分けた後，各ページの中を出発の時刻順に並べる（早はそのまま）', () => {
+test('一覧のページ: 安・楽などは表示順で 5 件ずつに分けた後、各ページの中を出発の時刻順に並べる（早はそのまま）', () => {
   // 安い順に並んだ一覧（fare の昇順）．19:58 発が最も安い
   const js = [[1198, 320], [735, 370], [795, 370], [855, 370], [975, 370], [1035, 370], [1095, 370], [1153, 1310]]
     .map(([dep, fare], i) => ({ dep, arr: dep + 60, fare, id: i }));
@@ -128,7 +128,7 @@ test('一覧のページ: 安・楽などは表示順で 5 件ずつに分けた
 const StopIcons = require('../public/js/stop-icons.js');
 const pick = n => ({ name: n.name, kinds: n.kinds.join('+'), line: n.line, lab: n.lab, subs: n.subs.map(s => s.type + (s.type === 'alt' ? s.leg : '')).join(','), dep: n.dep !== null });
 
-test('時刻の並び: 小松駅でバスから電車に乗り換えると，バス停と駅を 2 つの点にし，間を徒歩の線でつなぐ（2026-12-09）', async () => {
+test('時刻の並び: 小松駅でバスから電車に乗り換えると、バス停と駅を 2 つの点にし、間を徒歩の線でつなぐ（2026-12-09）', async () => {
   const net = await getNet(); await net.ensureDate(WK);
   const { r } = RC.plan(Planner, net, st({ prio: 'transfers' }), 'JAIST', '金沢駅');
   const j = r.journeys.find(x => x.legs.length === 2 && x.legs[0].base === 'shuttle_komatsu' && x.legs[1].kind === 'train');
@@ -160,7 +160,7 @@ test('時刻の並び: 小松駅でバスから電車に乗り換えると，バ
   assert.deepStrictEqual([...kinds.get('小松駅')].sort(), ['bus', 'train']);
 });
 
-test('時刻の並び: 鶴来駅で電車から JAIST シャトルに乗り換えると駅とバス停の 2 点になり，線に「徒歩」を添え，2 分の乗換は乗り遅れに注意を添える', async () => {
+test('時刻の並び: 鶴来駅で電車から JAIST シャトルに乗り換えると駅とバス停の 2 点になり、線に「徒歩」を添え、2 分の乗換は乗り遅れに注意を添える', async () => {
   const net = await getNet(); await net.ensureDate(WK);
   const kinds = StopIcons.kindsByStop(Planner.listLines(net, WK));
   const { r } = RC.plan(Planner, net, st({ time: '07:00', mode: 'depart' }), '野町駅', 'JAIST');
@@ -182,7 +182,7 @@ test('時刻の並び: 鶴来駅で電車から JAIST シャトルに乗り換�
   }
 });
 
-test('時刻の並び: 徒歩で着いて待つ点は着いた時刻を出さず，出る時刻だけを出す（depOnly）', async () => {
+test('時刻の並び: 徒歩で着いて待つ点は着いた時刻を出さず、出る時刻だけを出す（depOnly）', async () => {
   const net = await getNet(); await net.ensureDate(WK);
   const kinds = StopIcons.kindsByStop(Planner.listLines(net, WK));
   const { r } = RC.plan(Planner, net, st({ time: '06:00', mode: 'depart' }), '野町駅', '松任駅');
@@ -195,7 +195,7 @@ test('時刻の並び: 徒歩で着いて待つ点は着いた時刻を出さず
   assert.ok(ns.filter(n => n !== w).every(n => !n.depOnly));
 });
 
-test('時刻の並び: 徒歩の乗換は点線，徒歩で始まる停留所は止まる路線の記号，座標の出発地は施設の記号', async () => {
+test('時刻の並び: 徒歩の乗換は点線、徒歩で始まる停留所は止まる路線の記号、座標の出発地は施設の記号', async () => {
   const net = await getNet(); await net.ensureDate(WK);
   const kinds = StopIcons.kindsByStop(Planner.listLines(net, WK));
   const { r } = RC.plan(Planner, net, st(), 'JAIST', '金沢駅');
@@ -224,7 +224,7 @@ test('時刻の並び: 徒歩の乗換は点線，徒歩で始まる停留所は
   assert.strictEqual(cn[cn.length - 1].line, null);
 });
 
-test('停留所の種類の記号: 駅・バス停の順に並べ，重なりは 1 つ，知らない種類は出さない', () => {
+test('停留所の種類の記号: 駅・バス停の順に並べ、重なりは 1 つ、知らない種類は出さない', () => {
   const h = StopIcons.html(['bus', 'train', 'bus', 'x']);
   assert.deepStrictEqual([...h.matchAll(/si si-(\w+)/g)].map(m => m[1]), ['train', 'bus']);
   assert.strictEqual(StopIcons.html([]), '');
@@ -239,7 +239,7 @@ test('経路検索の一覧は次発の印と枠を出さない（2026-12-08 の
 
 // 一覧から詳細ページへの受け渡し（2026-12-08．詳細ページが探し直さずにすぐ表示するため）
 const memStore = () => { const m = new Map(); return { getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)) }; };
-test('受け渡し: 同じ引数なら，探し直した経路と同じものを受け取れる．引数が違う・30 分を過ぎたら受け取らない', async () => {
+test('受け渡し: 同じ引数なら、探し直した経路と同じものを受け取れる。引数が違う・30 分を過ぎたら受け取らない', async () => {
   const net = await getNet(); await net.ensureDate(WK);
   const s = st({ from: '36.4537,136.6230', fromName: '若竹' });
   const pr = RC.plan(Planner, net, s, { lat: 36.4537, lon: 136.6230 }, '金沢駅');
@@ -259,7 +259,7 @@ test('受け渡し: 同じ引数なら，探し直した経路と同じものを
   assert.strictEqual(RC.handoffTake(memStore(), params, 1000), null);
 });
 
-test('詳細ページは Leaflet を同期で読まず，地図を開くときに読む', () => {
+test('詳細ページは Leaflet を同期で読まず、地図を開くときに読む', () => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'public', 'route-detail.html'), 'utf8');
   assert.ok(!/leaflet/i.test(html));
   assert.ok(/function loadLeaflet/.test(fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'route-detail.js'), 'utf8')));
@@ -322,7 +322,7 @@ test('経路の取り出し: 便をずらして選んだ経路（1〜5 時間後
   assert.ok(n >= 6);
 });
 
-test('路線名: 電車は行き先（便の終点）を添え，時刻表の端の駅で終わる IR の便は「方面」にする', async () => {
+test('路線名: 電車は行き先（便の終点）を添え、時刻表の端の駅で終わる IR の便は「方面」にする', async () => {
   const net = await getNet(); await net.ensureDate(WK);
   const seen = new Map();
   for (const [a, b] of [['JAIST', '野町駅'], ['野町駅', '鶴来駅'], ['小松駅', '金沢駅'], ['金沢駅', '小松駅'], ['金沢駅', '松任駅']]) {
@@ -343,7 +343,7 @@ test('路線名: 電車は行き先（便の終点）を添え，時刻表の端
   assert.strictEqual(RC.legRouteName(bus, false), bus.routeName);
 });
 
-test('訳語の差し込みは ${名前} の書式だけを使う（{名前} は t() が置き換えず，そのまま画面に出る）', () => {
+test('訳語の差し込みは ${名前} の書式だけを使う（{名前} は t() が置き換えず、そのまま画面に出る）', () => {
   const fs = require('fs'), path = require('path');
   for (const f of ['route-common.js', 'route-detail.js', 'journey-map.js', 'route.js']) {
     const src = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', f), 'utf8');
@@ -366,7 +366,7 @@ test('詳細設定: route.html の既定の選択肢と RouteCommon.DEFAULTS が
   }
 });
 
-test('経路の要約: 今のタブの並びの基準（早＝所要時間，楽＝乗換，安＝運賃）だけをオレンジ（trip-key）にする', () => {
+test('経路の要約: 今のタブの並びの基準（早＝所要時間、楽＝乗換、安＝運賃）だけをオレンジ（trip-key）にする', () => {
   // 画面では i18n.js の t() を使う．ここは日本語の 4 語だけの代わり
   global.t = (k, p) => ({ 'route.min': '分', 'route.transfers': '乗換${n}回', 'route.direct': '直通', 'route.yen': '円' }[k]).replace(/\$\{(\w+)\}/g, (_, x) => p[x]);
   const j = { total: 77, transfers: 2, fare: 590 }, d = { total: 30, transfers: 0, fare: 210 };
@@ -384,14 +384,14 @@ test('経路の要約: 今のタブの並びの基準（早＝所要時間，楽
   delete global.t;
 });
 
-test('詳細設定のボタンは左の記号を付けず，文字と右の矢印だけ（2026-12-09 のユーザーの指示）', () => {
+test('詳細設定のボタンは左の記号を付けず、文字と右の矢印だけ（2026-12-09 のユーザーの指示）', () => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'public', 'route.html'), 'utf8');
   const btn = html.slice(html.indexOf('id="rt-adv"'), html.indexOf('</button>', html.indexOf('id="rt-adv"')));
   assert.strictEqual((btn.match(/<svg/g) || []).length, 1);
   assert.ok(btn.indexOf('<svg') > btn.indexOf('rt-adv-sum'));
 });
 
-test('今の位置の印: 時刻に比例して置き，待つ間は点に止まり，出発前・到着後・今日でない経路は出さない', () => {
+test('今の位置の印: 時刻に比例して置き、待つ間は点に止まり、出発前・到着後・今日でない経路は出さない', () => {
   const pts = [[480, 0], [500, 100], [510, 100], [530, 300]];   // 8:00 発，8:20 着，8:30 発，8:50 着
   assert.strictEqual(RC.progressY(pts, 479), null);
   assert.strictEqual(RC.progressY(pts, 480), 0);

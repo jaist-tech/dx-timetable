@@ -12,7 +12,7 @@ const getNet = () => (netP = netP || Planner.load(BASE, readJson));
 const WK = '2026-10-09'; // 金
 const WE = '2026-10-10'; // 土
 
-test('既存 6 経路: JAIST → 小松駅 は直通 1 本で，時刻表の便と一致する', async () => {
+test('既存 6 経路: JAIST → 小松駅 は直通 1 本で、時刻表の便と一致する', async () => {
   const net = await getNet(); await net.ensureDate(WK);
   const r = Planner.plan(net, { date: WK, from: 'JAIST', to: '小松駅', depart: '08:00', results: 20, minGainPerTransfer: 0 });
   assert.ok(r.journeys.length > 0);
@@ -110,7 +110,7 @@ function bruteEarliest(net, dateStr, from, to, depMin) {
   return real[d];
 }
 
-test('突合: 最早到着が時間展開の全探索と一致（徒歩なし・乗換上限なし．待ち上限なし）', async () => {
+test('突合: 最早到着が時間展開の全探索と一致（徒歩なし・乗換上限なし。待ち上限なし）', async () => {
   const net = await getNet(); await net.ensureDate(WK);
   const day = net.day(WK);
   const names = day.places.map(p => p.name);
@@ -185,7 +185,7 @@ test('徒歩: 道のりの表があれば道のり÷速さの分と根拠 road �
   const w = Planner.plan(net, { date: WK, from: 'A', to: 'D', depart: '08:00', minGainPerTransfer: 0, walk: { maxMeters: 1200 } }).journeys[0].legs.find(l => l.type === 'walk');
   assert.equal(w.minutes, 8); assert.equal(w.basis, 'road'); assert.equal(w.meters, 640);
 });
-test('徒歩: 道のりの表にある組以外（道のりが上限超）は歩かず，表に無い停留所だけ直線の近似 approx', () => {
+test('徒歩: 道のりの表にある組以外（道のりが上限超）は歩かず、表に無い停留所だけ直線の近似 approx', () => {
   const none = synthRoad({ pairs: [], unsnapped: [] });
   assert.equal(Planner.plan(none, { date: WK, from: 'A', to: 'D', depart: '08:00', walk: { maxMeters: 1200 } }).journeys.length, 0);
   const apx = synthRoad({ pairs: [], unsnapped: ['C'] });
@@ -199,7 +199,7 @@ test('徒歩を使わない設定では徒歩の乗換経路を返さない', ()
   assert.equal(r.journeys.length, 0);
 });
 
-test('運賃: JAIST→小松駅→金沢駅は 0+580 円，のみバス同士の乗継は 2 本目が無料', async () => {
+test('運賃: JAIST→小松駅→金沢駅は 0+580 円、のみバス同士の乗継は 2 本目が無料', async () => {
   const net = await getNet(); await net.ensureDate(WK);
   assert.ok(net.fares, 'fares.json が読まれる');
   const r = Planner.plan(net, { date: WK, from: 'JAIST', to: '金沢駅', depart: '08:00', results: 30, minGainPerTransfer: 0, priority: 'fare' });
@@ -213,7 +213,7 @@ test('運賃: JAIST→小松駅→金沢駅は 0+580 円，のみバス同士の
   }
 });
 
-test('データのバージョンがあれば読み込みの URL に ?v= が付き，無くても動く', async () => {
+test('データのバージョンがあれば読み込みの URL に ?v= が付き、無くても動く', async () => {
   const urls = [];
   const ver = JSON.parse(fs.readFileSync(BASE + 'route/version.json', 'utf8')).version;
   await Planner.load(BASE, async u => { urls.push(u); return readJson(u); });
@@ -223,7 +223,7 @@ test('データのバージョンがあれば読み込みの URL に ?v= が付�
   assert.ok(net.raw.manifest);
 });
 
-test('listRoutes: 往復の系統が路線ごと 1 項目にまとまり，端から端へ重複なく並ぶ', async () => {
+test('listRoutes: 往復の系統が路線ごと 1 項目にまとまり、端から端へ重複なく並ぶ', async () => {
   const net = await getNet(); await net.ensureDate(WK);
   const routes = Planner.listRoutes(net, WK);
   assert.ok(!routes.some(r => /→/.test(r.name)), '方向の表記が残る');
@@ -239,7 +239,7 @@ test('listRoutes: 往復の系統が路線ごと 1 項目にまとまり，端�
   assert.deepEqual([...all].filter(s => !cov.has(s)), []);
 });
 
-test('listLines: 路線ごとの停留所が重複なく並び，全停留所を覆う', async () => {
+test('listLines: 路線ごとの停留所が重複なく並び、全停留所を覆う', async () => {
   const net = await getNet(); await net.ensureDate(WK);
   const lines = Planner.listLines(net, WK);
   assert.ok(lines.length >= 10);
@@ -290,7 +290,7 @@ test('全停留所が 1 つにつながる（徒歩なし・平日・土曜・�
   }
 });
 
-test('野々市駅: IR と北鉄は別の地点で，北鉄側の運賃・座標を持ち，乗換で結ばれない', async () => {
+test('野々市駅: IR と北鉄は別の地点で、北鉄側の運賃・座標を持ち、乗換で結ばれない', async () => {
   const net = await getNet(); await net.ensureDate(WK);
   const d = net.day(WK);
   assert.ok(d.placeIdx.has('野々市駅') && d.placeIdx.has('野々市駅（北鉄）'));
@@ -307,7 +307,7 @@ test('野々市駅: IR と北鉄は別の地点で，北鉄側の運賃・座標
 });
 
 // ---- 経路検索ページ: 時刻を指定せず 1 日分を一覧にする（route.js の呼び方）----
-test('1 日の一覧: 00:00 起点・window 2000 で全出発が昇順に並び，探索は 2 秒未満', async () => {
+test('1 日の一覧: 00:00 起点・window 2000 で全出発が昇順に並び、探索は 2 秒未満', async () => {
   const net = await getNet(); await net.ensureDate(WK);
   const t0 = performance.now();
   const r = Planner.plan(net, { date: WK, from: 'JAIST', to: '金沢駅', depart: '00:00', window: 2000, results: 1000, maxTransfers: 3, maxWaitMin: 120, minGainPerTransfer: 3 });
@@ -322,7 +322,7 @@ test('1 日の一覧: 00:00 起点・window 2000 で全出発が昇順に並び�
   assert.ok(ms < 2000);
 });
 
-test('出発地の徒歩: JAIST → 能美根上駅 で，隣の先端大学から乗る経路が端点・根拠つきで出る', async () => {
+test('出発地の徒歩: JAIST → 能美根上駅 で、隣の先端大学から乗る経路が端点・根拠つきで出る', async () => {
   const net = await getNet(); await net.ensureDate(WK);
   const r = Planner.plan(net, { date: WK, from: 'JAIST', to: '能美根上駅', depart: '00:00', window: 2000, results: 1000 });
   const j = r.journeys.find(x => x.legs[0].type === 'walk' && x.legs[0].to === '先端大学');
@@ -357,7 +357,7 @@ test('乗換の足切り: 離れた時刻の直通と比べて経路を除かな
   }
 });
 
-test('乗換の選び直し: 乗換の停留所から後の便を選ぶと，前半はそのまま・待ちと運賃が結合後に計算し直される', async () => {
+test('乗換の選び直し: 乗換の停留所から後の便を選ぶと、前半はそのまま・待ちと運賃が結合後に計算し直される', async () => {
   const net = await getNet(); await net.ensureDate(WK);
   const q = { date: WK, from: 'JAIST', to: '金沢駅', depart: '00:00', window: 2000, results: 1000, maxTransfers: 3 };
   const j = Planner.plan(net, q).journeys.find(x => x.transfers === 1 && x.legs.length === 2);
@@ -393,7 +393,7 @@ test('乗換の選び直し: 乗換回数の上限を省略しても既定値（
   assert.deepEqual(list.map(x => x.arr), list.map(x => x.arr).slice().sort((a, b) => a - b));
 });
 
-test('乗換の選び直し: 徒歩の乗換の後の便は，徒歩の余裕を空けて乗れる便だけ', async () => {
+test('乗換の選び直し: 徒歩の乗換の後の便は、徒歩の余裕を空けて乗れる便だけ', async () => {
   const net = await getNet(); await net.ensureDate(WK);
   const q = { date: WK, from: 'JAIST', to: '能美根上駅', depart: '00:00', window: 2000, results: 1000 };
   const j = Planner.plan(net, q).journeys.find(x => x.legs[0].type === 'walk' && x.legs.length === 2);
@@ -408,7 +408,7 @@ test('乗換の選び直し: 徒歩の乗換の後の便は，徒歩の余裕を
   }
 });
 
-test('到着地の徒歩: 片方向だけの接続でも，隣の停留所→到着地の向きで探す', () => {
+test('到着地の徒歩: 片方向だけの接続でも、隣の停留所→到着地の向きで探す', () => {
   const walks = [[{ q: 1, walk: 3, basis: 'fixed', meters: null }], []];   // 停留所 0→1 の接続だけ
   const dst = [{ p: 1, walk: 0 }], src = [{ p: 0, walk: 0 }];
   Planner._addNeighbors(dst, walks, true);
@@ -421,7 +421,7 @@ test('到着地の徒歩: 片方向だけの接続でも，隣の停留所→到
   assert.deepEqual(dst0.map(x => x.p), [0]);     // 1→0 の接続は無いため，到着地 0 には足さない
 });
 
-test('遠い地点: 徒歩 15 分以内に停留所が無い座標は nearMaxMin: 30 で候補が見つかり，50 分の地点は見つからない', async () => {
+test('遠い地点: 徒歩 15 分以内に停留所が無い座標は nearMaxMin: 30 で候補が見つかり、50 分の地点は見つからない', async () => {
   const net = await getNet(); await net.ensureDate(WK);
   const q = to => ({ date: WK, from: 'JAIST', to, depart: '00:00', window: 2000, results: 1000 });
   const uogashi = { lat: 36.5626256, lon: 136.6203741 };   // JAIST MAP のピン「魚がし食堂東力店」（西金沢駅まで直線 約 1050 m）
@@ -435,7 +435,7 @@ test('遠い地点: 徒歩 15 分以内に停留所が無い座標は nearMaxMin
   assert.equal(Planner.plan(net, Object.assign(q(gyunyu), { nearMaxMin: 30 })).error, 'unknown-place');
 });
 
-test('歩くだけ: 上限の分以内なら所要を返し，上限 0・上限超・同じ停留所では返さない', async () => {
+test('歩くだけ: 上限の分以内なら所要を返し、上限 0・上限超・同じ停留所では返さない', async () => {
   const net = await getNet(); await net.ensureDate(WK);
   const jaist = { lat: 36.4442912, lon: 136.5924337 }, yasuragi = { lat: 36.4449653, lon: 136.589964 };   // JAIST MAP のピン（直線 約 233 m）
   const w = Planner.walkOnly(net, { date: WK, from: jaist, to: yasuragi, walkOnlyMaxMin: 20 });
@@ -449,7 +449,7 @@ test('歩くだけ: 上限の分以内なら所要を返し，上限 0・上限�
 });
 
 // 2026-12-08 の高速化: 乗る便を二分探索で引く（firstTripFrom）．便の全件をなめる元の方法と，全系統・全位置・全時刻で同じ便を返す
-test('乗る便の二分探索は，全件をなめる方法と同じ便を返す', async () => {
+test('乗る便の二分探索は、全件をなめる方法と同じ便を返す', async () => {
   const net = await getNet();
   for (const d of [WK, WE]) {
     await net.ensureDate(d);
@@ -469,7 +469,7 @@ test('乗る便の二分探索は，全件をなめる方法と同じ便を返�
   }
 });
 
-test('複数の日を同時に読み込んでも，同じファイルは 1 回だけ取得する', async () => {
+test('複数の日を同時に読み込んでも、同じファイルは 1 回だけ取得する', async () => {
   const count = new Map();
   const net = await Planner.load(BASE, async url => { count.set(url, (count.get(url) || 0) + 1); return readJson(url); });
   const days = [];
@@ -481,7 +481,7 @@ test('複数の日を同時に読み込んでも，同じファイルは 1 回�
 });
 
 // 便をずらす（2026-12-08）: 降りた停留所で過ごす時間 shiftMin を指定すると，次に乗る便はその時間の後
-test('便をずらす: 過ごす時間の後に乗る便だけを出し，0 は指定しないときと同じ', async () => {
+test('便をずらす: 過ごす時間の後に乗る便だけを出し、0 は指定しないときと同じ', async () => {
   const net = await getNet(); await net.ensureDate(WK);
   const q = { date: WK, from: 'JAIST', to: '金沢駅', depart: '00:00', window: 2000, results: 1000, maxTransfers: 3 };
   const j = Planner.plan(net, q).journeys.find(x => x.transfers >= 1 && x.legs[0].type === 'trip' && x.dep < 12 * 60);
@@ -520,7 +520,7 @@ test('重視する条件の値を加えた 4 点で他に劣る候補を一覧�
       counts[priority] = r.journeys.length;
     }
     // 安い順は早い順に「遅いが安い経路」を加えた程度の件数になる（すべてで劣る候補が残ると 2 倍近くになる）
-    assert.ok(counts.fare <= counts.time * 1.3, `${from}→${to}: 早い順 ${counts.time} 件，安い順 ${counts.fare} 件`);
+    assert.ok(counts.fare <= counts.time * 1.3, `${from}→${to}: 早い順 ${counts.time} 件、安い順 ${counts.fare} 件`);
   }
 });
 
@@ -552,7 +552,7 @@ test('一度通った停留所へ別の便で戻る経路を返さない（待�
   assert.ok(n > 100, `調べた経路 ${n} 件`);
 });
 
-test('乗換の待ちは着いた時刻から数え，上限を超える待ちの経路を返さない', async () => {
+test('乗換の待ちは着いた時刻から数え、上限を超える待ちの経路を返さない', async () => {
   const net = await getNet();
   await net.ensureDate(WK);
   const longest = j => j.legs.reduce((m, l, i) => (i ? Math.max(m, l.dep - j.legs[i - 1].arr) : m), 0);
@@ -563,7 +563,7 @@ test('乗換の待ちは着いた時刻から数え，上限を超える待ち�
   }
 });
 
-test('経路が無い原因が待ちの上限なら needWait を返し，乗換の回数を求めない', async () => {
+test('経路が無い原因が待ちの上限なら needWait を返し、乗換の回数を求めない', async () => {
   const net = await getNet();
   await net.ensureDate(WK);
   const r = Planner.plan(net, { date: WK, from: '能美根上駅', to: '末寺', depart: '00:00', window: 2000, results: 1000, maxTransfers: 3, maxWaitMin: 20 });
@@ -583,7 +583,7 @@ test('出発地と到着地が同じなら探さずに same-place を返す', as
   }
 });
 
-test('0 時を過ぎてから出る便はその日の 24 時以降として扱い，12 時間未満で戻る時刻の誤記は欠けにする', async () => {
+test('0 時を過ぎてから出る便はその日の 24 時以降として扱い、12 時間未満で戻る時刻の誤記は欠けにする', async () => {
   const net = await getNet();
   await net.ensureDate(WK);
   const k = Planner.plan(net, { date: WK, from: '倶利伽羅駅', to: '金沢駅', depart: '23:50', window: 180 });
@@ -600,7 +600,7 @@ test('0 時を過ぎてから出る便はその日の 24 時以降として扱�
   }
 });
 
-test('取得に失敗したファイルを飛ばして組んだ日は覚えず，取り直した後は全部のファイルで組む', async () => {
+test('取得に失敗したファイルを飛ばして組んだ日は覚えず、取り直した後は全部のファイルで組む', async () => {
   const files = new Set();
   let fail = true;
   const fj = async url => {
