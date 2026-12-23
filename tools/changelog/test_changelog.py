@@ -52,7 +52,7 @@ class Check(unittest.TestCase):
         self.assertTrue(any('bugfix の印が無い' in e for e in errs))
         errs, _ = c.check(log(dict(fixed, bugfix=True), tt), MANIFEST)
         self.assertEqual(errs, [])
-        # 名詞の「誤り」（報告フォームの説明）は直した書き方ではない
+        # 名詞の「誤り」（報告フォームの説明）は修正の書き方ではない
         errs, _ = c.check(log(dict(APP, ja='時刻表の誤りを報告するフォームへのリンクを追加しました。'), tt), MANIFEST)
         self.assertEqual(errs, [])
 

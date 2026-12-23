@@ -9,10 +9,10 @@
 --add-missing で加える．検査は公開の前の検査（tools/ui/all.sh）で走らせる．
 
 検査の内容: 日付の形と新しい順，種類（app・timetable），日本語と英語の文，timetable の files が manifest にあること，
-manifest の全ファイルがどれかの項目の files に載っていること，直した書き方の文に bugfix の印があること．
+manifest の全ファイルがどれかの項目の files に載っていること，修正の書き方の文に bugfix の印があること．
 
 文は，最初から備えた機能として「〜できるようにしました」「〜を追加しました」の形で書く．
-「直しました」「見直しました」「統一しました」のような直した書き方は，利用者が気付く明らかな不具合を直した項目だけに使い，
+「直しました」「見直しました」「統一しました」のような修正の書き方は，利用者が気付く明らかな不具合を修正した項目だけに使い，
 その項目には "bugfix": true を付ける（2026-12-23 のユーザーの指示）．
 """
 import argparse
@@ -25,7 +25,7 @@ import sys
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')
 DATA = os.path.join(ROOT, 'public', 'data')
 KINDS = ('app', 'timetable')
-# 直した書き方（「修正しました」「直しました」「見直しました」「統一し」など）．bugfix の印が無い項目では使わない
+# 修正の書き方（「修正しました」「直しました」「見直しました」「統一し」など）．bugfix の印が無い項目では使わない
 FIX_WORDING = re.compile(r'(修正|直|見直|統一|改善|訂正)し(まし)?た|(修正|直|見直|統一|改善|訂正)し、|整理し')
 
 # 区間の表示名（日本語，英語）．のみバスは区間が多いため，まとめて「のみバス（n 路線）」と書く
@@ -82,8 +82,8 @@ def check(log, manifest):
                 errs.append(f'{i} 番目: files の {f} が manifest に無い')
             seen.add(f)
         if not e.get('bugfix') and FIX_WORDING.search(str(e.get('ja', ''))):
-            errs.append(f'{i} 番目: 直した書き方の文に bugfix の印が無い（{FIX_WORDING.search(e["ja"]).group(0)}）．'
-                        '機能として書くか，明らかな不具合を直した項目なら "bugfix": true を付ける')
+            errs.append(f'{i} 番目: 修正の書き方の文に bugfix の印が無い（{FIX_WORDING.search(e["ja"]).group(0)}）．'
+                        '機能として書くか，明らかな不具合を修正した項目なら "bugfix": true を付ける')
         if e.get('kind') == 'timetable' and not e.get('files'):
             errs.append(f'{i} 番目: 時刻表の項目に files が無い')
     missing = sorted(set(files) - seen)
