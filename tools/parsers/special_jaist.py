@@ -85,56 +85,103 @@ def _compress_dates(dates):
     return [{'from': a.isoformat(), 'until': b.isoformat()} for a, b in ranges]
 
 
-def _parse_header_period(text):
-    """「2026年8月8日から8月16日までの期間は」→ (year, (from_month, from_day), (until_month, until_day))。
+def _infer_year(text, month, day, ref_date=None):
+    """見出しに年が無いときの年を決める。
 
+    本文の西暦（例: 「December.29,2026～January.3,2027」）があればその最小値を使い，
+    無ければ ref_date（既定は今日）に最も近い年にする（年末年始の PDF は 11〜12 月に掲載されるため）。
+    """
+    years = sorted({int(y) for y in re.findall(r'(20\d{2})', _han(text))})
+    if years:
+        return years[0]
+    ref = ref_date or date.today()
+    best = None
+    for y in (ref.year - 1, ref.year, ref.year + 1):
+        try:
+            d = date(y, month, day)
+        except ValueError:
+            continue
+        if best is None or abs((d - ref).days) < abs((best - ref).days):
+            best = d
+    return best.year if best else ref.year
+
+
+def _parse_header_period(text, ref_date=None):
+    """「2026年8月8日から8月16日までの期間は」「12月28日から1月4日までの期間は」
+    → (year, (from_month, from_day), (until_month, until_day))。year は開始日の年。
+
+    年が無い見出し（2026 年の年末年始の PDF）は _infer_year で年を決める。
     見つからなければ None。年・月の文脈を得るために使う。
     """
     t = _han(text)
     m = re.search(
-        r'(\d{4})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日\s*から\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日',
+        r'(?:(\d{4})\s*年\s*)?(\d{1,2})\s*月\s*(\d{1,2})\s*日\s*から\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日',
         t,
     )
     if not m:
         return None
-    y, sm, sd, em, ed = (int(g) for g in m.groups())
+    sm, sd, em, ed = (int(g) for g in m.groups()[1:])
+    y = int(m.group(1)) if m.group(1) else _infer_year(text, sm, sd, ref_date)
     return y, (sm, sd), (em, ed)
 
 
-def _apply_periods_from_daily_table(text):
-    """日別運行表 (「N日 … 特別ダイヤ運行」) を1行ずつ読み、特別ダイヤ該当日だけを集約する。
+def _daily_table_dates(text, ref_date=None):
+    """日別運行表 (「N日 … 特別ダイヤ運行」「N日 … 全便運休」) を1行ずつ読み，
+    (特別ダイヤの日, 全便運休の日) の date のリストを返す。
 
-    これが最も堅牢。☆サマリ行の区切り記号 (、 . , ～ から) の揺れに依存せず、
-    通常運行・土日祝ダイヤの日は自動的に除外されるため飛び日も正しく反映される。
+    12 月から 1 月へ進んだら年を 1 つ進める（年末年始の PDF は年をまたぐ）。
     """
-    hdr = _parse_header_period(text)
+    hdr = _parse_header_period(text, ref_date)
     if not hdr:
-        return []
+        return [], []
     year, (start_month, _sd), (_em, _ed) = hdr
-    cur_month = start_month
+    cur_year, cur_month = year, start_month
     prev_day = None
-    special_dates = []
+    special_dates, suspended_dates = [], []
     for raw in text.splitlines():
         line = _han(raw)
         # 行頭が「(N月) N日」で始まる日別行だけを対象にする (☆行やヘッダ行は弾く)
-        m = re.match(r'\s*(?:(\d{1,2})\s*月)?\s*(\d{1,2})\s*日', line)
+        # 「N日（曜）」の形に限る（表の下の「12月29日～31日、1月3日の…運行表」のような文の行を日別行と誤らないため）
+        m = re.match(r'\s*(?:(\d{1,2})\s*月)?\s*(\d{1,2})\s*日\s*[（(]\s*[月火水木金土日祝]', line)
         if not m:
             continue
         day = int(m.group(2))
         if m.group(1):
-            cur_month = int(m.group(1))
+            month = int(m.group(1))
+            if month < cur_month:
+                cur_year += 1  # 12 月 → 1 月
+            cur_month = month
         elif prev_day is not None and day < prev_day:
             # 月をまたいだ (日が前の行より小さくなった) → 翌月へ繰り上げ
+            if cur_month == 12:
+                cur_year += 1
             cur_month = cur_month % 12 + 1
         prev_day = day
-        # 「特 別 ダ イ ヤ 運 行」のような字間スペースを潰して判定
+        # 「特 別 ダ イ ヤ 運 行」「全 便 運 休」のような字間スペースを潰して判定
         despaced = re.sub(r'\s', '', raw)
-        if '特別ダイヤ' in despaced:
-            try:
-                special_dates.append(date(year, cur_month, day))
-            except ValueError:
-                pass  # 不正な日付は無視
-    return _compress_dates(special_dates)
+        try:
+            d = date(cur_year, cur_month, day)
+        except ValueError:
+            continue  # 不正な日付は無視
+        if '全便運休' in despaced:
+            suspended_dates.append(d)
+        elif '特別ダイヤ' in despaced:
+            special_dates.append(d)
+    return special_dates, suspended_dates
+
+
+def _apply_periods_from_daily_table(text, ref_date=None):
+    """日別運行表の特別ダイヤ該当日だけを集約する。
+
+    これが最も堅牢。☆サマリ行の区切り記号 (、 . , ～ から) の揺れに依存せず、
+    通常運行・土日祝ダイヤの日は自動的に除外されるため飛び日も正しく反映される。
+    """
+    return _compress_dates(_daily_table_dates(text, ref_date)[0])
+
+
+def _suspended_periods_from_daily_table(text, ref_date=None):
+    """日別運行表の全便運休の日を集約する。"""
+    return _compress_dates(_daily_table_dates(text, ref_date)[1])
 
 
 def _expand_day_list(chunk, year, month):
@@ -172,22 +219,22 @@ def _apply_periods_from_summary(text):
     return []
 
 
-def _apply_periods_from_header(text):
+def _apply_periods_from_header(text, ref_date=None):
     """ヘッダの「YYYY年M月D日からM月D日まで」全期間を1区間として返す (最も粗いフォールバック)。"""
-    hdr = _parse_header_period(text)
+    hdr = _parse_header_period(text, ref_date)
     if not hdr:
         return []
     year, (sm, sd), (em, ed) = hdr
     try:
         return [{
             'from': date(year, sm, sd).isoformat(),
-            'until': date(year, em, ed).isoformat(),
+            'until': date(year + (1 if em < sm else 0), em, ed).isoformat(),
         }]
     except ValueError:
         return []
 
 
-def _extract_apply_periods(text):
+def _extract_apply_periods(text, ref_date=None):
     """本文から特別ダイヤの適用日を抽出し apply_periods を返す。
 
     優先順位 (堅牢な方から):
@@ -197,11 +244,15 @@ def _extract_apply_periods(text):
 
     Returns: list of {'from': 'YYYY-MM-DD', 'until': 'YYYY-MM-DD'}
     """
+    # 日別運行表に全便運休の日があれば，ヘッダの全期間（運休日を含む）で代用しない
+    has_suspension = bool(_suspended_periods_from_daily_table(text, ref_date))
     for extractor in (
-        _apply_periods_from_daily_table,
+        lambda t: _apply_periods_from_daily_table(t, ref_date),
         _apply_periods_from_summary,
-        _apply_periods_from_header,
+        None if has_suspension else (lambda t: _apply_periods_from_header(t, ref_date)),
     ):
+        if extractor is None:
+            continue
         periods = extractor(text)
         if periods:
             return periods
@@ -243,9 +294,34 @@ def _guess_schedule_identity(segment_id, apply_periods):
     return {'schedule_key': schedule_key, 'label_ja': label_ja, 'label_en': label_en}
 
 
+def _column_times(tbl, ncols):
+    """表の各列の時刻を上から順に集める。セル内の改行で区切られた複数の時刻も 1 つずつ数える。"""
+    cols = [[] for _ in range(ncols)]
+    for row in tbl:
+        for i, cell in enumerate((row or [])[:ncols]):
+            for part in str(cell or '').split('\n'):
+                t = _normalize_time(part)
+                if t:
+                    cols[i].append(t)
+    return cols
+
+
+def _check_pairs(name, deps, arrs, max_min=40):
+    """発と着の時刻の数がそろい，各便の着が発の後で所要が max_min 分以内であることを確かめる。
+
+    列の時刻を上から組にするため，片方の列だけ欠けた行があると組がずれる。そのときは読み取りを止める。
+    """
+    if len(deps) != len(arrs):
+        raise ValueError(f'{name}: 発の時刻 {len(deps)} 個と着の時刻 {len(arrs)} 個が一致しない')
+    for d, a in zip(deps, arrs):
+        dur = _t2m(a) - _t2m(d)
+        if not 0 < dur <= max_min:
+            raise ValueError(f'{name}: {d} 発 {a} 着の所要 {dur} 分が範囲外')
+
+
 # ----- 鶴来線特別ダイヤ -----
 
-def _parse_tsurugi_special(pdf_path):
+def _parse_tsurugi_special(pdf_path, ref_date=None):
     """鶴来線特別ダイヤPDF (別紙1形式) を解析。
 
     Returns: (apply_periods, [outbound_trips, inbound_trips])
@@ -258,7 +334,7 @@ def _parse_tsurugi_special(pdf_path):
     with pdfplumber.open(pdf_path) as pdf:
         page = pdf.pages[0]
         text = page.extract_text() or ''
-        apply_periods = _extract_apply_periods(text)
+        apply_periods = _extract_apply_periods(text, ref_date)
 
         tables = page.extract_tables()
         if not tables:
@@ -278,28 +354,15 @@ def _parse_tsurugi_special(pdf_path):
         #   7: 鶴来駅(石川線下り)
         #   8: 新西金沢駅(石川線下り)
         #   9: 野町駅(石川線下り)
-        # ヘッダ行をスキップして時刻データだけ取る
-        for row in tbl:
-            if not row:
-                continue
-            cells = [(_normalize_time(c) if c else None) for c in row]
-            # 時刻が4つ以上含まれていれば時刻データ行とみなす
-            time_count = sum(1 for c in cells if c)
-            if time_count < 4:
-                continue
-            # シャトル inbound: cells[3] (鶴来駅発), cells[4] (JAIST着)
-            inb_dep = cells[3] if len(cells) > 3 else None
-            inb_arr = cells[4] if len(cells) > 4 else None
-            # シャトル outbound: cells[5] (JAIST発), cells[6] (鶴来駅着)
-            out_dep = cells[5] if len(cells) > 5 else None
-            out_arr = cells[6] if len(cells) > 6 else None
-
-            if out_dep and out_arr:
-                trip = _expand_with_offsets(out_dep, TSURUGI_OUTBOUND_OFFSETS)
-                outbound_trips.append(trip)
-            if inb_dep and inb_arr:
-                trip = _expand_with_offsets(inb_dep, TSURUGI_INBOUND_OFFSETS)
-                inbound_trips.append(trip)
+        # 列ごとに時刻を上から集める。GW・夏季の PDF は 1 行 1 便，2026 年の年末年始の PDF は
+        # 1 つのセルに全便の時刻が改行で入るため，セルを改行で分けてから列に積む。
+        cols = _column_times(tbl, 10)
+        out_deps, out_arrs = cols[5], cols[6]
+        inb_deps, inb_arrs = cols[3], cols[4]
+        for name, deps, arrs in (('JAIST発→鶴来駅着', out_deps, out_arrs), ('鶴来駅発→JAIST着', inb_deps, inb_arrs)):
+            _check_pairs(name, deps, arrs)
+        outbound_trips = [_expand_with_offsets(d, TSURUGI_OUTBOUND_OFFSETS) for d in out_deps]
+        inbound_trips = [_expand_with_offsets(d, TSURUGI_INBOUND_OFFSETS) for d in inb_deps]
 
     return apply_periods, outbound_trips, inbound_trips
 
@@ -312,7 +375,7 @@ def _expand_with_offsets(start_time, offsets):
 
 # ----- 小松線特別ダイヤ -----
 
-def _parse_komatsu_special(pdf_path):
+def _parse_komatsu_special(pdf_path, ref_date=None):
     """小松線特別ダイヤPDF (別紙2形式) を解析。
 
     Returns: (apply_periods, outbound_trips, inbound_trips)
@@ -325,7 +388,7 @@ def _parse_komatsu_special(pdf_path):
     with pdfplumber.open(pdf_path) as pdf:
         page = pdf.pages[0]
         text = page.extract_text() or ''
-        apply_periods = _extract_apply_periods(text)
+        apply_periods = _extract_apply_periods(text, ref_date)
 
         tables = page.extract_tables()
         if not tables:
@@ -352,7 +415,7 @@ def _parse_komatsu_special(pdf_path):
 
 # ----- 公開API -----
 
-def parse_special(pdf_path, segment_id):
+def parse_special(pdf_path, segment_id, ref_date=None):
     """特別ダイヤPDFをパースして共通形式の dict を返す。
 
     Args:
@@ -364,7 +427,7 @@ def parse_special(pdf_path, segment_id):
     derived_fields = []  # PDFから取れず推定で埋めたフィールドの記録
 
     if segment_id == 'shuttle_tsurugi':
-        apply_periods, out_trips, in_trips = _parse_tsurugi_special(pdf_path)
+        apply_periods, out_trips, in_trips = _parse_tsurugi_special(pdf_path, ref_date)
         routes = [
             {
                 "id": "tsurugi_outbound",
@@ -391,7 +454,7 @@ def parse_special(pdf_path, segment_id):
             'reason': 'PDFにはJAIST発と鶴来駅着の時刻のみ記載。通常ダイヤの所要分パターン (out: +0,+1,+3,+4,+5,+8,+10,+13 / in: +0,+2,+3,+6,+7,+8,+10,+13 分) で推定',
         })
     elif segment_id == 'shuttle_komatsu':
-        apply_periods, out_trips, in_trips = _parse_komatsu_special(pdf_path)
+        apply_periods, out_trips, in_trips = _parse_komatsu_special(pdf_path, ref_date)
         routes = [
             {
                 "id": "komatsu_outbound",
@@ -440,3 +503,38 @@ def parse_special(pdf_path, segment_id):
         'meta': meta,
         'routes': routes,
     }
+
+
+def _suspension_payload(special, suspended_periods):
+    """全便運休の日の payload。路線は特別ダイヤと同じで便は 0。
+
+    0 便のファイルを読み取りの失敗と区別するため meta.suspended を立てる（check_commit が検査する）。
+    """
+    segment_id = special['segment']
+    base_key = special['meta'].get('schedule_key') or (
+        f"{_segment_key_prefix(segment_id)}_{suspended_periods[0]['from'][:4]}")
+    routes = [dict(r, schedules={'default': []}) for r in special['routes']]
+    meta = {
+        'valid_from': suspended_periods[0]['from'],
+        'valid_until': suspended_periods[-1]['until'],
+        'apply_periods': suspended_periods,
+        'operator': 'JAISTシャトルバス',
+        'note': '全便運休（特別ダイヤの PDF の日別運行表による）',
+        'schedule_key': f'{base_key}_no_service',
+        'label_ja': '全便運休',
+        'label_en': 'No Service',
+        'suspended': True,
+    }
+    return {'segment': segment_id, 'kind': 'special', 'meta': meta, 'routes': routes}
+
+
+def parse_special_all(pdf_path, segment_id, ref_date=None):
+    """特別ダイヤの PDF から，特別ダイヤの payload と（あれば）全便運休の payload を返す。"""
+    special = parse_special(pdf_path, segment_id, ref_date)
+    with pdfplumber.open(pdf_path) as pdf:
+        text = pdf.pages[0].extract_text() or ''
+    out = [special]
+    suspended = _suspended_periods_from_daily_table(text, ref_date)
+    if suspended:
+        out.append(_suspension_payload(special, suspended))
+    return out

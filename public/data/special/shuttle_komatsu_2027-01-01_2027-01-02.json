@@ -1,0 +1,47 @@
+{
+  "meta": {
+    "valid_from": "2027-01-01",
+    "valid_until": "2027-01-02",
+    "apply_periods": [
+      {
+        "from": "2027-01-01",
+        "until": "2027-01-02"
+      }
+    ],
+    "operator": "JAISTシャトルバス",
+    "note": "全便運休（特別ダイヤの PDF の日別運行表による）",
+    "schedule_key": "komatsu_year_end_2026_no_service",
+    "label_ja": "全便運休",
+    "label_en": "No Service",
+    "suspended": true,
+    "added_at": "2026-12-23T19:45:03+09:00"
+  },
+  "routes": [
+    {
+      "id": "komatsu_outbound",
+      "name": "JAISTシャトル 小松線（大学 → 小松駅）",
+      "short_name": "小松線 下り",
+      "color": "#FF9800",
+      "stops": [
+        "JAIST",
+        "小松駅"
+      ],
+      "schedules": {
+        "default": []
+      }
+    },
+    {
+      "id": "komatsu_inbound",
+      "name": "JAISTシャトル 小松線（小松駅 → 大学）",
+      "short_name": "小松線 上り",
+      "color": "#E91E63",
+      "stops": [
+        "小松駅",
+        "JAIST"
+      ],
+      "schedules": {
+        "default": []
+      }
+    }
+  ]
+}
