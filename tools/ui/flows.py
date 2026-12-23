@@ -233,7 +233,7 @@ async def check_midnight(br, pw, base):
 
 async def check_suspended_day(br, pw, base):
     """全便運休の日（2027-01-01，シャトルは 0 便）のトップの便検索は，「出発済み」ではなく全便運休と示す．
-    翌々日の特別ダイヤの日（2027-01-03）は便が並ぶ（2026-12-23 のユーザーの指示）"""
+    翌々日の特別ダイヤの日（2027-01-03）は便が並ぶ"""
     out = []
     for when, want_suspended in ((datetime.datetime(2027, 1, 1, 10, 0, tzinfo=JST), True),
                                  (datetime.datetime(2027, 1, 3, 10, 0, tzinfo=JST), False)):
