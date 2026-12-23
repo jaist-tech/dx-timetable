@@ -3,6 +3,12 @@
  "entries": [
   {
    "date": "2026-12-23",
+   "kind": "app",
+   "ja": "全便運休の日は、トップの便の一覧に「この日は全便運休です」と表示するようにしました。",
+   "en": "On days with no service, the trip list on the top page shows \"No service on this day\"."
+  },
+  {
+   "date": "2026-12-23",
    "kind": "timetable",
    "ja": "JAIST シャトル小松線・鶴来線の年末年始特別ダイヤ（12/29〜12/31、1/3）と全便運休（1/1、1/2）を追加しました。北陸鉄道石川線の 12/31 を土日祝ダイヤにしました。",
    "en": "Added the year-end special schedules of the JAIST Shuttle Komatsu and Tsurugi Lines (Dec 29–31, Jan 3) and their suspension (Jan 1–2). The Hokutetsu Ishikawa Line runs on the weekend/holiday schedule on Dec 31.",

@@ -66,6 +66,13 @@ function _segmentSpecialEntries(segmentId) {
   return [];
 }
 
+// その日の区間のダイヤが全便運休（manifest の特別ダイヤの suspended）なら true．
+// 運休の日は便が 0 本になり，便の一覧が「出発済み」ではなく運休と示すために使う
+function isSuspendedDay(segmentId) {
+  const key = getDayType(segmentId);
+  return _segmentSpecialEntries(segmentId).some(e => e.suspended && e.schedule_key === key);
+}
+
 // True when the search view targets the current service day (live mode).
 // A selected date can become "today" after midnight, which re-enables live mode.
 function isViewingToday() {

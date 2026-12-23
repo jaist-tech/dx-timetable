@@ -35,10 +35,13 @@ const TRANSLATIONS = {
     'countdown.departed': '出発済',
     'countdown.selectTrip': '便を選択してください',
     'countdown.serviceEnded': '本日はすべて出発済み',
+    'countdown.suspended': '全便運休',
 
     // Trip list
     'trip.noResults': '条件に合う便がありません',
     'trip.serviceEnded': '本日はすべて出発済み',
+    'trip.suspended': 'この日は全便運休です',
+    'trip.noTripsToday': 'この日の便はありません',
     'trip.nextDep': '次発',
     'trip.dep': '発',
     'trip.arr': '着',
@@ -256,10 +259,13 @@ const TRANSLATIONS = {
     'countdown.departed': 'Departed',
     'countdown.selectTrip': 'Select a trip',
     'countdown.serviceEnded': 'All departed for today',
+    'countdown.suspended': 'No service',
 
     // Trip list
     'trip.noResults': 'No matching trips',
     'trip.serviceEnded': 'All departed for today',
+    'trip.suspended': 'No service on this day',
+    'trip.noTripsToday': 'No trips on this day',
     'trip.nextDep': 'Next',
     'trip.dep': 'dep',
     'trip.arr': 'arr',
