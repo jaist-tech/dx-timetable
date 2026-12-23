@@ -83,22 +83,99 @@ def parse_time(raw, prefer_first=True):
     return None
 
 
-def detect_operation(df, col_idx):
-    """列の運行条件を判定: 'daily', 'weekday_only', 'weekend_only'"""
-    # テーブル全体で土休日マーカーを探す
-    for r in range(df.shape[0]):
-        val = str(df.iloc[r, col_idx]) if df.iloc[r, col_idx] is not None else ''
-        val_clean = val.replace('\n', '').replace(' ', '')
-        # 「運」「土」を含むセルのみ対象（土休日の運行条件）
-        if '運' not in val_clean or '土' not in val_clean:
+class MarkError(ValueError):
+    """運行条件の印を読めない・列車に割り当てられないとき．分類表（OPERATION_WORDS）に無い印も含む"""
+
+
+# 「土休日」の後に続く語 → 運行条件．縦書きの印は pdfplumber のセルの文字列では崩れる（「土運休転日」など）ため，
+# 文字の座標から縦の行を復元し，「土休日」の残りとその左の行からこの語を探す（2026-12-18．崩れた文字列の部分一致で 837M などを誤った）
+OPERATION_WORDS = [
+    ('運転休止', 'weekday_only'),   # あいの風ライナー（土休日運転休止）
+    ('運休', 'weekday_only'),
+    ('運転', 'weekend_only'),
+    ('ワンマン', None),             # 土休日ワンマン（運行条件ではない）
+]
+TIME_CELL = re.compile(r'^\s*\d{1,2}:\d{2}(\s*\n\s*\d{1,2}:\d{2})?\s*$')
+
+
+def vertical_lines(chars):
+    """文字を縦の行に分け，右の行から順に，行ごとに上から読んだ文字列のリストを返す（縦書きは右から読む）．
+    同じ行とみなす x の差は文字の幅の半分まで（固定の pt にしないのは，改定で文字の大きさが変わっても合うようにするため）"""
+    lines = []
+    for c in sorted(chars, key=lambda c: (c['x0'] + c['x1']) / 2):
+        xc, w = (c['x0'] + c['x1']) / 2, c['x1'] - c['x0']
+        if lines and abs(lines[-1][0] - xc) < w * 0.5:
+            lines[-1][1].append(c)
+        else:
+            lines.append([xc, [c]])
+    return [''.join(c['text'] for c in sorted(cs, key=lambda c: c['top'])) for _, cs in reversed(lines)]
+
+
+def classify_mark(lines):
+    """縦の行（右から順）から運行条件を返す．印が無ければ 'daily'．
+    「土休日」の後に OPERATION_WORDS の語が無い，語が食い違う，「土休日」の外に「土」「運」が残るときは MarkError"""
+    ops = set()
+    rest_text = ''.join(lines)
+    for i, line in enumerate(lines):
+        pos = line.find('土休日')
+        if pos < 0:
             continue
-        # 「運休」がサブストリングに含まれるなら土休日運休 = 平日のみ
-        if '運休' in val_clean:
-            return 'weekday_only'
-        # 「転」があり「休止」でなければ土休日運転 = 土休日のみ
-        if '転' in val_clean and '休止' not in val_clean:
-            return 'weekend_only'
-    return 'daily'
+        follow = line[pos + 3:] + (lines[i + 1] if i + 1 < len(lines) else '')
+        for word, op in OPERATION_WORDS:
+            if word in follow:
+                if op:
+                    ops.add(op)
+                rest_text = rest_text.replace('土休日', '', 1).replace(word, '', 1)
+                break
+        else:
+            raise MarkError(f"「土休日」の後の語が分類表に無い: {lines}")
+    if '土' in rest_text or '運' in rest_text:
+        raise MarkError(f"分類表に無い印: {lines}")
+    if len(ops) > 1:
+        raise MarkError(f"運行条件が食い違う印: {lines}")
+    return ops.pop() if ops else 'daily'
+
+
+def section_operations(page, table, data, row_range, id_row, columns, where=''):
+    """1 区間（下りの南側・北側など）の列ごとの運行条件 {列: 条件}．
+    印は列の中の，時刻でも列車番号でもないセルの文字から読む．列車の無い列に出た印は，
+    x 方向で最も近い列車の列が 1 つに決まるときだけその列に割り当てる（1661M の印が右隣の空の列にある）"""
+    def has_train(c):
+        return any(data[r][c] and TIME_CELL.match(data[r][c]) for r in row_range)
+
+    marks = {}
+    for c in columns:
+        chars = []
+        for r in row_range:
+            cell = table.rows[r].cells[c]
+            txt = data[r][c] or ''
+            if r == id_row or not cell or not txt.strip() or TIME_CELL.match(txt):
+                continue
+            x0, top, x1, bottom = cell
+            chars += [ch for ch in page.chars if ch['text'].strip()
+                      and x0 <= (ch['x0'] + ch['x1']) / 2 <= x1 and top <= (ch['top'] + ch['bottom']) / 2 <= bottom]
+        lines = vertical_lines(chars)
+        try:
+            marks[c] = classify_mark(lines)
+        except MarkError as e:
+            raise MarkError(f"{where} 列{c}: {e}") from None
+
+    ops = {c: marks[c] for c in columns if has_train(c)}
+    trains = sorted(ops)
+    for c in columns:
+        if c in ops or marks[c] == 'daily':
+            continue
+        if not trains:
+            raise MarkError(f"{where} 列{c}: 列車の無い区間に印がある（{marks[c]}）")
+        d = min(abs(t - c) for t in trains)
+        near = [t for t in trains if abs(t - c) == d]
+        if len(near) != 1:
+            raise MarkError(f"{where} 列{c}: 印（{marks[c]}）を割り当てる列車が 1 つに決まらない（列 {near}）")
+        t = near[0]
+        if ops[t] not in ('daily', marks[c]):
+            raise MarkError(f"{where} 列{c}: 印（{marks[c]}）が列{t} の印（{ops[t]}）と食い違う")
+        ops[t] = marks[c]
+    return ops
 
 
 def extract_trains_from_table(df, station_rows, col_start, col_end,
@@ -121,8 +198,8 @@ def extract_trains_from_table(df, station_rows, col_start, col_end,
         # Ｍ→Mに正規化
         train_id_clean = train_id_clean.replace('Ｍ', 'M')
 
-        # 運行条件の判定
-        operation = detect_operation(df, c)
+        # 運行条件は呼び出し側が section_operations で決める
+        operation = 'daily'
 
         # 各駅の時刻を取得
         times = {}
@@ -149,21 +226,25 @@ def extract_trains_from_table(df, station_rows, col_start, col_end,
     return trains
 
 
-def propagate_operation(north_trains, south_trains):
-    """
-    同じ列(col)の北側・南側で運行条件を共有する。
-    片方にマーカーがあればもう片方にも適用。
-    """
-    col_to_op = {}
-    for train in north_trains + south_trains:
-        c = train['col']
-        if train['operation'] != 'daily':
-            col_to_op[c] = train['operation']
+def apply_operations(trains, ops):
+    for train in trains:
+        train['operation'] = ops.get(train['col'], 'daily')
 
-    for train in north_trains + south_trains:
-        c = train['col']
-        if c in col_to_op:
-            train['operation'] = col_to_op[c]
+
+def share_through_operation(north_trains, south_trains):
+    """南側と北側で列車番号が同じ（直通）列車だけ，片側にある運行条件を他方にも当てる．
+    同じ列でも南北で別の列車であることが多いため，列では共有しない（2026-12-18．327M などが 835M の印で平日のみになっていた）"""
+    by_id = {}
+    for t in north_trains + south_trains:
+        by_id.setdefault(t['train_id'], []).append(t)
+    for tid, ts in by_id.items():
+        ops = {t['operation'] for t in ts} - {'daily'}
+        if len(ops) > 1:
+            raise MarkError(f"直通の列車 {tid} の運行条件が南北で食い違う: {sorted(ops)}")
+        if ops:
+            op = ops.pop()
+            for t in ts:
+                t['operation'] = op
 
 
 def build_downbound_station_rows(df):
@@ -279,12 +360,14 @@ def extract_ir_ishikawa(pdf_path):
             valid_from = f"{int(m.group(1))}-{int(m.group(2)):02d}-{int(m.group(3)):02d}"
 
         # ===== ページ0: 下り =====
-        page0_tables = pdf.pages[0].extract_tables()
+        page0 = pdf.pages[0]
+        page0_tables = page0.find_tables()   # 印の文字の座標を読むため，表の物を残す
 
         for ti in [1, 2]:  # テーブル0は凡例、テーブル1,2が時刻表
             if ti >= len(page0_tables):
                 continue
-            df = pd.DataFrame(page0_tables[ti])
+            data0 = page0_tables[ti].extract()
+            df = pd.DataFrame(data0)
             station_rows = build_downbound_station_rows(df)
 
             # 南側区間（大聖寺〜金沢着）の駅行 — 列車番号はrow0
@@ -335,16 +418,23 @@ def extract_ir_ishikawa(pdf_path):
                 df, north_rows, 3, col_end, train_id_row=20,
                 terminal_row=tsubata_arr_row
             )
-            # 運行条件を共有（マーカーが片側にしかないケース対応）
-            propagate_operation(north_trains, south_trains)
+            # 運行条件: 南側は行 0〜19（列車番号は行 0），北側は行 20 から（列車番号は行 20）
+            cols = range(3, col_end)
+            apply_operations(south_trains, section_operations(
+                page0, page0_tables[ti], data0, range(0, 20), 0, cols, where=f'下り 表{ti} 南側'))
+            apply_operations(north_trains, section_operations(
+                page0, page0_tables[ti], data0, range(20, df.shape[0]), 20, cols, where=f'下り 表{ti} 北側'))
+            share_through_operation(north_trains, south_trains)
             all_down_south_trains.extend(south_trains)
             all_down_north_trains.extend(north_trains)
 
         # ===== ページ1: 上り =====
-        page1_tables = pdf.pages[1].extract_tables()
+        page1 = pdf.pages[1]
+        page1_tables = page1.find_tables()
 
         for ti in range(len(page1_tables)):
-            df = pd.DataFrame(page1_tables[ti])
+            data1 = page1_tables[ti].extract()
+            df = pd.DataFrame(data1)
 
             # 北側区間（倶利伽羅〜金沢着）— 列車番号はrow0
             # 始発=倶利伽羅(発), 途中=森本,東金沢(発), 津幡(発),
@@ -416,7 +506,13 @@ def extract_ir_ishikawa(pdf_path):
                 df, south_rows, col_start, col_end, train_id_row=12,
                 terminal_row=south_terminal
             )
-            propagate_operation(north_trains, south_trains)
+            # 運行条件: 北側は行 0〜11（列車番号は行 0），南側は行 12 から（列車番号は行 12）
+            cols = range(col_start, col_end)
+            apply_operations(north_trains, section_operations(
+                page1, page1_tables[ti], data1, range(0, 12), 0, cols, where=f'上り 表{ti} 北側'))
+            apply_operations(south_trains, section_operations(
+                page1, page1_tables[ti], data1, range(12, df.shape[0]), 12, cols, where=f'上り 表{ti} 南側'))
+            share_through_operation(north_trains, south_trains)
             all_up_north_trains.extend(north_trains)
             all_up_south_trains.extend(south_trains)
 

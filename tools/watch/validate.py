@@ -7,7 +7,7 @@
 
 検査の内容（落ちたものは commit せず「要手動」にする）:
   形式      路線・停留所・便の構造，時刻の書式，便ごとの時刻数＝停留所数（アプリが読める形）
-  内容      便内の時刻が単調増加，有効期間の日付，各曜日の便が 0 件でない
+  内容      便内の時刻が単調増加，有効期間の日付，各曜日の便が 0 件でない，同じ便が重複していない
   前回比    同じ区間の直前のバージョンと，路線の組・停留所の並び・便数（0.5〜2 倍）を比べる
   manifest  ファイルの実在，同じ区間の期間の重なり，期間の切れ目（警告）
 """
@@ -83,6 +83,16 @@ def check_doc(doc, prev=None):
                 if any(0 < a - b < 720 for a, b in zip(mins, mins[1:])):
                     errs.append(f"{rid}/{day} 便{i}: 時刻が単調増加でない {times[:6]}")
                     break
+            # 読み取りで同じ行を 2 回拾うと便数が水増しされる（2026-12-17 のリムジンの空港発 13:50 の例）
+            seen = {}
+            for i, trip in enumerate(trips):
+                if not isinstance(trip, list):
+                    continue
+                key = tuple(trip)
+                if key in seen:
+                    errs.append(f"{rid}/{day} 便{i}: 便{seen[key]} と同じ便が重複 {[t for t in trip if t][:3]}")
+                else:
+                    seen[key] = i
         if not any(sch.get(d) for d in sch):
             errs.append(f"{rid}: すべての曜日で便が 0 件")
     if prev:
