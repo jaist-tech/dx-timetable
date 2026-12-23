@@ -45,6 +45,17 @@ class Check(unittest.TestCase):
         for want in ('新しい順でない', 'none.json が manifest に無い', '種類が', 'en の文が無い', '載っていない時刻表のファイル'):
             self.assertIn(want, text)
 
+    def test_fix_wording_needs_bugfix_flag(self):
+        tt = {'date': '2026-11-30', 'kind': 'timetable', 'ja': 'あ', 'en': 'a', 'files': ALL}
+        fixed = dict(APP, ja='画面の文の句読点を統一し、案内を見直しました。')
+        errs, _ = c.check(log(fixed, tt), MANIFEST)
+        self.assertTrue(any('bugfix の印が無い' in e for e in errs))
+        errs, _ = c.check(log(dict(fixed, bugfix=True), tt), MANIFEST)
+        self.assertEqual(errs, [])
+        # 名詞の「誤り」（報告フォームの説明）は修正の書き方ではない
+        errs, _ = c.check(log(dict(APP, ja='時刻表の誤りを報告するフォームへのリンクを追加しました。'), tt), MANIFEST)
+        self.assertEqual(errs, [])
+
     def test_file_less_entry_is_not_required(self):
         # ファイルの無い項目（平日扱いの日）は変更履歴に載せなくてよい
         self.assertNotIn(None, ALL)

@@ -4,6 +4,18 @@
   {
    "date": "2026-12-23",
    "kind": "timetable",
+   "ja": "JAIST シャトル小松線・鶴来線の年末年始特別ダイヤ（12/29〜12/31、1/3）と全便運休（1/1、1/2）を追加しました。北陸鉄道石川線の 12/31 を土日祝ダイヤにしました。",
+   "en": "Added the year-end special schedules of the JAIST Shuttle Komatsu and Tsurugi Lines (Dec 29–31, Jan 3) and their suspension (Jan 1–2). The Hokutetsu Ishikawa Line runs on the weekend/holiday schedule on Dec 31.",
+   "files": [
+    "special/shuttle_komatsu_2026-12-29_2027-01-03.json",
+    "special/shuttle_komatsu_2027-01-01_2027-01-02.json",
+    "special/shuttle_tsurugi_2026-12-29_2027-01-03.json",
+    "special/shuttle_tsurugi_2027-01-01_2027-01-02.json"
+   ]
+  },
+  {
+   "date": "2026-12-23",
+   "kind": "timetable",
    "ja": "小松空港連絡バス（12/25〜1/31）・JAIST シャトル小松線（1/4〜1/31）の時刻表を追加しました。",
    "en": "Added timetables: Komatsu Airport Shuttle (Dec 25–Jan 31); JAIST Shuttle Komatsu Line (Jan 4–31).",
    "files": [
@@ -14,14 +26,14 @@
   {
    "date": "2026-12-23",
    "kind": "app",
-   "ja": "画面の文の句読点を「、」「。」に統一し、連絡のフォームの案内の文を見直しました。",
-   "en": "Unified Japanese punctuation and revised the guidance text of the contact form."
+   "ja": "連絡のフォームの案内の文を新しくしました。",
+   "en": "Updated the guidance text of the contact form."
   },
   {
    "date": "2026-12-12",
    "kind": "app",
-   "ja": "このサービスについてのページを整理し、免責事項・データと仕組み・ライセンスをそれぞれのページに分けました。",
-   "en": "Reorganized the About page and moved the disclaimer, data & how it works, and licenses to their own pages."
+   "ja": "このサービスについてに、免責事項・データと仕組み・ライセンスのページを設けました。",
+   "en": "Added separate pages for the disclaimer, data & how it works, and licenses under About."
   },
   {
    "date": "2026-12-12",
@@ -38,8 +50,8 @@
   {
    "date": "2026-12-12",
    "kind": "app",
-   "ja": "時刻表の誤りの報告フォームを、目的（時刻表の誤り・バグ報告・ご要望・ご意見など）を選ぶ連絡のフォームにしました。",
-   "en": "Turned the timetable error report form into a contact form where you choose the purpose (timetable error, bug, request, comment, etc.)."
+   "ja": "連絡のフォームで、目的（時刻表の誤り・バグ報告・ご要望・ご意見など）を選べるようにしました。",
+   "en": "The contact form now lets you choose the purpose (timetable error, bug, request, comment, etc.)."
   },
   {
    "date": "2026-12-10",

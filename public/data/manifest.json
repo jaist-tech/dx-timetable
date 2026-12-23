@@ -235,6 +235,35 @@
         "schedule_key": "komatsu_summer_2026",
         "label_ja": "夏季特別ダイヤ",
         "label_en": "Summer Special"
+      },
+      {
+        "file": "shuttle_komatsu_2026-12-29_2027-01-03.json",
+        "apply_periods": [
+          {
+            "from": "2026-12-29",
+            "until": "2026-12-31"
+          },
+          {
+            "from": "2027-01-03",
+            "until": "2027-01-03"
+          }
+        ],
+        "schedule_key": "komatsu_year_end_2026",
+        "label_ja": "年末年始特別ダイヤ",
+        "label_en": "Year-end / New-year Special"
+      },
+      {
+        "file": "shuttle_komatsu_2027-01-01_2027-01-02.json",
+        "apply_periods": [
+          {
+            "from": "2027-01-01",
+            "until": "2027-01-02"
+          }
+        ],
+        "schedule_key": "komatsu_year_end_2026_no_service",
+        "label_ja": "全便運休",
+        "label_en": "No Service",
+        "suspended": true
       }
     ],
     "shuttle_tsurugi": [
@@ -267,6 +296,46 @@
         "schedule_key": "tsurugi_summer_2026",
         "label_ja": "夏季特別ダイヤ",
         "label_en": "Summer Special"
+      },
+      {
+        "file": "shuttle_tsurugi_2026-12-29_2027-01-03.json",
+        "apply_periods": [
+          {
+            "from": "2026-12-29",
+            "until": "2026-12-31"
+          },
+          {
+            "from": "2027-01-03",
+            "until": "2027-01-03"
+          }
+        ],
+        "schedule_key": "tsurugi_year_end_2026",
+        "label_ja": "年末年始特別ダイヤ",
+        "label_en": "Year-end / New-year Special"
+      },
+      {
+        "file": "shuttle_tsurugi_2027-01-01_2027-01-02.json",
+        "apply_periods": [
+          {
+            "from": "2027-01-01",
+            "until": "2027-01-02"
+          }
+        ],
+        "schedule_key": "tsurugi_year_end_2026_no_service",
+        "label_ja": "全便運休",
+        "label_en": "No Service",
+        "suspended": true
+      }
+    ],
+    "ishikawa_line": [
+      {
+        "fallback_to": "weekend",
+        "apply_periods": [
+          {
+            "from": "2026-12-31",
+            "until": "2026-12-31"
+          }
+        ]
       }
     ]
   }

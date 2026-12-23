@@ -11,7 +11,7 @@
     git diff --stat public/data                   # 差分を確認してから commit / push
 
 石川線は平日・休日の 2 PDF を組にして読む（片方だけ更新されたときも state.json の相方を使う）．
-自動反映しない（人が確認する）もの: 特別ダイヤ，整合性エラーのあるもの，石川線の既存期間の内容変更
+自動反映しない（人が確認する）もの: JAIST シャトル以外の特別ダイヤ，整合性エラーのあるもの，石川線の既存期間の内容変更，既存の特別ダイヤの内容変更
 """
 import argparse
 import subprocess
@@ -140,6 +140,66 @@ def apply_ishikawa(events, dry_run):
     return 0
 
 
+JAIST_SPECIAL_SEGMENTS = ("shuttle_komatsu", "shuttle_tsurugi")
+SPECIAL_WINDOW_DAYS = (-60, 300)  # 取得日から見た適用日の範囲．外れたら年の推定の誤りとみなす
+
+
+def apply_jaist_special(url, name, seg, dry_run, today=None):
+    """JAIST シャトルの特別ダイヤの PDF を読み，特別ダイヤと全便運休の日を special に書き込む．戻り値は要手動の件数"""
+    import datetime
+    import special_jaist
+    today = today or datetime.date.today()
+    try:
+        _, _, body = watch.fetch(url)
+        with tempfile.TemporaryDirectory() as td:
+            path = os.path.join(td, name)
+            with open(path, "wb") as f:
+                f.write(body)
+            payloads = special_jaist.parse_special_all(path, seg, ref_date=today)
+    except Exception as e:  # noqa: BLE001
+        print(f"| {name} | {seg} | 要手動: 特別ダイヤを読めない（{type(e).__name__}: {e}） |")
+        return 1
+    manual = 0
+    for pl in payloads:
+        meta = pl["meta"]
+        ap = meta.get("apply_periods") or []
+        what = f"{seg} {meta.get('label_ja')}"
+        if not ap:
+            print(f"| {name} | {what} | 要手動: 適用日を読めない |")
+            manual += 1
+            continue
+        period = "，".join(p["from"] if p["from"] == p["until"] else f"{p['from']}〜{p['until']}" for p in ap)
+        lo, hi = (today + datetime.timedelta(days=d) for d in SPECIAL_WINDOW_DAYS)
+        if not (lo.isoformat() <= ap[0]["from"] and ap[-1]["until"] <= hi.isoformat()):
+            print(f"| {name} | {what} {period} | 要手動: 適用日が取得日から離れすぎている（年の推定の誤りの可能性） |")
+            manual += 1
+            continue
+        fname = f"{seg}_{ap[0]['from']}_{ap[-1]['until']}.json"
+        existing = os.path.join(check_commit.PUBLIC_DATA, "special", fname)
+        if os.path.exists(existing):
+            with open(existing, encoding="utf-8") as f:
+                old = json.load(f)
+            if old.get("routes") == pl["routes"] and (old.get("meta") or {}).get("apply_periods") == ap:
+                print(f"| {name} | {what} {period} | 反映済み（{fname}） |")
+            else:
+                print(f"| {name} | {what} {period} | 要手動: 既存の特別ダイヤの内容が変わった（{fname}） |")
+                manual += 1
+            continue
+        res = check_commit.check_payload(pl, load_manifest())
+        if res["errors"]:
+            msgs = "; ".join(e.get("msg", str(e)) if isinstance(e, dict) else str(e) for e in res["errors"])
+            print(f"| {name} | {what} {period} | 要手動: チェックエラー {msgs[:300]} |")
+            manual += 1
+            continue
+        n = [len(r["schedules"]["default"]) for r in pl["routes"]]
+        if dry_run:
+            print(f"| {name} | {what} {period} | OK（dry-run，便数 {n}） |")
+            continue
+        w = check_commit.commit_payload(pl, load_manifest())
+        print(f"| {name} | {what} {period} | 反映 {w['data_file']}（便数 {n}） |")
+    return manual
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--dry-run", action="store_true")
@@ -169,6 +229,9 @@ def main():
                 manual += apply_ishikawa(events, args.dry_run)
             continue
         if MANUAL.search(name) or MANUAL.search(ev.get("label") or ""):
+            if seg in JAIST_SPECIAL_SEGMENTS:  # JAIST シャトルの特別ダイヤ（GW・夏季・年末年始）は読み取って反映する
+                manual += apply_jaist_special(url, name, seg, args.dry_run)
+                continue
             print(f"| {name} | {seg} | 要手動: 特別ダイヤの可能性（tools/admin で種別を確認） |")
             manual += 1
             continue

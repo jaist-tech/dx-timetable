@@ -223,6 +223,20 @@ def check_payload(payload, manifest):
                 else:
                     add_pass(CAT_DATA, f'{rid}.schedules.{day_key}: {len(trips)}便 (形式OK)')
 
+    # ===== 全便運休と 0 便 (special) =====
+    # 0 便の特別ダイヤは，運休の印 (meta.suspended) があるときだけ通す．
+    # 印が無い 0 便は PDF の読み取りの失敗の可能性があり，運休として公開しないため．
+    if kind == 'special' and routes:
+        total = sum(len(t) for r in routes for t in (r.get('schedules') or {}).values() if isinstance(t, list))
+        if meta.get('suspended') and total:
+            add_err(CAT_DATA, f'全便運休 (suspended) なのに便が {total} 件ある',
+                    '運休の日の特別ダイヤは 0 便にしてください')
+        elif not meta.get('suspended') and not total:
+            add_err(CAT_DATA, '特別ダイヤの便が 0 件で，全便運休 (suspended) の印も無い',
+                    'PDF の読み取りの失敗の可能性があります。運休なら meta.suspended を true にしてください')
+        elif meta.get('suspended'):
+            add_pass(CAT_DATA, '全便運休: 0 便')
+
     # ===== 重複チェック =====
     if segment and kind in ('regular', 'special'):
         existing = (manifest.get(kind, {}) or {}).get(segment, [])
@@ -562,4 +576,6 @@ def _build_manifest_entry(kind, fname, meta):
         entry['display_from'] = meta.get('display_from')
     if meta.get('display_until'):
         entry['display_until'] = meta.get('display_until')
+    if meta.get('suspended'):
+        entry['suspended'] = True  # 全便運休（0 便）．画面と経路検索は 0 便の特別ダイヤとして扱う
     return entry
