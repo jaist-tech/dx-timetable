@@ -138,6 +138,11 @@
         "file": "limo_komatsu_2026-12-01_2026-12-24.json",
         "valid_from": "2026-12-01",
         "valid_until": "2026-12-24"
+      },
+      {
+        "file": "limo_komatsu_2026-12-25_2027-01-31.json",
+        "valid_from": "2026-12-25",
+        "valid_until": "2027-01-31"
       }
     ],
     "shuttle_komatsu": [
@@ -170,6 +175,11 @@
         "file": "shuttle_komatsu_2026-12-01_2026-12-28.json",
         "valid_from": "2026-12-01",
         "valid_until": "2026-12-28"
+      },
+      {
+        "file": "shuttle_komatsu_2027-01-04_2027-01-31.json",
+        "valid_from": "2027-01-04",
+        "valid_until": "2027-01-31"
       }
     ],
     "shuttle_tsurugi": [

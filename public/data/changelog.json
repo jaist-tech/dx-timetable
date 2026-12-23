@@ -3,6 +3,16 @@
  "entries": [
   {
    "date": "2026-12-23",
+   "kind": "timetable",
+   "ja": "小松空港連絡バス（12/25〜1/31）・JAIST シャトル小松線（1/4〜1/31）の時刻表を追加しました。",
+   "en": "Added timetables: Komatsu Airport Shuttle (Dec 25–Jan 31); JAIST Shuttle Komatsu Line (Jan 4–31).",
+   "files": [
+    "regular/limo_komatsu_2026-12-25_2027-01-31.json",
+    "regular/shuttle_komatsu_2027-01-04_2027-01-31.json"
+   ]
+  },
+  {
+   "date": "2026-12-23",
    "kind": "app",
    "ja": "画面の文の句読点を「、」「。」に統一し、連絡のフォームの案内の文を見直しました。",
    "en": "Unified Japanese punctuation and revised the guidance text of the contact form."

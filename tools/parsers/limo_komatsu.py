@@ -117,9 +117,10 @@ def extract_from_airport(df, text):
         if not arr_time:
             continue
 
-        # 「他の接続バスをご利用ください」→ 通常バスなし
+        # 「他の接続バスをご利用ください」「札幌ANA1174接続便をご利用ください」→ この行の通常バスは無い
+        # （後者は別の航空便の行のバスに乗る案内で，同じバスを 2 便として数えないため）
         # ただし自動運転バス(col5)がある場合はそちらだけ追加
-        if '他の接続バス' in bus_info:
+        if '他の接続バス' in bus_info or '接続便をご利用' in bus_info:
             auto_time = parse_time(auto_raw)
             if auto_time:
                 auto_parts = auto_time.split(':')
