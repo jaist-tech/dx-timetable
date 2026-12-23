@@ -26,14 +26,14 @@
   {
    "date": "2026-12-23",
    "kind": "app",
-   "ja": "画面の文の句読点を「、」「。」に統一し、連絡のフォームの案内の文を見直しました。",
-   "en": "Unified Japanese punctuation and revised the guidance text of the contact form."
+   "ja": "連絡のフォームの案内の文を新しくしました。",
+   "en": "Updated the guidance text of the contact form."
   },
   {
    "date": "2026-12-12",
    "kind": "app",
-   "ja": "このサービスについてのページを整理し、免責事項・データと仕組み・ライセンスをそれぞれのページに分けました。",
-   "en": "Reorganized the About page and moved the disclaimer, data & how it works, and licenses to their own pages."
+   "ja": "このサービスについてに、免責事項・データと仕組み・ライセンスのページを設けました。",
+   "en": "Added separate pages for the disclaimer, data & how it works, and licenses under About."
   },
   {
    "date": "2026-12-12",
@@ -50,8 +50,8 @@
   {
    "date": "2026-12-12",
    "kind": "app",
-   "ja": "時刻表の誤りの報告フォームを、目的（時刻表の誤り・バグ報告・ご要望・ご意見など）を選ぶ連絡のフォームにしました。",
-   "en": "Turned the timetable error report form into a contact form where you choose the purpose (timetable error, bug, request, comment, etc.)."
+   "ja": "連絡のフォームで、目的（時刻表の誤り・バグ報告・ご要望・ご意見など）を選べるようにしました。",
+   "en": "The contact form now lets you choose the purpose (timetable error, bug, request, comment, etc.)."
   },
   {
    "date": "2026-12-10",
