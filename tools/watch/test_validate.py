@@ -61,6 +61,11 @@ class Broken(unittest.TestCase):
         sch["weekday"] = sch["weekday"][:10]
         self.fails("極端")
 
+    def test_duplicate_trip(self):
+        w = self.doc["routes"][0]["schedules"]["weekday"]
+        w.insert(5, list(w[4]))
+        self.fails("重複")
+
     def test_stops_reordered(self):
         self.doc["routes"][0]["stops"].reverse()
         self.fails("停留所の並び")
