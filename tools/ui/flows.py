@@ -255,6 +255,18 @@ async def check_suspended_day(br, pw, base):
                 out.append(f'{when:%m/%d} {rid}: 運休の日に「すべて出発済み」と出る')
             if not want_suspended and ('全便運休' in lst or not re.search(r'\d{1,2}:\d{2}', lst)):
                 out.append(f'{when:%m/%d} {rid}: 特別ダイヤの日に便が並ばない（一覧 {lst[:40]!r}）')
+    # 経路検索: 全便運休の日も JAIST を地点として扱い，「停留所が見つかりません」にしない
+    c, p = await page(br, pw, clock=False)
+    await p.clock.install(time=datetime.datetime(2026, 12, 31, 12, 0, tzinfo=JST))
+    await p.goto(base + 'route.html?from=JAIST&to=' + urllib.parse.quote('金沢駅') + '&date=2027-01-01&arrive=22:15')
+    await p.wait_for_function("(() => { const s = document.getElementById('rt-status').textContent.trim(); "
+                              "return document.querySelector('.rt-j, #rt-results .rt-note') || (s && !s.includes('読み込み')); })()", timeout=20000)
+    status, results = await p.inner_text('#rt-status'), await p.inner_text('#rt-results')
+    await c.close()
+    if '見つかりません' in status:
+        out.append(f'01/01 経路検索: {status!r}')
+    if 'JAIST' in results and re.search(r'JAISTシャトル', results):
+        out.append('01/01 経路検索: 運休のシャトルを使う経路が出る')
     return out
 
 

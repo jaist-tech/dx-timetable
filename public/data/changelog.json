@@ -4,6 +4,12 @@
   {
    "date": "2026-12-23",
    "kind": "app",
+   "ja": "経路検索で、全便運休の日も JAIST などの停留所から近くの路線への経路を探せるようにしました。経路が無いときは、全便運休の路線を表示します。",
+   "en": "On days with no service, the route search still finds routes from stops such as JAIST via nearby lines. When no route exists, it shows which lines have no service."
+  },
+  {
+   "date": "2026-12-23",
+   "kind": "app",
    "ja": "全便運休の日は、トップの便の一覧に「この日は全便運休です」と表示するようにしました。",
    "en": "On days with no service, the trip list on the top page shows \"No service on this day\"."
   },
