@@ -231,6 +231,33 @@ async def check_midnight(br, pw, base):
     return [] if ok else [f'0 時を過ぎた後: 選んだ日 {sel0}→{sel1}，今日の選択肢 {today}，見出し {head}']
 
 
+async def check_suspended_day(br, pw, base):
+    """全便運休の日（2027-01-01，シャトルは 0 便）のトップの便検索は，「出発済み」ではなく全便運休と示す．
+    翌々日の特別ダイヤの日（2027-01-03）は便が並ぶ"""
+    out = []
+    for when, want_suspended in ((datetime.datetime(2027, 1, 1, 10, 0, tzinfo=JST), True),
+                                 (datetime.datetime(2027, 1, 3, 10, 0, tzinfo=JST), False)):
+        c, p = await page(br, pw, clock=False)
+        await p.clock.install(time=when)
+        await p.add_init_script("localStorage.setItem('tutorialDone', '1')")
+        await p.goto(base + 'index.html')
+        res = {}
+        for rid in ('komatsu_outbound', 'jaist_komatsu_kanazawa'):
+            await p.wait_for_function("document.querySelector('.route-select') && document.querySelector('.route-select').options.length > 0")
+            await p.select_option('.route-select >> nth=0', rid)
+            await p.wait_for_timeout(300)
+            res[rid] = (await p.inner_text('#trip-list'), await p.inner_text('#countdown-time'))
+        await c.close()
+        for rid, (lst, hero) in res.items():
+            if want_suspended and not ('全便運休' in lst and hero == '全便運休'):
+                out.append(f'{when:%m/%d} {rid}: 全便運休と出ない（一覧 {lst[:40]!r}，上部 {hero!r}）')
+            if 'すべて出発済み' in lst and want_suspended:
+                out.append(f'{when:%m/%d} {rid}: 運休の日に「すべて出発済み」と出る')
+            if not want_suspended and ('全便運休' in lst or not re.search(r'\d{1,2}:\d{2}', lst)):
+                out.append(f'{when:%m/%d} {rid}: 特別ダイヤの日に便が並ばない（一覧 {lst[:40]!r}）')
+    return out
+
+
 async def check_swap(br, pw, base):
     c, p = await page(br, pw)
     await p.goto(base + 'route.html?from=JAIST&to=' + urllib.parse.quote('金沢駅'))
@@ -889,7 +916,7 @@ async def main():
     srv = align.serve(a.pub)
     base = f'http://127.0.0.1:{srv.server_address[1]}/'
     handoffs = [make_handoff(c, i, ci) for ci, c in enumerate(CASES) for i in (0, 2, 4)]
-    checks = [check_here_lang, check_url_and_back, check_fare_theme, check_loading_lang, check_midnight, check_swap, check_here_wait, check_meta,
+    checks = [check_here_lang, check_url_and_back, check_fare_theme, check_loading_lang, check_midnight, check_suspended_day, check_swap, check_here_wait, check_meta,
               check_shift_and_map, check_now_marker, check_map_motion, check_walk_wait, check_two_times, check_walk_graph,
               check_overlay_back, check_list_lang_and_reasons, check_detail_errors, check_about_pages]
     want = [w for w in a.only.split(',') if w]

@@ -532,7 +532,11 @@ function updateTripList() {
     </div>`;
   });
 
-  if (live && nextDepIdx < 0) {
+  // その日の便が 0 本なら「出発済み」ではなく，全便運休か便が無いことを示す
+  const hasDayTrips = sched.some(trip => trip[fromIdx] && trip[toIdx]);
+  if (!hasDayTrips) {
+    html += `<div class="no-service-banner">${t(isSuspendedDay(route.segmentId) ? 'trip.suspended' : 'trip.noTripsToday')}</div>`;
+  } else if (live && nextDepIdx < 0) {
     html += `<div class="no-service-banner">${t('trip.serviceEnded')}</div>`;
   }
 
@@ -776,7 +780,9 @@ function updateMultiTripList() {
   });
 
   if (!html) {
-    html = `<div class="no-results">${t('trip.noResults')}</div>`;
+    // 乗り継ぐ区間のどれかが全便運休の日は，条件の問題ではなく運休と示す
+    const suspended = mr && mr.segments.some(s => isSuspendedDay(s.segment));
+    html = `<div class="no-results">${t(suspended ? 'trip.suspended' : 'trip.noResults')}</div>`;
   }
 
   if (live && nextDepIdx < 0 && currentConnections.length > 0) {
@@ -863,7 +869,11 @@ function updateSearchCountdown() {
 
   if (selectedTripIdx < 0 || !sched[selectedTripIdx]) {
     hero.classList.add('no-bus');
-    if (!hasNextDep && sched.length > 0) {
+    if (!sched.length && isSuspendedDay(route.segmentId)) {
+      labelEl.textContent = '';
+      document.getElementById('countdown-time').textContent = t('countdown.suspended');
+      document.getElementById('countdown-depart').textContent = '';
+    } else if (!hasNextDep && sched.length > 0) {
       labelEl.textContent = '';
       document.getElementById('countdown-time').textContent = t('countdown.serviceEnded');
       document.getElementById('countdown-depart').textContent = '';
@@ -915,7 +925,11 @@ function updateMultiSearchCountdown() {
 
   if (!mr || selectedTripIdx < 0 || selectedTripIdx >= currentConnections.length) {
     hero.classList.add('no-bus');
-    if (mr && !hasNextConn && currentConnections.length > 0) {
+    if (mr && !currentConnections.length && mr.segments.some(s => isSuspendedDay(s.segment))) {
+      labelEl.textContent = '';
+      document.getElementById('countdown-time').textContent = t('countdown.suspended');
+      document.getElementById('countdown-depart').textContent = '';
+    } else if (mr && !hasNextConn && currentConnections.length > 0) {
       labelEl.textContent = '';
       document.getElementById('countdown-time').textContent = t('countdown.serviceEnded');
       document.getElementById('countdown-depart').textContent = '';
