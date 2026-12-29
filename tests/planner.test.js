@@ -618,3 +618,41 @@ test('取得に失敗したファイルを飛ばして組んだ日は覚えず�
   assert.ok(full.patterns.length > partial.patterns.length, `${partial.patterns.length} → ${full.patterns.length}`);
   assert.strictEqual(net.day(WK), full);
 });
+
+test('全便運休の日（2027-01-01 のシャトルとのみバス）も JAIST を停留所として扱い，運休の便を使わない', async () => {
+  const net = await getNet(); const D = '2027-01-01'; await net.ensureDate(D);
+  const day = net.day(D);
+  assert.ok(day.placeIdx.has('JAIST'));
+  assert.deepStrictEqual(day.suspended.slice().sort(), ['JAISTシャトル', 'のみバス']);   // 全路線が運休の事業者は名前だけにまとめる
+  for (const to of ['鶴来駅', '小松駅', '金沢駅']) {
+    const r = Planner.plan(net, { date: D, from: 'JAIST', to, depart: '08:00' });
+    assert.notStrictEqual(r.error, 'unknown-place', to);
+    for (const j of r.journeys) for (const l of j.legs) if (l.type === 'trip') assert.ok(!/^(komatsu|tsurugi|nomi)_/.test(l.routeId), to + ' ' + l.routeId);
+  }
+  // 1/3 はのみバスだけが運休．シャトルは特別ダイヤで走る
+  await net.ensureDate('2027-01-03');
+  assert.deepStrictEqual(net.day('2027-01-03').suspended, ['のみバス']);
+  // 経路が無いときは運休の名前を返す
+  const none = Planner.plan(net, { date: D, from: 'JAIST', to: '金沢駅', depart: '08:00' });
+  assert.strictEqual(none.journeys.length, 0);
+  // 通常の日は運休の路線が無い
+  await net.ensureDate('2027-01-04');
+  assert.deepStrictEqual(net.day('2027-01-04').suspended, []);
+});
+
+test('全便運休の日の座標からの検索: 運休の停留所を候補に入れず，近くの運行中の駅から探す', async () => {
+  const net = await getNet(); const D = '2027-01-01'; await net.ensureDate(D);
+  const day = net.day(D), at = n => net.stopsExtra.stops[n];
+  // 能美根上駅の近く（のみバスの停留所が 5 か所以上ある）から金沢駅へ行ける
+  const near = { lat: at('根上郵便局').lat, lon: at('根上郵便局').lon };
+  const r = Planner.plan(net, { date: D, from: near, to: '金沢駅', depart: '08:00', nearMaxMin: 30 });
+  assert.ok(!r.error && r.journeys.length > 0);
+  assert.strictEqual(r.journeys[0].legs.find(l => l.type === 'trip').from, '能美根上駅');
+  // 運休の停留所しか近くに無い地点は，指定したときだけ候補にする
+  const jaist = { lat: at('JAIST').lat, lon: at('JAIST').lon };
+  assert.strictEqual(Planner.plan(net, { date: D, from: jaist, to: '金沢駅', depart: '08:00' }).error, 'unknown-place');
+  const s = Planner.plan(net, { date: D, from: jaist, to: '金沢駅', depart: '08:00', suspendedStops: true });
+  assert.strictEqual(s.reason, 'unconnected');
+  assert.deepStrictEqual(s.suspended.slice().sort(), ['JAISTシャトル', 'のみバス']);
+  assert.ok(day.byPlace[day.placeIdx.get('JAIST')].length === 0);
+});

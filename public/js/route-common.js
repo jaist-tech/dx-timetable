@@ -28,6 +28,7 @@
       'route.samePlace': '出発地と目的地が同じです。どちらかを変えてください。', 'route.minN': '${n}分',
       'route.why.beforeFirst': 'この日は ${t} 着が最も早く、指定の時刻までに着く便がありません。',
       'route.why.unconnected': 'この日のダイヤでは、この 2 地点を結ぶ路線の組み合わせがありません（徒歩の乗換の範囲も含む）。',
+      'route.why.suspended': 'この日のダイヤでは、この 2 地点を結ぶ経路がありません。この日は ${names} が全便運休です。',
       'route.why.window': '指定の時刻から 3 時間以内に便が無いため、範囲を広げて表示しています（最も近い便は ${t}）。',
       'route.count': '${n} 件の候補のうち上位 ${m} 件', 'route.countDay': 'この日の経路 ${n} 件', 'route.countDayNow': 'この日の経路 ${n} 件（${t} 以降は ${m} 件）', 'route.transfers': '乗換${n}回', 'route.direct': '直通',
       'route.walkDist': '約 ${m} m',
@@ -36,7 +37,7 @@
       'route.dayErr': 'この日のダイヤを読み込めませんでした',
       'route.here': '現在地', 'route.hereLabel': '現在地', 'route.pinSub': 'J-MAP', 'route.hereWait': '現在地を取得中…',
       'route.hereErr': '現在地を取得できませんでした（位置情報の許可を確認してください）', 'route.hereUnsupported': 'この端末では現在地を取得できません',
-      'route.farStops': '徒歩 15 分以内に停留所が無いため、徒歩 30 分以内の停留所から探しました。',
+      'route.farStops': '徒歩 15 分以内に便のある停留所が無いため、徒歩 30 分以内の停留所から探しました。',
       'route.noNearbyFar': '徒歩 30 分以内に停留所がありません。', 'route.gmaps': 'Google マップで経路を見る',
       'route.walkOnlyMax': '表示する徒歩のみ経路の時間上限', 'route.walkOnlyOff': '表示しない', 'route.walkOnly': '歩くだけ 約 ${n} 分',
       'route.whenTitle': '日時を指定', 'route.now': '現在時刻', 'route.cancel': 'キャンセル', 'route.close': '閉じる', 'route.ok': '決定',
@@ -72,6 +73,7 @@
       'route.samePlace': 'The origin and destination are the same. Change one of them.', 'route.minN': '${n} min',
       'route.why.beforeFirst': 'The earliest arrival that day is ${t}; nothing arrives by your time.',
       'route.why.unconnected': 'No combination of routes (including walking transfers) connects these two places on this date.',
+      'route.why.suspended': 'No route connects these two places on this date. No service on this date: ${names}.',
       'route.why.window': 'No service within 3 hours of your time, so the search range was widened (nearest: ${t}).',
       'route.count': 'Top ${m} of ${n} candidates', 'route.countDay': '${n} routes on this day', 'route.countDayNow': '${n} routes on this day (${m} from ${t})', 'route.transfers': '${n} transfer(s)', 'route.direct': 'Direct',
       'route.walkDist': 'about ${m} m',
@@ -80,7 +82,7 @@
       'route.dayErr': 'Could not load the timetable for this day',
       'route.here': 'My location', 'route.hereLabel': 'My location', 'route.pinSub': 'J-MAP', 'route.hereWait': 'Getting your location…',
       'route.hereErr': 'Could not get your location (check the location permission)', 'route.hereUnsupported': 'Location is not available on this device',
-      'route.farStops': 'No stop within a 15-minute walk, so routes from stops within a 30-minute walk are shown.',
+      'route.farStops': 'No stop with service within a 15-minute walk, so routes from stops within a 30-minute walk are shown.',
       'route.noNearbyFar': 'No stop within a 30-minute walk.', 'route.gmaps': 'Open directions in Google Maps',
       'route.walkOnlyMax': 'Max time for walk-only routes', 'route.walkOnlyOff': 'Hide', 'route.walkOnly': 'Walk only: about ${n} min',
       'route.whenTitle': 'Choose date and time', 'route.now': 'Now', 'route.cancel': 'Cancel', 'route.close': 'Close', 'route.ok': 'OK',
@@ -212,6 +214,11 @@
     let q = makeQuery(st, from, to, NEAR_MIN), r = Planner.plan(net, q), far = false;
     if (r.error === 'unknown-place' && hasCoord) {
       q = makeQuery(st, from, to, FAR_MAX_MIN); r = Planner.plan(net, q); far = r.error !== 'unknown-place';
+      // 全便運休の停留所しか近くに無いときは，「停留所が無い」ではなく運休の路線を示す
+      if (!far && net.day(st.date).suspended.length) {
+        const s = Planner.plan(net, Object.assign({}, q, { suspendedStops: true }));
+        if (s.error !== 'unknown-place') r = s;
+      }
     }
     return { q, r, far, hasCoord };
   }

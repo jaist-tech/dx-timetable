@@ -14,12 +14,12 @@
 自動反映しない（人が確認する）もの: JAIST シャトル以外の特別ダイヤ，整合性エラーのあるもの，石川線の既存期間の内容変更，既存の特別ダイヤの内容変更
 """
 import argparse
+import hashlib
 import subprocess
 import json
 import os
 import re
 import sys
-import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, "..", ".."))
@@ -31,6 +31,44 @@ import watch  # noqa: E402  fetch() の間隔・robots.txt 制御を共用する
 import parser_adapter  # noqa: E402
 import check_commit  # noqa: E402
 import validate  # noqa: E402  形式・内容・前回比の検査
+import source_gate  # noqa: E402  元資料との照合（未登録の文言・AI の書き起こし）
+
+PDF_CACHE = os.path.join(HERE, "pdf_cache")  # 取得した PDF を残す（照合のやり直し・人の確認に使う．commit しない）
+
+
+def fetch_pdf(url):
+    """PDF を取得して pdf_cache に保存し，そのパスを返す"""
+    _, _, body = watch.fetch(url)
+    os.makedirs(PDF_CACHE, exist_ok=True)
+    path = os.path.join(PDF_CACHE, f"{hashlib.sha256(body).hexdigest()[:12]}_{os.path.basename(url)}")
+    if not os.path.exists(path):
+        with open(path, "wb") as f:
+            f.write(body)
+    return path
+
+
+NOTES = []  # 書き起こしの注記．便の表では表せない日付限定の運休などを，報告の末尾に必ず出す
+
+
+def gate_reasons(seg, paths, pl):
+    """元資料との照合で止める理由の一覧（照合の処理の失敗も止める側に倒す）"""
+    try:
+        return source_gate.gate(seg, paths, pl, NOTES)
+    except Exception as e:  # noqa: BLE001
+        return [f"照合の処理が失敗（{type(e).__name__}: {e}）"]
+
+
+def report_applied(label, what, fname, seg, paths):
+    """便が公開済みと同じ資料の行を出す．注記だけが変わった資料（運休の追加など）は要手動にする．戻り値は要手動の件数"""
+    try:
+        reasons = source_gate.text_reasons(seg, paths)
+    except Exception as e:  # noqa: BLE001
+        reasons = [f"照合の処理が失敗（{type(e).__name__}: {e}）"]
+    if reasons:
+        print(f"| {label} | {what} | 要手動: 便は公開済み（{fname}）と同じだが，{'; '.join(reasons)[:500]} |")
+        return 1
+    print(f"| {label} | {what} | 反映済み（{fname}） |")
+    return 0
 
 MANUAL = re.compile(r"特別|臨時|GW|お盆|年末年始|夏|冬|special|holiday|summer|winter", re.I)
 
@@ -92,15 +130,8 @@ def apply_ishikawa(events, dry_run):
         print(f"| {label} | ishikawa_line | 要手動: 平日・休日の PDF の組が揃わない |")
         return 1
     try:
-        with tempfile.TemporaryDirectory() as td:
-            paths = []
-            for u in (wd, we):
-                _, _, body = watch.fetch(u)
-                p = os.path.join(td, os.path.basename(u))
-                with open(p, "wb") as f:
-                    f.write(body)
-                paths.append(p)
-            valid_from, routes = ishikawa_line.extract_ishikawa_line(*paths)
+        paths = [fetch_pdf(u) for u in (wd, we)]
+        valid_from, routes = ishikawa_line.extract_ishikawa_line(*paths)
     except Exception as e:  # noqa: BLE001
         print(f"| {label} | ishikawa_line | 失敗: 解析できない（{type(e).__name__}: {e}） |")
         return 1
@@ -115,8 +146,7 @@ def apply_ishikawa(events, dry_run):
         with open(existing, encoding="utf-8") as f:
             same = json.load(f).get("routes") == pl["routes"]
         if same:
-            print(f"| {names} | ishikawa_line | 反映済み（{fname}） |")
-            return 0
+            return report_applied(names, "ishikawa_line", fname, "ishikawa_line", paths)
         print(f"| {names} | ishikawa_line | 要手動: 既存期間の内容が変わった（{fname}） |")
         return 1
     if any(not r["schedules"].get(d) for r in pl["routes"] for d in ("weekday", "weekend")):
@@ -130,6 +160,10 @@ def apply_ishikawa(events, dry_run):
     verr = validate_errors(pl, load_manifest())
     if verr:
         print(f"| {names} | ishikawa_line | 要手動: 検査に落ちた {'; '.join(verr)[:300]} |")
+        return 1
+    reasons = gate_reasons("ishikawa_line", paths, pl)
+    if reasons:
+        print(f"| {names} | ishikawa_line | 要手動: 元資料との照合で止めた: {'; '.join(reasons)[:500]} |")
         return 1
     n = {d: [len(r["schedules"][d]) for r in pl["routes"]] for d in ("weekday", "weekend")}
     if dry_run:
@@ -150,17 +184,14 @@ def apply_jaist_special(url, name, seg, dry_run, today=None):
     import special_jaist
     today = today or datetime.date.today()
     try:
-        _, _, body = watch.fetch(url)
-        with tempfile.TemporaryDirectory() as td:
-            path = os.path.join(td, name)
-            with open(path, "wb") as f:
-                f.write(body)
-            payloads = special_jaist.parse_special_all(path, seg, ref_date=today)
+        path = fetch_pdf(url)
+        payloads = special_jaist.parse_special_all(path, seg, ref_date=today)
     except Exception as e:  # noqa: BLE001
         print(f"| {name} | {seg} | 要手動: 特別ダイヤを読めない（{type(e).__name__}: {e}） |")
         return 1
     manual = 0
-    for pl in payloads:
+    has_trips = lambda pl: any(r["schedules"].get("default") for r in pl["routes"])  # noqa: E731
+    for pl in sorted(payloads, key=lambda x: not has_trips(x)):  # 全便運休は最後（同じ資料のほかの照合の結果で止めるため）
         meta = pl["meta"]
         ap = meta.get("apply_periods") or []
         what = f"{seg} {meta.get('label_ja')}"
@@ -180,7 +211,7 @@ def apply_jaist_special(url, name, seg, dry_run, today=None):
             with open(existing, encoding="utf-8") as f:
                 old = json.load(f)
             if old.get("routes") == pl["routes"] and (old.get("meta") or {}).get("apply_periods") == ap:
-                print(f"| {name} | {what} {period} | 反映済み（{fname}） |")
+                manual += report_applied(name, f"{what} {period}", fname, seg, [path])
             else:
                 print(f"| {name} | {what} {period} | 要手動: 既存の特別ダイヤの内容が変わった（{fname}） |")
                 manual += 1
@@ -189,6 +220,19 @@ def apply_jaist_special(url, name, seg, dry_run, today=None):
         if res["errors"]:
             msgs = "; ".join(e.get("msg", str(e)) if isinstance(e, dict) else str(e) for e in res["errors"])
             print(f"| {name} | {what} {period} | 要手動: チェックエラー {msgs[:300]} |")
+            manual += 1
+            continue
+        if has_trips(pl):
+            reasons = gate_reasons(seg, [path], pl)
+        elif manual:  # 全便運休は便が無く，便の照合ができない．同じ資料のほかの読み取りが止まったときは一緒に止める
+            reasons = ["同じ資料のほかのダイヤが要手動のため"]
+        else:
+            try:
+                reasons = source_gate.text_reasons(seg, [path])
+            except Exception as e:  # noqa: BLE001
+                reasons = [f"照合の処理が失敗（{type(e).__name__}: {e}）"]
+        if reasons:
+            print(f"| {name} | {what} {period} | 要手動: 元資料との照合で止めた: {'; '.join(reasons)[:500]} |")
             manual += 1
             continue
         n = [len(r["schedules"]["default"]) for r in pl["routes"]]
@@ -236,12 +280,8 @@ def main():
             manual += 1
             continue
         try:
-            _, _, body = watch.fetch(url)
-            with tempfile.TemporaryDirectory() as td:
-                path = os.path.join(td, name)
-                with open(path, "wb") as f:
-                    f.write(body)
-                payloads = payloads_for(path, seg)
+            path = fetch_pdf(url)
+            payloads = payloads_for(path, seg)
         except Exception as e:  # noqa: BLE001
             print(f"| {name} | {seg} | 失敗: 解析できない（{type(e).__name__}: {e}） |")
             manual += 1
@@ -256,7 +296,7 @@ def main():
                 with open(existing, encoding="utf-8") as f:
                     old_routes = json.load(f).get("routes")
                 if old_routes == pl["routes"]:
-                    print(f"| {name} | {seg} {period} | 反映済み（{fname}） |")
+                    manual += report_applied(name, f"{seg} {period}", fname, seg, [path])
                 else:
                     print(f"| {name} | {seg} {period} | 要手動: 既存期間の内容が変わった（{fname}） |")
                     manual += 1
@@ -276,6 +316,11 @@ def main():
                 print(f"| {name} | {seg} {period} | 要手動: 検査に落ちた {'; '.join(verr)[:300]} |")
                 manual += 1
                 continue
+            reasons = gate_reasons(seg, [path], pl)
+            if reasons:
+                print(f"| {name} | {seg} {period} | 要手動: 元資料との照合で止めた: {'; '.join(reasons)[:500]} |")
+                manual += 1
+                continue
             n = [len(r["schedules"]["weekday"]) for r in pl["routes"]]
             if args.dry_run:
                 print(f"| {name} | {seg} {period} | OK（dry-run，便数 {n}） |")
@@ -290,6 +335,9 @@ def main():
             print(f"\n経路検索の試験に落ちた（tools/route/rebuild.py，終了コード {r.returncode}）．")
             print(rebuild_failure_excerpt(r.stdout, r.stderr))
             manual += 1
+    if NOTES:
+        print("\n## 元資料の注記（日付限定の運休・時刻の変更が，特別ダイヤとして登録済みかを確認する）")
+        print("\n".join(f"- {n}" for n in dict.fromkeys(NOTES)))
     return 10 if manual else 0
 
 

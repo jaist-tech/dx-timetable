@@ -95,7 +95,7 @@ OPERATION_WORDS = [
     ('運転', 'weekend_only'),
     ('ワンマン', None),             # 土休日ワンマン（運行条件ではない）
 ]
-TIME_CELL = re.compile(r'^\s*\d{1,2}:\d{2}(\s*\n\s*\d{1,2}:\d{2})?\s*$')
+TIME_CELL = re.compile(r'^\s*\d\s?\d?\s*:\s*\d\s?\d(\s*\n\s*\d\s?\d?\s*:\s*\d\s?\d)?\s*$')
 
 
 def vertical_lines(chars):
@@ -160,22 +160,92 @@ def section_operations(page, table, data, row_range, id_row, columns, where=''):
         except MarkError as e:
             raise MarkError(f"{where} 列{c}: {e}") from None
 
-    ops = {c: marks[c] for c in columns if has_train(c)}
-    trains = sorted(ops)
+    # 運行条件は列の塗り（凡例の色）で決め，印の文字は照合にだけ使う（2026-12-29）．
+    # 1656M（土休日運休，青の塗り）の印の文字が左隣の 654M の列にはみ出していて，文字の位置で割り当てると
+    # 654M を土休日運休に，1656M を毎日にしていた．
+    legend = legend_colors(page)
+    ops = {}
     for c in columns:
-        if c in ops or marks[c] == 'daily':
+        if not has_train(c):
             continue
-        if not trains:
-            raise MarkError(f"{where} 列{c}: 列車の無い区間に印がある（{marks[c]}）")
-        d = min(abs(t - c) for t in trains)
-        near = [t for t in trains if abs(t - c) == d]
-        if len(near) != 1:
-            raise MarkError(f"{where} 列{c}: 印（{marks[c]}）を割り当てる列車が 1 つに決まらない（列 {near}）")
-        t = near[0]
-        if ops[t] not in ('daily', marks[c]):
-            raise MarkError(f"{where} 列{c}: 印（{marks[c]}）が列{t} の印（{ops[t]}）と食い違う")
-        ops[t] = marks[c]
+        found = set()
+        for r in row_range:
+            if r == id_row or not (data[r][c] and TIME_CELL.match(data[r][c])):
+                continue
+            x0, top, x1, bottom = table.rows[r].cells[c]
+            found.add(fill_operation(page, legend, (x0 + x1) / 2, (top + bottom) / 2))
+        if len(found) != 1:
+            raise MarkError(f"{where} 列{c}: 時刻のセルの塗りがそろわない（{sorted(map(str, found))}）")
+        ops[c] = found.pop()
+    trains = sorted(ops)
+    for c in columns:  # 印の文字は，その列か左右の列車の列の塗りと合うことを確かめる．合わなければ止める
+        if marks[c] == 'daily':
+            continue
+        near = [t for t in trains if abs(t - c) <= 1]
+        if not any(ops[t] == marks[c] for t in near):
+            raise MarkError(f"{where} 列{c}: 印（{marks[c]}）と合う塗りの列車が近くに無い（列 {near} の塗り {[ops[t] for t in near]}）")
     return ops
+
+
+def legend_colors(page):
+    """凡例の塗りの色 → 運行条件．凡例の矩形の右に「土休日運転休止」「土休日運転列車」の文字がある"""
+    out = {}
+    for r in page.rects:
+        if not r.get('fill') or r.get('non_stroking_color') in (None, 0, 0.0, 1, 1.0, [0], [1]):
+            continue
+        cy = (r['top'] + r['bottom']) / 2
+        txt = ''.join(ch['text'] for ch in sorted(page.chars, key=lambda ch: ch['x0'])
+                      if r['x1'] < ch['x0'] < r['x1'] + 90 and abs((ch['top'] + ch['bottom']) / 2 - cy) < 6)
+        if '土休日運転休止' in txt:
+            out[tuple(r['non_stroking_color'])] = 'weekday_only'
+        elif '土休日運転列車' in txt:
+            out[tuple(r['non_stroking_color'])] = 'weekend_only'
+    if set(out.values()) != {'weekday_only', 'weekend_only'}:
+        raise MarkError(f"凡例の塗りの色を読めない（{out}）")
+    return out
+
+
+def fill_operation(page, legend, x, y):
+    """点 (x, y) を覆う塗りの色から運行条件を返す．塗りが無いか白なら 'daily'，凡例に無い色なら止める"""
+    colors = set()
+    for r in page.rects:
+        if r.get('fill') and r['x0'] <= x <= r['x1'] and r['top'] <= y <= r['bottom']:
+            c = r.get('non_stroking_color')
+            colors.add(tuple(c) if isinstance(c, (list, tuple)) else (c,))
+    colors = {c for c in colors if any(v != 1 for v in c)}
+    if colors - set(legend):
+        raise MarkError(f"({x:.0f}, {y:.0f}) に凡例に無い塗りの色がある（{sorted(map(str, colors - set(legend)))}）")
+    ops = {legend[c] for c in colors}
+    if len(ops) > 1:
+        raise MarkError(f"({x:.0f}, {y:.0f}) に凡例の色が 2 つ重なる")
+    return ops.pop() if ops else 'daily'
+
+
+def express_color(page):
+    """凡例「赤色列車番号・・・特急列車」の文字の色．特急は別の料金が要るため時刻表に入れない（2026-12-29．
+    3004M の津幡 11:24 発が普通列車として検索に出ていた）"""
+    chars = sorted((c for c in page.chars if c['text'].strip()), key=lambda c: (round(c['top']), c['x0']))
+    text = ''.join(c['text'] for c in chars)
+    m = re.search(r'赤色列車番号・*特急列車', text)
+    colors = {tuple(c['non_stroking_color']) for c in chars[m.start():m.end()]} if m else set()
+    if len(colors) != 1:
+        raise MarkError(f"凡例の特急の色を読めない（{colors}）")
+    return colors.pop()
+
+
+def without_express(trains, page, table, id_row, express, where=''):
+    """列車番号が凡例の特急の色のものを除く．黒でも特急の色でもない番号は止める"""
+    out = []
+    for t in trains:
+        x0, top, x1, bottom = table.rows[id_row].cells[t['col']]
+        colors = {tuple(c['non_stroking_color']) for c in page.chars if c['text'].strip()
+                  and x0 <= (c['x0'] + c['x1']) / 2 <= x1 and top <= (c['top'] + c['bottom']) / 2 <= bottom}
+        if colors == {express}:
+            continue
+        if any(any(v != 0 for v in c) for c in colors) or not colors:
+            raise MarkError(f"{where} {t['train_id']}: 列車番号の色が分からない（{colors}）")
+        out.append(t)
+    return out
 
 
 def extract_trains_from_table(df, station_rows, col_start, col_end,
@@ -228,7 +298,9 @@ def extract_trains_from_table(df, station_rows, col_start, col_end,
 
 def apply_operations(trains, ops):
     for train in trains:
-        train['operation'] = ops.get(train['col'], 'daily')
+        if train['col'] not in ops:
+            raise MarkError(f"{train['train_id']}: 時刻はあるが，運行条件を判定できない（列 {train['col']}）")
+        train['operation'] = ops[train['col']]
 
 
 def share_through_operation(north_trains, south_trains):
@@ -313,15 +385,8 @@ def trains_to_schedule(trains, stations, day_type):
         if day_type == 'weekend' and op == 'weekday_only':
             continue
 
-        trip = []
-        has_time = False
-        for station in stations:
-            t = train['times'].get(station, '')
-            trip.append(t)
-            if t:
-                has_time = True
-
-        if has_time:
+        trip = [train['times'].get(station, '') for station in stations]
+        if sum(1 for t in trip if t) >= 2:  # 区間の中の 1 駅だけに止まる列車（あいの風ライナーの金沢など）には乗車できない
             trips.append(trip)
 
     return trips
@@ -362,6 +427,7 @@ def extract_ir_ishikawa(pdf_path):
         # ===== ページ0: 下り =====
         page0 = pdf.pages[0]
         page0_tables = page0.find_tables()   # 印の文字の座標を読むため，表の物を残す
+        express = express_color(page0)
 
         for ti in [1, 2]:  # テーブル0は凡例、テーブル1,2が時刻表
             if ti >= len(page0_tables):
@@ -425,6 +491,8 @@ def extract_ir_ishikawa(pdf_path):
             apply_operations(north_trains, section_operations(
                 page0, page0_tables[ti], data0, range(20, df.shape[0]), 20, cols, where=f'下り 表{ti} 北側'))
             share_through_operation(north_trains, south_trains)
+            south_trains = without_express(south_trains, page0, page0_tables[ti], 0, express, f'下り 表{ti} 南側')
+            north_trains = without_express(north_trains, page0, page0_tables[ti], 20, express, f'下り 表{ti} 北側')
             all_down_south_trains.extend(south_trains)
             all_down_north_trains.extend(north_trains)
 
@@ -513,6 +581,8 @@ def extract_ir_ishikawa(pdf_path):
             apply_operations(south_trains, section_operations(
                 page1, page1_tables[ti], data1, range(12, df.shape[0]), 12, cols, where=f'上り 表{ti} 南側'))
             share_through_operation(north_trains, south_trains)
+            north_trains = without_express(north_trains, page1, page1_tables[ti], 0, express, f'上り 表{ti} 北側')
+            south_trains = without_express(south_trains, page1, page1_tables[ti], 12, express, f'上り 表{ti} 南側')
             all_up_north_trains.extend(north_trains)
             all_up_south_trains.extend(south_trains)
 

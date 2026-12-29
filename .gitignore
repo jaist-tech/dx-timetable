@@ -13,3 +13,7 @@ tools/nomibus/cache/
 tools/nomibus/intermediate/
 tools/watch/events.json
 tools/route/osm_walkgraph_cache/
+# AI の書き起こしのキャッシュ（source_gate.py．再生成できるため commit しない）
+tools/watch/ai_cache/
+# 時刻表の監視が取得した PDF（apply.py．元資料の写しで再取得できるため commit しない）
+tools/watch/pdf_cache/

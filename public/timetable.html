@@ -276,17 +276,18 @@ JSON_FILES.forEach(function(entry) {
   select.appendChild(opt);
 });
 
+// 時刻表の表示を待たせず，読めた後に描き直す
+fetch('data/stop_notices.json').then(function(r) { return r.json(); }).then(function(d) {
+  _stopNotices = d.notices;
+  if (data) render();
+}).catch(function(e) { console.warn('Failed to load stop notices:', e); });
+
 async function loadManifestForTimetable() {
   try {
     var res = await fetch('data/manifest.json');
     _manifest = await res.json();
   } catch (e) {
     console.warn('Failed to load manifest:', e);
-  }
-  try {
-    _stopNotices = (await (await fetch('data/stop_notices.json')).json()).notices;
-  } catch (e) {
-    console.warn('Failed to load stop notices:', e);
   }
 }
 

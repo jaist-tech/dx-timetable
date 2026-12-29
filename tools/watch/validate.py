@@ -82,6 +82,11 @@ def check_doc(doc, prev=None):
                 if any(0 < a - b < 720 for a, b in zip(mins, mins[1:])):
                     errs.append(f"{rid}/{day} 便{i}: 時刻が単調増加でない {times[:6]}")
                     break
+            # 時刻が 1 駅だけの便には乗車できない（2026-12-29．区間の中を通過する特急の列が IR の時刻表に残っていた）
+            for i, trip in enumerate(trips):
+                if isinstance(trip, list) and sum(1 for t in trip if t) < 2:
+                    errs.append(f"{rid}/{day} 便{i}: 時刻が 2 駅に満たない {[t for t in trip if t]}")
+                    break
             # 読み取りで同じ行を 2 回拾うと便数が水増しされる（2026-12-17 のリムジンの空港発 13:50 の例）
             seen = {}
             for i, trip in enumerate(trips):
@@ -126,7 +131,64 @@ def check_manifest(manifest, data_dir=DATA):
                     errs.append(f"{seg}: 期間が重なる {a['file']} と {b['file']}")
                 elif date.fromisoformat(au) + timedelta(days=1) < date.fromisoformat(b["valid_from"]):
                     warns.append(f"{seg}: {au} から {b['valid_from']} の間に切れ目")
+    nerr, nwarn = check_stop_notices(manifest, date.today(), data_dir)
+    return errs + nerr, warns + year_end_warnings(manifest, date.today()) + nwarn
+
+
+def check_stop_notices(manifest, today, data_dir=DATA, notices=None):
+    """停留所の移設などの案内（stop_notices.json）の検査．戻り値は（エラー，警告）．
+    until は公式の予定日のため，21 日前から過ぎた後まで，延長の有無の確認を求める（終わったら項目を消す）"""
+    if notices is None:
+        path = os.path.join(data_dir, "stop_notices.json")
+        if not os.path.exists(path):
+            return [], []
+        with open(path, encoding="utf-8") as f:
+            notices = json.load(f)["notices"]
+    stops = {}
+    for entries in (manifest.get("regular") or {}).values():
+        for e in entries:
+            p = os.path.join(data_dir, "regular", e["file"])
+            if e["valid_until"] is None or e["valid_until"] >= today.isoformat():
+                if os.path.exists(p):
+                    with open(p, encoding="utf-8") as f:
+                        for r in json.load(f)["routes"]:
+                            stops.setdefault(r["id"], set()).update(r["stops"])
+    errs, warns = [], []
+    for n in notices:
+        lack = [k for k in ("stop", "routes", "from", "until", "ja", "en", "source") if not n.get(k)]
+        if lack or date.fromisoformat(n["from"]) > date.fromisoformat(n["until"]):
+            errs.append(f"stop_notices {n.get('stop')}: 項目が足りないか期間が逆（{lack}）")
+            continue
+        miss = [r for r in n["routes"] if n["stop"] not in stops.get(r, set())]
+        if miss:
+            errs.append(f"stop_notices {n['stop']}: 路線の停留所の並びに無い {miss}")
+        if date.fromisoformat(n["until"]) - today <= timedelta(days=21):
+            warns.append(f"停留所の案内の期限: {n['stop']} は {n['until']} まで．延長の有無を確認し，stop_notices.json を直すか消す（{n['source']}）")
     return errs, warns
+
+
+# 年末年始に通常と違うダイヤになる区間（のみバスは毎年 1/1〜1/3 運休，鉄道とシャトルは毎年のお知らせで決まる）
+YEAR_END_SEGMENTS = re.compile(r"^(nomi_|ir_ishikawa$|ishikawa_line$|shuttle_)")
+
+
+def year_end_warnings(manifest, today):
+    """12 月〜1/3 に，年末年始（12/29〜1/3）の特別ダイヤが未登録の区間を知らせる．
+    2026-12-29 に，のみバスの運休と IR の土休日ダイヤの登録漏れが，書き起こしの注記から見つかった"""
+    if not (today.month == 12 or (today.month == 1 and today.day <= 3)):
+        return []
+    y = today.year if today.month == 12 else today.year - 1
+    lo, hi = f"{y}-12-29", f"{y + 1}-01-03"
+    core = [date(y + 1, 1, d) for d in (1, 2, 3)]  # 三が日は 1 日でも欠けたら知らせる
+    with open(os.path.join(DATA, "holidays.json"), encoding="utf-8") as f:
+        holidays = set(json.load(f))
+    # 鉄道は三が日に土休日ダイヤで走るため，土日・祝日に当たる日は登録が無くてよい（バスは運休するため登録が要る）
+    auto = lambda seg, d: seg in ("ir_ishikawa", "ishikawa_line") and (d.weekday() >= 5 or d.isoformat() in holidays)  # noqa: E731
+    sp = manifest.get("special") or {}
+    periods = lambda seg: [p for e in sp.get(seg, []) for p in e.get("apply_periods") or []]  # noqa: E731
+    miss = [seg for seg in manifest.get("regular") or {} if YEAR_END_SEGMENTS.match(seg)
+            and not (any(p["from"] <= hi and p["until"] >= lo for p in periods(seg))
+                     and all(auto(seg, d) or any(p["from"] <= d.isoformat() <= p["until"] for p in periods(seg)) for d in core))]
+    return [f"{seg}: 年末年始（{lo}〜{hi}）の特別ダイヤが未登録．公式のお知らせを確認する" for seg in miss]
 
 
 def previous_doc(manifest, seg, entry_file, data_dir=DATA, kind="regular"):

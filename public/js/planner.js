@@ -112,6 +112,7 @@
       return placeIdx.get(n);
     };
     const patterns = [];
+    const suspendedLines = new Set(), runningOps = new Set();   // この日が全便運休（特別ダイヤの meta.suspended）の路線の名前と，便がある事業者
     for (const base of Object.keys(manifest.regular || {})) {
       const entry = pickRegularEntry(manifest.regular[base], dateStr);
       if (!entry) continue;
@@ -120,6 +121,12 @@
       const dk = dayKeyFor(base, dateStr, manifest, holidays);
       const spJson = dk.specialFile ? net.raw.special[dk.specialFile] : null;
       for (const r of json.routes) {
+        // 全便運休の日も，その路線の停留所は地点として残す（JAIST が「停留所が見つかりません」にならず，隣の停留所へ歩く経路を探せるように）．
+        // 便の無い停留所を登録するのは運休の路線だけにする（ほかの日の地点の一覧と，停留所のつながりを変えないため）
+        if (spJson && spJson.meta && spJson.meta.suspended) {
+          r.stops.forEach(s => place(s, base));
+          suspendedLines.add(routeBaseName(r.name));
+        }
         let trips;
         if (spJson) {
           const sr = spJson.routes.find(x => x.id === r.id);
@@ -129,6 +136,7 @@
           trips = r.schedules && r.schedules[dk.key];
         }
         if (!trips || !trips.length) continue;
+        runningOps.add(operatorOf(r.name));
         const stops = r.stops.map(s => place(s, base));
         const tl = [];
         for (const raw of trips) {
@@ -211,8 +219,16 @@
       }
       for (const n of wd.unsnapped || []) if (placeIdx.has(n)) unsnapped.add(placeIdx.get(n));
     }
-    return { dateStr, places, placeIdx, patterns, byPlace, coords, sameMin, explicit, road, unsnapped, hasRoad: !!wd };
+    return { dateStr, places, placeIdx, patterns, byPlace, coords, sameMin, explicit, road, unsnapped, hasRoad: !!wd,
+      suspended: suspendedNames([...suspendedLines], runningOps) };
   }
+  // 2 路線以上ある事業者の全路線が運休なら，路線を並べず事業者の名前だけにする（元日ののみバスは 12 路線）
+  function suspendedNames(lines, runningOps) {
+    const all = n => !runningOps.has(operatorOf(n)) && lines.filter(x => operatorOf(x) === operatorOf(n)).length >= 2;
+    return [...new Set(lines.map(n => (all(n) ? operatorOf(n) : n)))];
+  }
+  // 路線の名前の先頭（「のみバス 連携（日中）」→「のみバス」）
+  function operatorOf(name) { return name.split(' ')[0]; }
 
   function distM(a, b) {
     const R = 6371000, rad = Math.PI / 180;
@@ -495,7 +511,7 @@
     o.walk = Object.assign({}, DEFAULTS.walk, q.walk || {});
     const day = net.day(q.date);
     const walks = walksFor(day, o.walk);
-    const src = resolvePlaces(day, q.from, o.walk, o.nearMaxMin, net.walkGraph), dst = resolvePlaces(day, q.to, o.walk, o.nearMaxMin, net.walkGraph);
+    const src = resolvePlaces(day, q.from, o.walk, o.nearMaxMin, net.walkGraph, q.suspendedStops), dst = resolvePlaces(day, q.to, o.walk, o.nearMaxMin, net.walkGraph, q.suspendedStops);
     if (!src.length || !dst.length) return { apiVersion: API_VERSION, date: q.date, journeys: [], error: 'unknown-place' };
     // 出発地と到着地が同じなら探さない（2026-12-09 までは JAIST→JAIST で行って戻る経路が 25 件出ていた）
     const same = typeof q.from === 'string' && typeof q.to === 'string' ? normName(q.from) === normName(q.to) : JSON.stringify(q.from) === JSON.stringify(q.to);
@@ -585,7 +601,7 @@
   //   limit: 乗換・待ちの上限が厳しい → needTransfers / needWait（その上限だけを外すと出る経路の，乗換回数・最長の待ちの最小値．
   //          片方だけを外しても出ないときは needBoth=true で，両方の値を両方の上限を外した経路から求める）
   //   after-last / before-first: その日はこの時刻以降（以前）の便が無い → lastDep / firstArr
-  //   unconnected: 日のダイヤ全体でも 2 地点をつなぐ経路が無い
+  //   unconnected: 日のダイヤ全体でも 2 地点をつなぐ経路が無い．suspended にその日の全便運休の路線（全路線が運休なら「のみバス」など）の名前を入れる
   function diagnose(net, q, arriveMode) {
     const run = extra => plan(net, Object.assign({}, q, { _diag: true, results: 200, minGainPerTransfer: 0 }, extra));
     // 幅を広げて探す（元の幅が既に 1500 分以上なら同じ結果のため省く．一覧の出発の検索は 2000 分）
@@ -618,7 +634,8 @@
       return arriveMode ? { reason: 'before-first', edge: Math.min(...ra.journeys.map(j => j.arr)) }
                         : { reason: 'after-last', edge: Math.max(...ra.journeys.map(j => j.dep)) };
     }
-    return { reason: 'unconnected' };
+    // 全便運休の路線がある日は，その名前を添える．運休が経路の無い理由とは限らない（ふだんから結ばれていない 2 地点もある）ため，画面は事実として並べるだけにする
+    return { reason: 'unconnected', suspended: net.day(q.date).suspended.slice() };
   }
 
   // 経路 j の k 番目の区間（乗車）で降りた停留所から先を，乗換の時刻以降で選び直す候補（前半は j のまま）
@@ -679,7 +696,10 @@
   }
 
   // 座標の地点から歩く分: 歩行者の経路網（graph．net.walkGraph，walk-graph.js）があれば道のり，無いか道路に結べなければ直線距離×迂回係数
-  function resolvePlaces(day, spec, w, nearMaxMin, graph) {
+  // 候補は，その日に便のある停留所だけにする（全便運休の停留所が上位 5 件を占めて，運行中の駅を落とさないように）．
+  // suspendedToo なら便の無い停留所も入れる（運休の停留所しか近くに無い地点で，理由を示すため）
+  function resolvePlaces(day, spec, w, nearMaxMin, graph, suspendedToo) {
+    const usable = i => day.coords[i] && (suspendedToo || day.byPlace[i].length > 0);
     const arr = Array.isArray(spec) ? spec : [spec];
     const out = new Map();
     for (const s of arr) {
@@ -692,7 +712,7 @@
         let cand = [];
         if (reach) {
           day.coords.forEach((c, i) => {
-            if (!c || distM(s, c) > maxM) return;   // 道のりは直線距離より短くならない
+            if (!usable(i) || distM(s, c) > maxM) return;   // 道のりは直線距離より短くならない
             const d = reach.to(c);
             if (d === null) return;
             const m = Math.max(1, Math.ceil(d / w.speed));
@@ -702,7 +722,7 @@
         // 経路網の範囲の外（停留所から遠い地点）・道路に結べない地点は近似（経路網で 1 つも届かないときも近似で探す）
         if (!cand.length) {
           day.coords.forEach((c, i) => {
-            if (!c) return;
+            if (!usable(i)) return;
             const d = distM(s, c);
             const m = Math.max(1, Math.ceil((d * w.detour) / w.speed));
             if (m <= nearMaxMin) cand.push({ p: i, walk: m, d });
