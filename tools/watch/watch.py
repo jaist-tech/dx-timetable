@@ -21,6 +21,7 @@ import re
 import sys
 import time
 from email.utils import parsedate_to_datetime
+from html.parser import HTMLParser
 import urllib.error
 import urllib.request
 import urllib.robotparser
@@ -53,6 +54,8 @@ _robots = {}
 _last_req = [0.0]
 # 拒否・混雑の応答を受けたサイトには，この日数だけ取得に行かない（Retry-After が長ければそちら）．続けて取りに行くと遮断される恐れがある
 REFUSAL_DAYS = {401: 3, 403: 3, 429: 3, 503: 1}
+BACKOFF = "host_backoff.json"  # 取得を控えているサイトの期限 {ホスト: 期限}
+CRON_STATE = os.path.expanduser("~/project/tmp/dx-timetable-watch-state")  # 定期実行の記録の置き場（run_local.py の既定）
 MAX_CONN_FAIL = 3  # 1 回の実行で同じサイトへの接続がこの回数続けて失敗したら，その実行では取得をやめる
 _conn_fail = {}
 _refused = {}
@@ -65,6 +68,8 @@ class Refused(Exception):
 def state_path(name):
     """定期実行の記録（リポジトリの外．run_local.py が WATCH_STATE_DIR を渡す）．手で実行したときは None"""
     d = os.environ.get("WATCH_STATE_DIR")
+    if not d and name == BACKOFF and os.path.isdir(CRON_STATE):  # 拒否の記録だけは，手で実行したときも定期実行と共用する
+        d = CRON_STATE
     if not d:
         return None
     os.makedirs(d, exist_ok=True)
@@ -77,7 +82,10 @@ def load_state(name, default):
         return default
     try:
         with open(p, encoding="utf-8") as f:
-            return json.load(f)
+            obj = json.load(f)
+        if type(obj) is not type(default):
+            raise ValueError("記録の形が違う")
+        return obj
     except ValueError:  # 壊れた記録で監視を止めない（記録が無いときと同じに扱う）
         os.replace(p, p + ".broken")
         print(f"記録が壊れていたため作り直す: {p}", file=sys.stderr)
@@ -92,31 +100,19 @@ def save_state(name, obj):
         os.replace(p + ".tmp", p)
 
 
-CRON_STATE = os.path.expanduser("~/project/tmp/dx-timetable-watch-state")  # 定期実行の記録の置き場（run_local.py の既定）
 SAME_SITE = {"www.city.nomi.ishikawa.jp": "www.city.nomi.lg.jp"}  # 能美市の新旧のホスト名．片方で拒否されたら両方を控える
 
 
 def host_of(url):
     from urllib.parse import urlsplit
-    h = urlsplit(url).hostname or ""  # 大文字・ポートの違いを除く
+    h = (urlsplit(url).hostname or "").rstrip(".")  # 大文字・ポート・末尾のピリオドの違いを除く
     return SAME_SITE.get(h, h)
-
-
-def backoff():
-    """取得を控えているサイトの期限 {ホスト: 期限}．手で実行したときも，定期実行の記録を見る"""
-    if os.environ.get("WATCH_STATE_DIR"):
-        return load_state("host_backoff.json", {})
-    try:
-        with open(os.path.join(CRON_STATE, "host_backoff.json"), encoding="utf-8") as f:
-            return json.load(f)
-    except (OSError, ValueError):
-        return {}
 
 
 def check_refused(url):
     """取得を控えているサイトなら，要求を送らずに Refused を出す"""
     host = host_of(url)
-    until = _refused.get(host) or backoff().get(host)
+    until = _refused.get(host) or load_state(BACKOFF, {}).get(host)
     if until and datetime.now(JST).isoformat() < until:
         raise Refused(f"{host} が取得を拒否したため，{until[:16]} まで取得しない")
     if _conn_fail.get(host, 0) >= MAX_CONN_FAIL:
@@ -141,8 +137,39 @@ def note_error(url, e):
     except (TypeError, ValueError):  # 指定が無い・読めない
         pass
     _refused[host] = until = (datetime.now(JST) + wait).isoformat(timespec="seconds")
-    save_state("host_backoff.json", {**load_state("host_backoff.json", {}), host: until})
+    save_state(BACKOFF, {**load_state(BACKOFF, {}), host: until})
     raise Refused(f"{host} が取得を拒否した（HTTP {code}）．{until[:16]} まで取得しない") from e
+
+
+def links(page, base):
+    """HTML の中のリンク（a の href と img などの src）[(絶対 URL, a の中の文字)]．読めない URL は飛ばす"""
+    out = []
+
+    class P(HTMLParser):
+        cur = None
+
+        def handle_starttag(self, tag, attrs):
+            a = dict(attrs)
+            u = a.get("href") or a.get("src")
+            if not u or u.startswith("#"):
+                return
+            try:
+                u = urljoin(base, u.strip()).split("#")[0]
+                host_of(u)
+            except ValueError:
+                return
+            out.append([u, ""])
+            self.cur = out[-1] if tag == "a" else self.cur
+
+        def handle_endtag(self, tag):
+            if tag == "a":
+                self.cur = None
+
+        def handle_data(self, data):
+            if self.cur:
+                self.cur[1] += data
+    P().feed(page)
+    return [tuple(x) for x in out]
 
 
 class CheckedRedirect(urllib.request.HTTPRedirectHandler):
@@ -308,6 +335,9 @@ def coverage_warnings(today, days):
         # 今日を覆うエントリ
         covering = [e for e in entries if e["valid_from"] <= today.isoformat()
                     and (e["valid_until"] is None or today.isoformat() <= e["valid_until"])]
+        # 特別ダイヤ（年末年始など）が今日を覆っているときも，アプリはその時刻表を出す
+        covering += [e for e in manifest.get("special", {}).get(seg, []) if e.get("file")
+                     and any(p["from"] <= today.isoformat() <= p["until"] for p in e.get("apply_periods", []))]
         untils = [e["valid_until"] for e in entries if e["valid_from"] <= horizon.isoformat()]
         open_ended = any(u is None for u in untils)
         last_until = None if open_ended else max(untils) if untils else None

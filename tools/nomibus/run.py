@@ -64,15 +64,11 @@ GUIDE_URL = "https://www.city.nomi.lg.jp/docs/1760.html"  # 時刻表の PDF を
 
 def pdf_signature():
     """公式の時刻表 PDF の {URL: [更新日時, 大きさ]}（ページ 1 件の GET と，PDF ごとの HEAD だけ）"""
-    import html
     import re
-    from urllib.parse import urljoin
     import watch
     _, _, body = watch.fetch(GUIDE_URL)
     page = watch.strip_comments(body.decode("utf-8", "replace"))
-    links = [(urljoin(GUIDE_URL, html.unescape(u)), re.sub(r"<[^>]+>", "", t))
-             for u, t in re.findall(r'''(?s)<a[^>]*href=["']([^"']+\.pdf(?:\?[^"']*)?)["'][^>]*>(.*?)</a>''', page)]
-    urls = sorted({u for u, t in links if "時刻表" in t})
+    urls = sorted({u for u, t in watch.links(page, GUIDE_URL) if "時刻表" in t and re.search(r"(?i)\.pdf(\?|$)", u)})
     if not urls:
         raise RuntimeError(f"時刻表の PDF のリンクが無い（ページの構造の変更の可能性）{GUIDE_URL}")
     out = {}
@@ -86,7 +82,7 @@ def need_full(state, sig, today, cached):
     """全ページを確認する理由．不要なら None"""
     from datetime import date
     if not state.get("full_at") or not state.get("pages"):
-        return "前回の記録が無い"
+        return "済んだ全ページの確認の記録が無い"
     if not cached:  # 欠けたまま作ると，路線が廃止されたことになる
         return "前回読めたページのキャッシュが欠けている"
     if state.get("sig") != sig:
@@ -94,6 +90,17 @@ def need_full(state, sig, today, cached):
     if (date.fromisoformat(today) - date.fromisoformat(state["full_at"])).days >= FULL_DAYS:
         return f"前回の全ページの確認（{state['full_at']}）から {FULL_DAYS} 日たった"
     return None
+
+
+def stop_if_line_vanished(results, today):
+    """定期実行では，運行中の路線のデータが無くなったら反映しない（工事中の案内のページなどを，路線の廃止と扱わない）"""
+    with open(MANIFEST_PATH, encoding="utf-8") as f:
+        regular = json.load(f).get("regular", {})
+    gone = [seg for _, _, status, seg in results if status == "skipped"
+            and any(e.get("valid_until") is None and e.get("valid_from", "") <= today for e in regular.get(seg, []))]
+    if gone:
+        print("運行中の路線の時刻表を読めないため中断します（廃止なら README の手順で手で反映する）: " + ", ".join(gone))
+        sys.exit(3)
 
 
 def step_auto(today):
@@ -121,6 +128,9 @@ def step_auto(today):
         step_fetch(False)
         return None
     print(f"全ページを確認する: {why}")
+    # 途中で失敗したら新旧のページがキャッシュに混ざるため，終わるまで「済んだ記録」を消しておく（次回も全ページを確認する）
+    watch.save_state("nomibus.json", {**state, "full_at": None})
+    crawl.KNOWN = set(state.get("pages", []))
     crawl.SEEN.clear()
     step_fetch(False, refresh=True)
     return {"full_at": today, "sig": sig, "pages": sorted(crawl.SEEN)}
@@ -293,6 +303,8 @@ def main():
         step_fetch(args.fetch, args.refresh)
     step_parse()
     results = step_convert(added_at, today_str)
+    if args.auto:
+        stop_if_line_vanished(results, today_str)
     update_manifest(results, today_str, args.dry_run)
     if done:  # 読み取り・変換に失敗したときは，次回も全ページを確認する
         import watch

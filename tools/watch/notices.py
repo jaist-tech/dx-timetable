@@ -24,7 +24,6 @@ import json
 import os
 import re
 import sys
-import urllib.error
 from urllib.parse import urljoin
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -75,7 +74,7 @@ def parse_table(page, base):
                 t = " ／ ".join(c for c in r if c)
                 if t:
                     out[f"{base} {t}"] = t
-                    HREFS[f"{base} {t}"] = [urljoin(base, html.unescape(u)) for u in re.findall(r'''href=["']([^"'#]+)["']''', src)]
+                    HREFS[f"{base} {t}"] = [u for u, _ in watch.links(src, base)]
     if not out:  # 変更が無くなったのか，ページの構造が変わったのかを人が確認する
         body = text_of(re.split(r"(?i)<h[12]", page.partition("運行内容の変更")[2])[0])  # 確認した後に内容が変われば，また知らせる
         out[f"{base} （運行内容の変更の表が 0 行 {hashlib.sha256(body.encode()).hexdigest()[:8]}）"] = "「運行内容の変更」の表の行を 1 件も読めない"
@@ -92,11 +91,13 @@ MAX_FILES = 5  # 1 件のお知らせで更新日を見る添付の数
 FILE = re.compile(r"\.pdf(\?|$)|/uploads/media/|/fs/", re.I)
 
 
-def body_value(key, fetch):
-    """お知らせの本文と添付（更新日時・大きさ）から計算した値．添付は HEAD だけで本体を取得しない"""
+def body_value(key, fetch, errors=None):
+    """お知らせの本文と添付（更新日時・大きさ）から計算した値「本文-添付」．添付は HEAD だけで本体を取得しない
+
+    添付だけを読めないときは，添付の値を ? にして errors に理由を加える（本文の変化は知らせられるようにする）"""
     url = key.split(" ", 1)[0]
     if key in HREFS:
-        parts, files = [], [u for u in HREFS[key] if FILE.search(u)]
+        text, files = "", [u for u in HREFS[key] if FILE.search(u)]
     else:
         _, _, body = fetch(url)
         page = watch.strip_comments(body.decode("utf-8", "replace"))
@@ -104,19 +105,33 @@ def body_value(key, fetch):
         if not m:
             raise ValueError("本文の場所が分からない（ページの構造の変更の可能性）")
         area = re.sub(r"(?s)<(script|style)\b.*?</\1>", "", m.group(0))
-        refs = sorted({urljoin(url, html.unescape(u)) for u in re.findall(r'''(?:href|src)=["']([^"'#]+)["']''', area)})
-        parts, files = [text_of(area), *refs], [u for u in refs if FILE.search(u)]
+        refs = sorted({u for u, _ in watch.links(area, url)})
+        text, files = "\n".join([text_of(area), *refs]), [u for u in refs if FILE.search(u)]
     # 同じサイトの添付だけを見る（北陸鉄道の本文に，403 を返す試験用サーバーへのリンクがあった．2026-12-29）
+    meta = []
     for u in [u for u in files if watch.host_of(u) == watch.host_of(url)][:MAX_FILES]:
         try:
             _, h, _ = fetch(u, method="HEAD")
-        except urllib.error.HTTPError as e:
-            if e.code not in (404, 410):
+        except Exception as e:  # noqa: BLE001
+            if getattr(e, "code", None) in (404, 410):
+                meta.append(f"{u} {e.code}")  # 添付が消えたことも変化として扱う
+                continue
+            if errors is None:
                 raise
-            parts.append(f"{u} {e.code}")  # 添付が消えたことも変化として扱う（本文の変化まで読めない扱いにしない）
-            continue
-        parts.append(f"{u} {h.get('Last-Modified') or h.get('ETag')} {h.get('Content-Length')}")
-    return hashlib.sha256("\n".join(parts).encode()).hexdigest()[:16]
+            errors.append(f"添付を読めない（{e}）{u}")
+            meta = None
+            break
+        meta.append(f"{u} {h.get('Last-Modified') or h.get('ETag')} {h.get('Content-Length')}")
+
+    def digest(t):
+        return hashlib.sha256(t.encode()).hexdigest()[:12]
+    return digest(text) + "-" + ("?" if meta is None else digest("\n".join(meta)))
+
+
+def differs(a, b):
+    """本文か添付が違うか（読めなかった添付は比較しない）"""
+    (ta, _, fa), (tb, _, fb) = a.partition("-"), b.partition("-")
+    return ta != tb or ("?" not in (fa, fb) and fa != fb)
 
 
 def recent(title, today):
@@ -139,18 +154,25 @@ def changed_bodies(items, ack, fetch, today=None):
         if not base or not SERVICE.search(t) or not recent(t, today):
             continue
         rec = seen.get(k)
-        # 変わったままの間は毎回読み，元に戻った・登録し直したことを拾う
-        if not rec or rec["value"] != base or (today - datetime.date.fromisoformat(rec["at"])).days >= BODY_DAYS:
+        try:
+            due = differs(rec["value"], base) or (today - datetime.date.fromisoformat(rec["at"])).days >= BODY_DAYS
+        except (TypeError, KeyError, ValueError, AttributeError):  # 記録が無い・壊れている
+            rec, due = None, True
+        if due:  # 変わったままの間は毎回読み，元に戻った・登録し直したことを拾う
+            bad = []
             try:
-                rec = {"value": body_value(k, fetch), "at": today.isoformat()}
+                rec = {"value": body_value(k, fetch, bad), "at": today.isoformat()}
+                if bad:  # 添付を読めなかったときは，次の実行で読み直す
+                    rec["at"] = (today - datetime.timedelta(days=BODY_DAYS)).isoformat()
+                errors += [f"{sid}: お知らせの{b}" for b in bad]
             except Exception as e:  # noqa: BLE001
                 errors.append(f"{sid}: お知らせの本文を読めない（{e}）{k.split(' ', 1)[0]}")
                 if rec:
                     keep[k] = rec
                 continue
         keep[k] = rec
-        if rec["value"] != base:
-            todo.append((sid, k, f"（確認した後に本文か添付が変わった {rec['value'][:6]}）{t}"))
+        if differs(rec["value"], base):
+            todo.append((sid, k, f"（確認した後に本文か添付が変わった {rec['value']}）{t}"))
     watch.save_state("notices_body.json", keep)
     return todo, errors
 
@@ -211,7 +233,7 @@ def main(argv):
     if args.cmd == "baseline":
         ack, n = load_ack(), 0
         for k, (sid, t) in listed().items():
-            if k in ack and "body" not in ack[k] and relevant(sid, t) and SERVICE.search(t):
+            if k in ack and "-" not in ack[k].get("body", "") and relevant(sid, t) and SERVICE.search(t):
                 ack[k]["body"] = body_value(k, watch.fetch)
                 n += 1
         save_ack(ack)

@@ -84,7 +84,7 @@ class Refusal(State):
         self.assertGreater(watch.load_state("host_backoff.json", {})["d.example"], (watch.datetime.now(watch.JST) + watch.timedelta(days=9)).isoformat())
 
     def test_redirect_to_refused_site_is_not_followed(self):
-        with self.opener(lambda u: http_error("https://B.example:443/x", 429)), self.assertRaises(watch.Refused):  # 転送先が拒否した
+        with self.opener(lambda u: http_error("https://B.example.:443/x", 429)), self.assertRaises(watch.Refused):  # 転送先が拒否した
             watch.fetch("https://a.example/a")
         self.assertEqual(list(watch.load_state("host_backoff.json", {})), ["b.example"])
         req = watch.urllib.request.Request("https://a.example/a")
@@ -96,6 +96,15 @@ class Refusal(State):
         with open(os.path.join(self.tmp.name, "host_backoff.json"), "w", encoding="utf-8") as f:
             f.write("{")
         self.assertEqual(watch.load_state("host_backoff.json", {}), {})
+        watch.save_state("notices_mailed.json", [])
+        self.assertEqual(watch.load_state("notices_mailed.json", {}), {})
+
+    def test_manual_run_shares_refusal_record(self):
+        with mock.patch.dict(os.environ), mock.patch.object(watch, "CRON_STATE", self.tmp.name):
+            del os.environ["WATCH_STATE_DIR"]
+            with self.opener(lambda u: http_error(u, 429)), self.assertRaises(watch.Refused):
+                watch.fetch("https://m.example/a")
+        self.assertIn("m.example", watch.load_state("host_backoff.json", {}))
 
     def test_both_host_names_of_nomi_city_stop(self):
         with self.opener(lambda u: http_error(u, 403)):
@@ -184,10 +193,44 @@ class NomiAuto(State):
         self.assertEqual(self.run_main("2027-01-12", sig=broken)[0], [])  # 期限の前は失敗として知らせる
         self.assertEqual(self.run_main("2027-02-05", sig=broken), ([True], "2027-02-05"))
 
+    def test_failed_full_check_after_success_is_repeated(self):
+        self.run_main("2027-01-05")
+        os.remove(crawl.cache_path("1221"))
+        self.run_main("2027-01-07", parse_error=True)  # キャッシュだけが新しくなって失敗した
+        self.page("1221")
+        self.assertEqual(self.run_main("2027-01-08"), ([True], "2027-01-08"))
+
+    def test_page_read_before_is_not_dead_link(self):
+        links = {"1242": '<a href="/docs/5000.html">停留所</a>', "5000": '<a href="/docs/1221.html">時刻表</a><a href="/docs/1224.html">時刻表</a>'}
+
+        def fetch(i):
+            if i in links:
+                return links[i], False
+            raise http_error(i, 404)
+        os.remove(crawl.cache_path("1221"))
+        with mock.patch.object(crawl, "fetch", fetch), mock.patch.object(crawl, "KNOWN", {"1221"}), mock.patch.object(crawl, "__file__", os.path.join(self.cache.name, "crawl.py")):
+            self.assertEqual([i for i, _ in crawl.main()], ["1221"])
+
+    def test_running_line_without_data_stops(self):
+        with self.assertRaises(SystemExit):
+            nomi_run.stop_if_line_vanished([(None, 0, "skipped", "nomi_renkei_kitamawari")], "2027-01-05")
+        nomi_run.stop_if_line_vanished([("x", 1, "unchanged", "nomi_renkei_kitamawari"), (None, 0, "skipped", "nomi_none")], "2027-01-05")
+
     def test_auto_needs_state_dir(self):
         with mock.patch.dict(os.environ), self.assertRaises(SystemExit):
             del os.environ["WATCH_STATE_DIR"]
             nomi_run.step_auto("2027-01-05")
+
+
+class Coverage(unittest.TestCase):
+    def test_special_timetable_covers_the_day(self):
+        with tempfile.TemporaryDirectory() as d:
+            m = os.path.join(d, "manifest.json")
+            with open(m, "w", encoding="utf-8") as f:
+                f.write('{"regular": {"s": [{"valid_from": "2026-12-01", "valid_until": "2026-12-28"}, {"valid_from": "2027-01-04", "valid_until": null}]},'
+                        ' "special": {"s": [{"file": "x.json", "apply_periods": [{"from": "2026-12-29", "until": "2026-12-31"}]}]}}')
+            with mock.patch.object(watch, "MANIFEST_PATH", m):
+                self.assertEqual([watch.coverage_warnings(watch.date.fromisoformat(x), 21)[0][1] for x in ("2026-12-29", "2027-01-02")], ["ok", "expired"])
 
 
 class NoticesOnly(State):

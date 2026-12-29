@@ -8,6 +8,7 @@ import os
 import sys
 import tempfile
 import unittest
+import urllib.error
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -105,20 +106,21 @@ class Bodies(unittest.TestCase):
 
     def test_text_change_is_reported_even_if_attachment_is_gone(self):
         base, orig = notices.body_value(self.KEY, self.fetch), self.fetch
-
-        def fetch(url, method="GET"):
-            if method == "HEAD":
-                raise notices.urllib.error.HTTPError(url, 404, "x", None, None)
-            return orig(url, method)
-        with mock.patch.object(self, "fetch", fetch):
-            self.assertEqual([len(x) for x in self.check("2026-12-29", base)], [1, 0])
+        for code, text, want in ((404, "1/1 は運休", [1, 0]), (500, "1/1 は運休", [0, 1]), (500, "1/2 も運休", [1, 1])):
+            def fetch(url, method="GET"):
+                if method == "HEAD":
+                    raise urllib.error.HTTPError(url, code, "x", None, None)
+                return orig(url, method)
+            self.text = text
+            with mock.patch.object(self, "fetch", fetch):
+                self.assertEqual([len(x) for x in self.check("2026-12-29", base)], want)
 
     def test_wrong_date_in_heading_does_not_stop(self):
         with mock.patch.object(self, "TITLE", "2026.02.30 運行関連 運休について"):
             self.assertEqual(len(self.check("2026-12-29", "x")[0]), 1)
 
     def test_attachment_link_forms(self):
-        for link in ("href='/a.pdf'", 'href="/a.pdf?v=3"'):
+        for link in ("href='/a.pdf'", 'href="/a.pdf?v=3"', 'href="/driver\'s.pdf"', 'href="/a.pdf#page=2"', 'href="https://[bad/x.pdf"></a><a href=/b.pdf'):
             self.calls = []
             notices.body_value(self.KEY, lambda url, method="GET": (self.calls.append(method), (200, {}, f"<main><a {link}>x</a></main>".encode()))[1])
             self.assertEqual(self.calls, ["GET", "HEAD"])

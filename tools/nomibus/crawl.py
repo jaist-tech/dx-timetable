@@ -36,6 +36,7 @@ CACHE_DIR = os.path.join(os.path.dirname(__file__), "cache")
 REFRESH = False
 # True のとき取得しない（キャッシュに無いページはリンク切れとして扱う．run.py --auto で公式の PDF に変化が無いとき）
 OFFLINE = False
+KNOWN = set()  # 前回の全ページの確認で読めたページの ID．404 になっても，公式のリンク切れとして外さない
 SEEN = set()  # 今回の実行で読めたページの ID
 _robots = []
 
@@ -95,6 +96,7 @@ def fetch(doc_id):
     watch.check_refused(url)
     if not robots_allowed(url):
         raise PermissionError("robots.txt で禁止")
+    watch.check_refused(url)
     headers = {"User-Agent": UA, "Accept-Encoding": "gzip, deflate"}
     if prev.get("etag"):
         headers["If-None-Match"] = prev["etag"]
@@ -200,7 +202,7 @@ def main():
         except watch.Refused:
             raise
         except urllib.error.HTTPError as e:
-            if e.code == 404 and not os.path.exists(cache_path(tid)):
+            if e.code == 404 and not os.path.exists(cache_path(tid)) and tid not in KNOWN:
                 # 一度も取得できていないページの 404 は公式側のリンク切れ。中断せず記録だけ残す
                 print(f"  DEAD {tid} ({tt}): HTTP 404（公式サイトのリンク切れ。取得対象から外す）")
                 dead_links.append((tid, tt))

@@ -140,7 +140,7 @@ def same_branch(d, base, fp):
 def mail_key(fp, w_out, a_out, gate, flags):
     """メールを送るかの判定に使う内容のハッシュ
 
-    含めるもの: public/data の変更の内容，反映の要手動・失敗の行，期限切れ・期限間近の区間と状態，検査の結果，異常の種類．
+    含めるもの: public/data の変更の内容，公式の PDF の新規・更新・消失・異常，反映の要手動・失敗の行，期限切れ・期限間近の区間と状態，検査の結果，異常の種類．
     含めないもの: 見出しの日付，期限までの残り日数，公式ページ上の表記（ページの更新で変わる）．
     """
     items = [fp, gate, *flags]
@@ -150,6 +150,9 @@ def mail_key(fp, w_out, a_out, gate, flags):
         m = re.match(r"^\| (\S+) \| ([⚠✖] \S+) \|", l)
         if m:
             items.append(f"{m.group(1)} {m.group(2)}")
+        c = [x.strip() for x in l.strip("|").split("|")]
+        if len(c) >= 4 and c[0] in ("new", "changed", "removed", "broken"):
+            items.append(" ".join(c[:4]))  # ページ上の表記（5 列目）は含めない
     return hashlib.sha256("\n".join(items).encode()).hexdigest()
 
 
@@ -200,7 +203,10 @@ def notice_lines(text):
 
 
 def notice_text(nt):
-    return nt.stdout if nt.returncode in (0, 10) else f"要手動: notices.py が異常終了（終了コード {nt.returncode}）\n{nt.stderr[-800:]}"
+    if nt.returncode in (0, 10):
+        return nt.stdout
+    cause = (nt.stderr.strip().splitlines() or [""])[-1][:200]
+    return f"要手動: notices.py が異常終了（終了コード {nt.returncode}）{cause}\n{nt.stderr[-800:]}"
 
 
 def mailed_this_week(state, text):
@@ -283,6 +289,9 @@ def run(args):
     # のみバス: 公式の時刻表の PDF が変わったときと 28 日ごとだけ全ページを確認する（キャッシュはクローンの cache/ に残る）
     n = sh([sys.executable, "run.py", "--auto"], cwd=os.path.join(d, "tools", "nomibus"), check=False)
     nomi_report = f"## のみバス\n" + (n.stdout[-1500:] if n.returncode == 0 else f"要手動: 取得・読み取りに失敗（終了コード {n.returncode}）\n{(n.stdout + n.stderr)[-1500:]}")
+    if n.returncode != 0:  # 途中まで書いたのみバスの時刻表を反映しない
+        for c in (["checkout", "-q", "--"], ["clean", "-qfd", "--"]):
+            sh(["git", *c, "public/data/regular/nomi_*"], cwd=d, check=False)
     # 検査: 取得→読み取り→JSON の結果（変更・追加されたファイルと manifest）を検査し，落ちたら commit しない
     v = sh([sys.executable, "tools/watch/validate.py", "--changed"], cwd=d, check=False)
     gate = ""
@@ -290,6 +299,9 @@ def run(args):
         sh(["git", "checkout", "-q", "--", "public/data"], cwd=d, check=False)
         sh(["git", "clean", "-qfd", "public/data"], cwd=d, check=False)
         gate = f"## 検査に落ちたため反映していません（要手動）\n{v.stdout}"
+        if any(l.startswith("✖") and "nomi_" in l for l in v.stdout.splitlines()):  # 公式の誤記が直ったことを拾うため，次回も全ページを確認する
+            import watch
+            watch.save_state("nomibus.json", {**watch.load_state("nomibus.json", {}), "full_at": None})
     missing = [x for x in v.stdout.splitlines() if "特別ダイヤが未登録" in x]  # validate.year_end_warnings．エラーではないため反映は止めず，メールで知らせる
     if missing:
         gate += "\n## 年末年始の特別ダイヤが未登録（要手動）\n" + "\n".join(missing) + "\n"

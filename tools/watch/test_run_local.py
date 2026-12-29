@@ -101,6 +101,7 @@ class MailKey(unittest.TestCase):
         self.assertNotEqual(base, self.key(status="✖ 期限切れ", note="今日を覆うデータなし"))
         self.assertNotEqual(base, self.key(apply=APPLY + "| b.pdf | limo_komatsu | 失敗: 解析できない |\n"))
         self.assertNotEqual(base, self.key(fp="g"))
+        self.assertNotEqual(run_local.mail_key("f", "| removed | jaist_access | a.pdf | - | ページから消失 |", "", "", []), run_local.mail_key("f", "", "", "", []))
 
     def test_detects_changed_note(self):
         note = "\n## 元資料の注記（確認する）\n- limo_komatsu: 注記: "
