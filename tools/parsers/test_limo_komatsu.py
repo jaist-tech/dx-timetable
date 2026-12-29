@@ -43,6 +43,26 @@ class FromAirportTest(unittest.TestCase):
         ]
         self.assertEqual(self.times(rows), [["12:40", "12:52"]])
 
+    def test_joint_rows_make_one_bus_after_both_arrivals(self):
+        """「※」と下の結合セルの行は 1 台（遅い方の到着 12:30 の 15 分後）．以前は 12:40 と 12:45 の 2 便にしていた"""
+        rows = [
+            ["福岡", "ANA1234", "", "12:25", "※", ""],
+            ["※②沖縄", "JTA036", "", "12:30", None, ""],
+            ["札幌", "ANA1174", "", "13:35", "〇", "14:05"],
+        ]
+        self.assertEqual(self.times(rows), [["12:45", "12:57"], ["13:50", "14:02"], ["14:05", "14:17"]])
+
+    def test_unknown_bus_info_stops(self):
+        """分類表に無い文字は便を作らずに止める（既定は拒否）"""
+        rows = [["東京", "JAL999", "", "9:00", "12/28のみ運行", ""]]
+        with self.assertRaises(ValueError):
+            self.times(rows)
+
+    def test_merged_cell_without_joint_stops(self):
+        rows = [["東京", "JAL999", "", "9:00", None, ""]]
+        with self.assertRaises(ValueError):
+            self.times(rows)
+
     def test_normal_rows_are_kept(self):
         rows = [
             ["東京", "JAL185", "", "10:25", "〇", ""],
