@@ -258,6 +258,31 @@ async def check_suspended_day(br, pw, base):
     return out
 
 
+async def check_stop_notice(br, pw, base):
+    """停留所の移設の案内（data/stop_notices.json）は，期間の中の経路の詳細と時刻表に出て，期間の後には出ない"""
+    out, want = [], '「地域共生交流館前」で乗り降り'
+    for when, show in ((datetime.datetime(2027, 1, 5, 8, 0, tzinfo=JST), True), (datetime.datetime(2027, 3, 1, 8, 0, tzinfo=JST), False)):
+        c, p = await page(br, pw, clock=False)
+        await p.clock.install(time=when)
+        await p.goto(base + 'route.html?from=' + urllib.parse.quote('先端大学') + '&to=' + urllib.parse.quote('地域共生交流館') + f'&date={when:%Y-%m-%d}')
+        await p.wait_for_selector('.rt-j', timeout=20000)
+        await p.click('.rt-j a >> nth=0') if await p.locator('.rt-j a').count() else await p.click('.rt-j >> nth=0')
+        await p.wait_for_selector('.rd-tl', timeout=20000)
+        await p.wait_for_timeout(500)
+        got = (await p.inner_text('.rd-tl')).count(want)
+        if got != (1 if show else 0):
+            out.append(f'{when:%m/%d} 経路の詳細: 案内が {got} 件')
+        await p.goto(base + 'timetable.html')
+        await p.select_option('#jsonSelect', 'nomi_renkei_nichu')
+        await p.wait_for_selector('.route-header', timeout=20000)
+        await p.wait_for_timeout(300)
+        got = (await p.inner_text('#content')).count(want)
+        if got != (2 if show else 0):
+            out.append(f'{when:%m/%d} 時刻表: 案内が {got} 件')
+        await c.close()
+    return out
+
+
 async def check_swap(br, pw, base):
     c, p = await page(br, pw)
     await p.goto(base + 'route.html?from=JAIST&to=' + urllib.parse.quote('金沢駅'))
@@ -916,7 +941,7 @@ async def main():
     srv = align.serve(a.pub)
     base = f'http://127.0.0.1:{srv.server_address[1]}/'
     handoffs = [make_handoff(c, i, ci) for ci, c in enumerate(CASES) for i in (0, 2, 4)]
-    checks = [check_here_lang, check_url_and_back, check_fare_theme, check_loading_lang, check_midnight, check_suspended_day, check_swap, check_here_wait, check_meta,
+    checks = [check_here_lang, check_url_and_back, check_fare_theme, check_loading_lang, check_midnight, check_suspended_day, check_stop_notice, check_swap, check_here_wait, check_meta,
               check_shift_and_map, check_now_marker, check_map_motion, check_walk_wait, check_two_times, check_walk_graph,
               check_overlay_back, check_list_lang_and_reasons, check_detail_errors, check_about_pages]
     want = [w for w in a.only.split(',') if w]

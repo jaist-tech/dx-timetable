@@ -33,6 +33,13 @@
     }
     return netReady;
   }
+  // 停留所の移設などの案内．読めなくても経路は出す（読めた後に描き直す）
+  let notices = [];
+  fetch('data/stop_notices.json').then(r => (r.ok ? r.json() : null)).then(d => {
+    if (!d) return;
+    notices = d.notices;
+    if (journey && journey.legs.some(l => RouteCommon.stopNotices(notices, journey.legs, l.from, state.date).length || RouteCommon.stopNotices(notices, journey.legs, l.to, state.date).length)) render();
+  }).catch(() => {});
   let endLabel = { from: null, to: null };
   let stopKinds = new Map();   // 停留所名 → 種類（bus・train）の集合．徒歩で始まる・終わる停留所の記号に使う
   const placeName = n => RouteCommon.placeName(n, endLabel);
@@ -126,6 +133,7 @@
         // 待ちの行は乗換が 3 分以下のときの「乗り遅れに注意」だけ．便を選ぶ操作は出る時刻のボタンにある
         + n.subs.map(x => x.type === 'wait' ? (x.tight ? `<div class="rd-node-sub rd-sub-wait">${subHtml(x)}</div>` : '')
           : x.type === 'alt' ? '' : `<div class="rd-node-sub rd-sub-${x.type}">${subHtml(x)}</div>`).join('')
+        + RouteCommon.stopNotices(notices, j.legs, n.name, state.date).map(x => `<div class="rd-node-sub rd-sub-notice"><span class="rt-warn">${esc(currentLang === 'ja' ? x.ja : x.en)}</span></div>`).join('')
         + midBtn + '</div>';   // 途中の停留所のボタンは点の中に置き，上下の位置は placeMid が決める
       if (n.mid) {
         // 途中の停留所の一覧（閉じている間は高さを取らない）

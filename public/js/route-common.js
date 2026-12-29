@@ -363,6 +363,12 @@
     return nodes;
   }
 
+  // 停留所の移設などの案内（data/stop_notices.json）のうち，乗り降りする停留所・路線・日付に当たるもの．途中を通るだけの停留所には出さない
+  function stopNotices(notices, legs, stop, date) {
+    const ids = legs.filter(l => l.type === 'trip' && (l.from === stop || l.to === stop)).map(l => l.routeId);
+    return (notices || []).filter(n => n.stop === stop && n.from <= date && date <= n.until && n.routes.some(r => ids.includes(r)));
+  }
+
   // 時刻の並びの今の位置の印の上下の位置（route-detail.js．2026-12-09 のユーザーの指示）．
   // pts は画面の上から順の [時刻（分）, 位置]（停留所の点の着・発と，開いた途中の停留所）．間は時刻に比例して置き，同じ位置の着と発の間（待ち）は点に止まる．
   // 今日の経路でない（now が null）・最初の時刻より前・最後の時刻より後は null（印を出さない）
@@ -438,7 +444,7 @@
     const first = f[0], last = f[f.length - 1], a = document.activeElement;
     if (!box.contains(a) || (e.shiftKey ? a === first : a === last)) { e.preventDefault(); (e.shiftKey ? last : first).focus(); }
   }
-  const api = { trapTab, DEFAULTS, NEAR_MIN, FAR_MAX_MIN, WALK_MAX_METERS, PAGE_SIZE, toParams, fromParams, makeQuery, plan, sigOf, findJourney, paginate, timelineNodes,
+  const api = { trapTab, DEFAULTS, NEAR_MIN, FAR_MAX_MIN, WALK_MAX_METERS, PAGE_SIZE, toParams, fromParams, makeQuery, plan, sigOf, findJourney, paginate, timelineNodes, stopNotices,
     esc, dur, placeName, dateLabel, metaHtml, progressY, legRouteName, handoffPut, handoffTake, listParams };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.RouteCommon = api;

@@ -1,0 +1,18 @@
+{
+ "_about": "停留所の移設などの案内。経路の詳細と時刻表の画面が、対象の停留所・路線と期間（両端を含む）に当たるときだけ文を出す。until は公式の予定日で、近づくと tools/watch/validate.py が延長の有無の確認を求める。",
+ "notices": [
+  {
+   "stop": "地域共生交流館",
+   "routes": [
+    "nomi_nichu_to_jaist",
+    "nomi_nichu_from_jaist",
+    "nomi_terai"
+   ],
+   "from": "2025-09-01",
+   "until": "2027-02-28",
+   "ja": "工事のため、のみバスは「地域共生交流館」に停まりません。近くの「地域共生交流館前」で乗り降りしてください（2027/2/28 までの予定）。",
+   "en": "Due to construction, Nomi Bus does not stop at 地域共生交流館. Use the nearby stop 地域共生交流館前 instead (planned until Feb 28, 2027).",
+   "source": "https://www.city.nomi.lg.jp/docs/4032.html"
+  }
+ ]
+}
