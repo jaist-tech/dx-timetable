@@ -305,6 +305,9 @@ def run(args):
     missing = [x for x in v.stdout.splitlines() if "特別ダイヤが未登録" in x]  # validate.year_end_warnings．エラーではないため反映は止めず，メールで知らせる
     if missing:
         gate += "\n## 年末年始の特別ダイヤが未登録（要手動）\n" + "\n".join(missing) + "\n"
+    pdf_note = [x for x in n.stdout.splitlines() if x.startswith("要手動")] if n.returncode == 0 else []
+    if pdf_note:
+        gate += "\n## のみバスの PDF の更新（要手動）\n" + "\n".join(pdf_note) + "\n"
     expiring = [x for x in v.stdout.splitlines() if "停留所の案内" in x]
     if expiring:
         gate += "\n## 停留所の案内（要手動）\n" + "\n".join(expiring) + "\n"

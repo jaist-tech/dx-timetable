@@ -92,9 +92,9 @@ FILE = re.compile(r"\.pdf(\?|$)|/uploads/media/|/fs/", re.I)
 
 
 def body_value(key, fetch, errors=None):
-    """お知らせの本文と添付（更新日時・大きさ）から計算した値「本文-添付」．添付は HEAD だけで本体を取得しない
+    """お知らせの本文と添付（更新日時・大きさ）から計算した値「本文-添付1.添付2…」．添付は HEAD だけで本体を取得しない
 
-    添付だけを読めないときは，添付の値を ? にして errors に理由を加える（本文の変化は知らせられるようにする）"""
+    読めない添付は値を ? にして errors に理由を加える（本文とほかの添付の変化は知らせられるようにする）"""
     url = key.split(" ", 1)[0]
     if key in HREFS:
         text, files = "", [u for u in HREFS[key] if FILE.search(u)]
@@ -119,19 +119,20 @@ def body_value(key, fetch, errors=None):
             if errors is None:
                 raise
             errors.append(f"添付を読めない（{e}）{u}")
-            meta = None
-            break
+            meta.append("?")
+            continue
         meta.append(f"{u} {h.get('Last-Modified') or h.get('ETag')} {h.get('Content-Length')}")
 
     def digest(t):
         return hashlib.sha256(t.encode()).hexdigest()[:12]
-    return digest(text) + "-" + ("?" if meta is None else digest("\n".join(meta)))
+    return digest(text) + "-" + (".".join(x if x == "?" else digest(x) for x in meta) or digest(""))
 
 
 def differs(a, b):
     """本文か添付が違うか（読めなかった添付は比較しない）"""
     (ta, _, fa), (tb, _, fb) = a.partition("-"), b.partition("-")
-    return ta != tb or ("?" not in (fa, fb) and fa != fb)
+    la, lb = fa.split("."), fb.split(".")
+    return ta != tb or len(la) != len(lb) or any(x != y and "?" not in (x, y) for x, y in zip(la, lb))
 
 
 def recent(title, today):

@@ -200,6 +200,18 @@ class NomiAuto(State):
         self.page("1221")
         self.assertEqual(self.run_main("2027-01-08"), ([True], "2027-01-08"))
 
+    def test_pdf_change_is_followed_for_two_weeks(self):
+        self.run_main("2027-01-05")
+        new = lambda: {"u": ["Tue", "2"]}  # noqa: E731
+        self.assertEqual(self.run_main("2027-01-07", sig=new)[0], [True])
+        self.assertEqual(self.run_main("2027-01-14", sig=new)[0], [True])  # ページの更新が遅れても拾う
+        done = watch.load_state("nomibus.json", {})
+        self.assertEqual(done["follow"], "2027-01-21")
+        self.assertIn("要手動", nomi_run.pdf_notice(done, [("x", 1, "unchanged", "s")]))
+        self.assertIsNone(nomi_run.pdf_notice(done, [("x", 1, "new_version", "s")]))
+        self.assertEqual(self.run_main("2027-01-22", sig=new)[0], [False])
+        self.assertIsNone(nomi_run.pdf_notice(None, []))
+
     def test_page_read_before_is_not_dead_link(self):
         links = {"1242": '<a href="/docs/5000.html">停留所</a>', "5000": '<a href="/docs/1221.html">時刻表</a><a href="/docs/1224.html">時刻表</a>'}
 
@@ -220,6 +232,16 @@ class NomiAuto(State):
         with mock.patch.dict(os.environ), self.assertRaises(SystemExit):
             del os.environ["WATCH_STATE_DIR"]
             nomi_run.step_auto("2027-01-05")
+
+
+class NewPdfFailure(unittest.TestCase):
+    def test_failure_of_new_pdf_is_reported(self):
+        def fetch(url, prev=None, **k):
+            if url.endswith(".pdf"):
+                raise watch.Refused("403")
+            return 200, {}, b'<a href="/x/new.pdf">x</a>'
+        with mock.patch.object(watch, "fetch", fetch), mock.patch.object(watch, "SOURCES", [("s", "https://a.example/", r"/x/[a-z]+\.pdf", ["seg"])]):
+            self.assertEqual(len(watch.scan_sources({})[1]), 1)
 
 
 class Coverage(unittest.TestCase):

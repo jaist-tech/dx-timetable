@@ -68,7 +68,7 @@ class Refused(Exception):
 def state_path(name):
     """定期実行の記録（リポジトリの外．run_local.py が WATCH_STATE_DIR を渡す）．手で実行したときは None"""
     d = os.environ.get("WATCH_STATE_DIR")
-    if not d and name == BACKOFF and os.path.isdir(CRON_STATE):  # 拒否の記録だけは，手で実行したときも定期実行と共用する
+    if not d and name == BACKOFF and os.path.isdir(os.path.dirname(CRON_STATE)):  # 拒否の記録だけは，手で実行したときも定期実行と共用する
         d = CRON_STATE
     if not d:
         return None
@@ -300,8 +300,8 @@ def scan_sources(old):
                 rec["sha256"] = hashlib.sha256(body).hexdigest()
             except Exception as e:  # noqa: BLE001
                 rec["error"] = str(e)
+                errors.append(f"{sid}: {os.path.basename(url)} 取得失敗 {e}")  # 新しい資料の取得の失敗も知らせる
                 if url in old:  # 取得エラーは state に保存せず前回の記録を残す
-                    errors.append(f"{sid}: {os.path.basename(url)} 取得失敗 {e}")
                     found[url] = old[url]
                     continue
             found[url] = rec

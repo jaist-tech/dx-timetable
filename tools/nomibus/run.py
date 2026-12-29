@@ -59,6 +59,7 @@ def step_fetch(force: bool, refresh: bool = False):
 
 
 FULL_DAYS = 28  # 公式の PDF に変化が無くても，この日数ごとに全ページを確認する（PDF に出ない HTML だけの修正を拾う）
+FOLLOW_DAYS = 14  # PDF が変わってからこの日数は，実行のたびに全ページを確認する（ページの更新が PDF より遅れることがあるため）
 GUIDE_URL = "https://www.city.nomi.lg.jp/docs/1760.html"  # 時刻表の PDF を掲載しているページ
 
 
@@ -87,6 +88,8 @@ def need_full(state, sig, today, cached):
         return "前回読めたページのキャッシュが欠けている"
     if state.get("sig") != sig:
         return "公式の時刻表の PDF が変わった"
+    if today <= (state.get("follow") or ""):
+        return f"公式の時刻表の PDF が変わってから {FOLLOW_DAYS} 日以内（{state['follow']} まで）"
     if (date.fromisoformat(today) - date.fromisoformat(state["full_at"])).days >= FULL_DAYS:
         return f"前回の全ページの確認（{state['full_at']}）から {FULL_DAYS} 日たった"
     return None
@@ -133,7 +136,17 @@ def step_auto(today):
     crawl.KNOWN = set(state.get("pages", []))
     crawl.SEEN.clear()
     step_fetch(False, refresh=True)
-    return {"full_at": today, "sig": sig, "pages": sorted(crawl.SEEN)}
+    follow = state.get("follow") if today <= (state.get("follow") or "") else None
+    if state.get("sig") and state["sig"] != sig:
+        follow = (datetime.strptime(today, "%Y-%m-%d") + timedelta(days=FOLLOW_DAYS)).strftime("%Y-%m-%d")
+    return {"full_at": today, "sig": sig, "pages": sorted(crawl.SEEN), "follow": follow}
+
+
+def pdf_notice(done, results):
+    """PDF が変わったのに，ページの時刻に差が無いときの知らせ（follow の間．文は同じ内容の再送を避けるため変えない）"""
+    if not done or not done.get("follow") or any(status in ("written", "new_version") for _, _, status, _ in results):
+        return None
+    return f"要手動: のみバスの公式の時刻表の PDF が更新されたが，各ページの時刻に変化が無い．PDF を確認する（{done['follow']} までは実行のたびに全ページを確認する）{GUIDE_URL}"
 
 
 def step_parse():
@@ -306,6 +319,9 @@ def main():
     if args.auto:
         stop_if_line_vanished(results, today_str)
     update_manifest(results, today_str, args.dry_run)
+    note = pdf_notice(done, results)
+    if note:
+        print(note)
     if done:  # 読み取り・変換に失敗したときは，次回も全ページを確認する
         import watch
         watch.save_state("nomibus.json", done)

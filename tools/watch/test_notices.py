@@ -115,6 +115,10 @@ class Bodies(unittest.TestCase):
             with mock.patch.object(self, "fetch", fetch):
                 self.assertEqual([len(x) for x in self.check("2026-12-29", base)], want)
 
+    def test_one_unreadable_attachment_does_not_hide_the_other(self):
+        a, b, c = "t-1.2", "t-9.?", "t-1.?"
+        self.assertEqual([notices.differs(b, a), notices.differs(c, a), notices.differs("t-1", a), notices.differs("u-1.2", a)], [True, False, True, True])
+
     def test_wrong_date_in_heading_does_not_stop(self):
         with mock.patch.object(self, "TITLE", "2026.02.30 運行関連 運休について"):
             self.assertEqual(len(self.check("2026-12-29", "x")[0]), 1)
