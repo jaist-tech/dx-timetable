@@ -33,6 +33,22 @@
     }
     return netReady;
   }
+  // 停留所の移設などの案内．読めなくても経路は出す．表示の後に読めたときは案内の行だけを足す（描き直すと，開いた地図や一覧が閉じるため）
+  let notices = [];
+  const noticeHtml = name => RouteCommon.stopNotices(notices, journey.legs, name, state.date)
+    .map(x => `<div class="rd-node-sub rd-sub-notice"><span class="rt-warn">${esc(currentLang === 'ja' ? x.ja : x.en)}</span></div>`).join('');
+  fetch('data/stop_notices.json').then(r => (r.ok ? r.json() : null)).then(d => {
+    if (!d) return;
+    notices = d.notices;
+    let added = false;
+    document.querySelectorAll('#rd-body .rd-node').forEach(el => {
+      const h = noticeHtml(el.dataset.stop), btn = el.querySelector('.rd-mid-btn');
+      if (!h || el.querySelector('.rd-sub-notice')) return;
+      if (btn) btn.insertAdjacentHTML('beforebegin', h); else el.insertAdjacentHTML('beforeend', h);
+      added = true;
+    });
+    if (added) { placeMid(); placeNow(false); }
+  }).catch(() => {});
   let endLabel = { from: null, to: null };
   let stopKinds = new Map();   // 停留所名 → 種類（bus・train）の集合．徒歩で始まる・終わる停留所の記号に使う
   const placeName = n => RouteCommon.placeName(n, endLabel);
@@ -118,7 +134,7 @@
         ? `<button type="button" class="${cls} rd-time-btn" data-leg="${alt.leg}" aria-haspopup="dialog" aria-label="${esc(t('route.altTime', { time: f(m) }))}" title="${esc(t('route.altTime', { time: f(m) }))}">${f(m)}</button>`
         : `<span class="${cls}" aria-label="${esc(f(m) + ' ' + t(lab))}">${f(m)}</span>`;
       // data-t・data-dep は今の位置の印に使う着・発の時刻（分）
-      h += `<div class="rd-node${two ? ' rd-2t' : ''}" data-t="${n.time}"${n.dep !== null ? ` data-dep="${n.dep}"` : ''}><span class="rd-dot"></span>`
+      h += `<div class="rd-node${two ? ' rd-2t' : ''}" data-stop="${esc(n.name)}" data-t="${n.time}"${n.dep !== null ? ` data-dep="${n.dep}"` : ''}><span class="rd-dot"></span>`
         + `<div class="rd-node-head"><span class="rd-node-name">${StopIcons.html(n.kinds)}<span class="rd-node-text">${esc(placeName(n.name))}</span></span>`
         // 発・着は画面に出さない（2026-12-08 のユーザーの指示）．読み上げには付ける．徒歩で着いて待つ点は出る時刻だけを出す（depOnly）
         + (n.depOnly ? time('rd-node-time', n.dep, 'trip.dep', !!alt) : time('rd-node-time', n.time, n.lab, alt && !altOnDep))
@@ -126,6 +142,7 @@
         // 待ちの行は乗換が 3 分以下のときの「乗り遅れに注意」だけ．便を選ぶ操作は出る時刻のボタンにある
         + n.subs.map(x => x.type === 'wait' ? (x.tight ? `<div class="rd-node-sub rd-sub-wait">${subHtml(x)}</div>` : '')
           : x.type === 'alt' ? '' : `<div class="rd-node-sub rd-sub-${x.type}">${subHtml(x)}</div>`).join('')
+        + noticeHtml(n.name)
         + midBtn + '</div>';   // 途中の停留所のボタンは点の中に置き，上下の位置は placeMid が決める
       if (n.mid) {
         // 途中の停留所の一覧（閉じている間は高さを取らない）

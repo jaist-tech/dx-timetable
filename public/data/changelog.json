@@ -3,6 +3,12 @@
  "entries": [
   {
    "date": "2026-12-29",
+   "kind": "app",
+   "ja": "工事などで停まらない停留所の案内を、経路の詳細と時刻表に表示するようにしました（のみバスの地域共生交流館、2027/2/28 までの予定）。",
+   "en": "The route details and timetable now show notices for stops that are temporarily not served (Nomi Bus 地域共生交流館, planned until Feb 28, 2027)."
+  },
+  {
+   "date": "2026-12-29",
    "kind": "timetable",
    "bugfix": true,
    "ja": "IRいしかわ鉄道の時刻表から、金沢だけに時刻が表示され、乗り降りの区間が無かった列（特急など）を除きました。経路検索の結果は変わりません。",

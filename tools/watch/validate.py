@@ -131,7 +131,40 @@ def check_manifest(manifest, data_dir=DATA):
                     errs.append(f"{seg}: 期間が重なる {a['file']} と {b['file']}")
                 elif date.fromisoformat(au) + timedelta(days=1) < date.fromisoformat(b["valid_from"]):
                     warns.append(f"{seg}: {au} から {b['valid_from']} の間に切れ目")
-    return errs, warns + year_end_warnings(manifest, date.today())
+    nerr, nwarn = check_stop_notices(manifest, date.today(), data_dir)
+    return errs + nerr, warns + year_end_warnings(manifest, date.today()) + nwarn
+
+
+def check_stop_notices(manifest, today, data_dir=DATA, notices=None):
+    """停留所の移設などの案内（stop_notices.json）の検査．戻り値は（エラー，警告）．
+    until は公式の予定日のため，21 日前から過ぎた後まで，延長の有無の確認を求める（終わったら項目を消す）"""
+    if notices is None:
+        path = os.path.join(data_dir, "stop_notices.json")
+        if not os.path.exists(path):
+            return [], []
+        with open(path, encoding="utf-8") as f:
+            notices = json.load(f)["notices"]
+    stops = {}
+    for entries in (manifest.get("regular") or {}).values():
+        for e in entries:
+            p = os.path.join(data_dir, "regular", e["file"])
+            if e["valid_until"] is None or e["valid_until"] >= today.isoformat():
+                if os.path.exists(p):
+                    with open(p, encoding="utf-8") as f:
+                        for r in json.load(f)["routes"]:
+                            stops.setdefault(r["id"], set()).update(r["stops"])
+    errs, warns = [], []
+    for n in notices:
+        lack = [k for k in ("stop", "routes", "from", "until", "ja", "en", "source") if not n.get(k)]
+        if lack or date.fromisoformat(n["from"]) > date.fromisoformat(n["until"]):
+            errs.append(f"stop_notices {n.get('stop')}: 項目が足りないか期間が逆（{lack}）")
+            continue
+        miss = [r for r in n["routes"] if n["stop"] not in stops.get(r, set())]
+        if miss and n["until"] >= today.isoformat():  # 改定で停留所が無くなったときに，時刻表の反映まで止めない
+            warns.append(f"停留所の案内: {n['stop']} が路線の停留所の並びに無い {miss}．stop_notices.json を直す")
+        if date.fromisoformat(n["until"]) - today <= timedelta(days=21):
+            warns.append(f"停留所の案内の期限: {n['stop']} は {n['until']} まで．延長の有無を確認し，stop_notices.json を直すか消す（{n['source']}）")
+    return errs, warns
 
 
 # 年末年始に通常と違うダイヤになる区間（のみバスは毎年 1/1〜1/3 運休，鉄道とシャトルは毎年のお知らせで決まる）

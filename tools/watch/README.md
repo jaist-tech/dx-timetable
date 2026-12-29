@@ -144,3 +144,5 @@ python3 tools/watch/notices.py ack "キー" --note "反映の要否と理由"   
 ```
 
 12 月から 1/3 までは，年末年始の特別ダイヤが未登録の区間もメールで知らせる（`validate.py` の `year_end_warnings`）．
+
+停留所の移設などの案内は `public/data/stop_notices.json` に登録する．期限の 21 日前から，延長の有無の確認をメールで求める（`validate.py` の `check_stop_notices`）．

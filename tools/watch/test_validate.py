@@ -117,5 +117,23 @@ class YearEnd(unittest.TestCase):
         self.assertEqual([x.split(":")[0] for x in w], ["nomi_a"])
 
 
+class StopNotices(unittest.TestCase):
+    N = {"stop": "地域共生交流館", "routes": ["nomi_terai"], "from": "2025-09-01", "until": "2027-02-28", "ja": "x", "en": "x", "source": "x"}
+
+    def check(self, day, **kw):
+        from datetime import date
+        with open(os.path.join(validate.DATA, "manifest.json"), encoding="utf-8") as f:
+            return validate.check_stop_notices(json.load(f), date.fromisoformat(day), notices=[{**self.N, **kw}])
+
+    def test_deadline_is_reported_from_21_days_before(self):
+        self.assertEqual(self.check("2027-01-05"), ([], []))
+        self.assertEqual([len(x) for x in self.check("2027-02-07")], [0, 1])
+        self.assertEqual([len(x) for x in self.check("2027-03-05")], [0, 1])
+
+    def test_unknown_stop_is_warning_and_missing_item_is_error(self):
+        self.assertEqual([len(x) for x in self.check("2027-01-05", stop="無い停留所")], [0, 1])
+        self.assertEqual(len(self.check("2027-01-05", source="")[0]), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

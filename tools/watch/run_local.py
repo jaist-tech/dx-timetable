@@ -226,6 +226,9 @@ def run(args):
     missing = [x for x in v.stdout.splitlines() if "特別ダイヤが未登録" in x]  # validate.year_end_warnings．エラーではないため反映は止めず，メールで知らせる
     if missing:
         gate += "\n## 年末年始の特別ダイヤが未登録（要手動）\n" + "\n".join(missing) + "\n"
+    expiring = [x for x in v.stdout.splitlines() if "停留所の案内" in x]
+    if expiring:
+        gate += "\n## 停留所の案内（要手動）\n" + "\n".join(expiring) + "\n"
     # 公式のお知らせ: 時刻表の PDF が変わらない運休・土休日ダイヤ・臨時列車を，確認（ack）されるまで知らせる
     nt = sh([sys.executable, "tools/watch/notices.py"], cwd=d, check=False)
     if nt.returncode != 0:

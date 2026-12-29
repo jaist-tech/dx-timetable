@@ -403,6 +403,26 @@ test('今の位置の印: 時刻に比例して置き、待つ間は点に止ま
   assert.strictEqual(RC.progressY(pts, null), null);
 });
 
+test('停留所の移設の案内: 乗り降りする停留所・路線・期間に当たるときだけ出す．対象の停留所は路線の停留所の並びにある', async () => {
+  const { notices } = await readJson(BASE + 'stop_notices.json');
+  const X = '地域共生交流館', leg = (from, to, routeId) => ({ type: 'trip', from, to, routeId });
+  const got = (legs, stop, date) => RC.stopNotices(notices, legs, stop, date).length;
+  const ride = [leg('先端大学', X, 'nomi_nichu_from_jaist')];
+  assert.strictEqual(got(ride, X, '2027-02-28'), 1);
+  assert.strictEqual(got(ride, X, '2027-03-01'), 0);
+  assert.strictEqual(got(ride, '先端大学', '2027-01-05'), 0);
+  assert.strictEqual(got([leg('先端大学', '能美根上駅', 'nomi_nichu_from_jaist')], X, '2027-01-05'), 0);   // 途中を通るだけ
+  assert.strictEqual(got([leg(X, '寺井', 'other')], X, '2027-01-05'), 0);
+  assert.strictEqual(RC.stopNotices(null, ride, X, '2027-01-05').length, 0);
+  const net = await getNet(); await net.ensureDate('2027-01-05');
+  const stops = new Map();
+  for (const j of Object.values(net.raw.regular)) for (const r of j.routes) stops.set(r.id, (stops.get(r.id) || []).concat(r.stops));
+  for (const n of notices) {
+    assert.ok(n.ja && n.en && n.source && n.from <= n.until);
+    for (const r of n.routes) assert.ok((stops.get(r) || []).includes(n.stop), `${r} に ${n.stop} が無い`);
+  }
+});
+
 test('運休の停留所しか近くに無い座標からの検索は，停留所が無いとせず運休の路線を返す', async () => {
   const net = await getNet(), D = '2027-01-01'; await net.ensureDate(D);
   const c = net.stopsExtra.stops.JAIST, { r } = RC.plan(Planner, net, st({ date: D }), { lat: c.lat, lon: c.lon }, '金沢駅');
