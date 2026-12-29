@@ -9,6 +9,7 @@ import copy
 import os
 import sys
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import source_gate as sg  # noqa: E402
@@ -52,6 +53,13 @@ class Compare(unittest.TestCase):
         t["routes"].append({"id": "to_airport", "schedules": {"weekday": trips}})
         self.assertTrue(sg.compare(payload(trips), t))
 
+    def test_derived_stops_are_not_compared(self):
+        p = {"meta": {}, "derived_fields": [{"field": "routes[*].schedules.default[*][1..2]"}],
+             "routes": [{"id": "x", "stops": list("abcd"), "schedules": {"default": [["8:00", "8:01", "8:03", "8:10"]]}}]}
+        t = lambda last: {"routes": [{"id": "x", "schedules": {"default": [["8:00", "", "", last]]}}]}  # noqa: E731
+        self.assertEqual(sg.compare(p, t("8:10")), [])
+        self.assertTrue(sg.compare(p, t("8:11")))
+
     def test_zero_padding_is_ignored(self):
         self.assertEqual(sg.compare(payload([["11:45", "11:57"], ["12:45", "12:57"], ["13:50", "14:02"]]),
                                     {"routes": [{"id": "from_airport", "schedules": {"weekday": [
@@ -62,6 +70,11 @@ class Residual(unittest.TestCase):
     def test_times_and_spaces_are_removed(self):
         self.assertEqual(sg.residual("□上海 MU557 12:35 ウィンター期間中、運休"), "□上海MU55712:35ウィンター期間中、運休")
         self.assertEqual(sg.residual("□上海 MU557 12:35"), "□上海MU#")
+
+    def test_removed_condition_is_reported(self):
+        known = {"seg": {"12月1日は運休": {"source": ["a.pdf"]}, "別の資料の運休": {"source": ["b.pdf"]}}}
+        with mock.patch.object(sg, "load_known", return_value=known), mock.patch.object(sg, "residual_lines", return_value=[]):
+            self.assertEqual(sg.removed_conditions("seg", ["/x/0123456789ab_a.pdf"]), ["12月1日は運休"])
 
     def test_date_of_condition_is_kept(self):
         self.assertNotEqual(sg.residual("12月1日(火)全便運休"), sg.residual("12月8日(火)全便運休"))

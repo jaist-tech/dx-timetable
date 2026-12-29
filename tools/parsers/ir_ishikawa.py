@@ -95,7 +95,7 @@ OPERATION_WORDS = [
     ('運転', 'weekend_only'),
     ('ワンマン', None),             # 土休日ワンマン（運行条件ではない）
 ]
-TIME_CELL = re.compile(r'^\s*\d{1,2}:\d{2}(\s*\n\s*\d{1,2}:\d{2})?\s*$')
+TIME_CELL = re.compile(r'^\s*\d\s?\d?\s*:\s*\d\s?\d(\s*\n\s*\d\s?\d?\s*:\s*\d\s?\d)?\s*$')
 
 
 def vertical_lines(chars):
@@ -298,7 +298,9 @@ def extract_trains_from_table(df, station_rows, col_start, col_end,
 
 def apply_operations(trains, ops):
     for train in trains:
-        train['operation'] = ops.get(train['col'], 'daily')
+        if train['col'] not in ops:
+            raise MarkError(f"{train['train_id']}: 時刻はあるが，運行条件を判定できない（列 {train['col']}）")
+        train['operation'] = ops[train['col']]
 
 
 def share_through_operation(north_trains, south_trains):

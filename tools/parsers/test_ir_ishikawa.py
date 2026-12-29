@@ -123,7 +123,6 @@ class ShareThrough(unittest.TestCase):
                                        [{'train_id': '1M', 'operation': 'weekend_only', 'col': 3}])
 
 
-@unittest.skipUnless(os.environ.get('IR_ISHIKAWA_PDF'), 'IR_ISHIKAWA_PDF（2026-03-14 改定の PDF）が無い')
 class WithoutExpress(unittest.TestCase):
     """列車番号の文字の色が凡例の「赤色列車番号・・・特急列車」と同じ列車を除く（2026-12-29）"""
     RED, BLACK = (1.0, 0.0, 0.0), (0.0,)
@@ -152,6 +151,7 @@ class WithoutExpress(unittest.TestCase):
             ir.express_color(self.page(self.RED, self.BLACK))
 
 
+@unittest.skipUnless(os.environ.get('IR_ISHIKAWA_PDF'), 'IR_ISHIKAWA_PDF（2026-03-14 改定の PDF）が無い')
 class RealPdf(unittest.TestCase):
     """2026-03-14 改定の PDF．便数は，サブエージェントが PDF の画像で印を読み直して数えた値（2026-12-18）から，
     特急 10 本と，金沢だけに時刻があるあいの風ライナー 5 本を除いたもの（2026-12-29）"""

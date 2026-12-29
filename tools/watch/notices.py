@@ -14,6 +14,7 @@
 """
 import argparse
 import datetime
+import hashlib
 import html
 import json
 import os
@@ -42,13 +43,13 @@ def text_of(s):
 def parse_list(page, base):
     """お知らせの一覧から (キー, 見出し) を返す．見出しの変更も拾うため，キーに見出しを含める"""
     out = {}
-    for m in re.finditer(r'(?s)<a\s[^>]*href="([^"]*/news/(?:news-)?\d+/?)"[^>]*>(.*?)</a>', page):
+    for m in re.finditer(r'(?s)<a\s[^>]*href=["\']([^"\']*/news/(?:news-)?\d+/?)(?:[?#][^"\']*)?["\'][^>]*>(.*?)</a>', page):
         t = text_of(m.group(2))
         d = re.match(r"(20\d\d\.\d{1,2}\.\d{1,2})\s+(?:\S+\s+)?(.+)", t)
         if d:  # 日付の無いものはメニューのリンク
             out[f"{urljoin(base, m.group(1)).rstrip('/')} {d.group(2)}"] = t
     read = {k.split(" ", 1)[0] for k in out}
-    for m in re.finditer(r'href="([^"]*/news/(?:news-)?\d+/?)"', page):  # 日付の形などが違って読めなかったものも落とさない
+    for m in re.finditer(r'href=["\']?([^"\'\s>?#]*/news/(?:news-)?\d+/?)', page):  # 日付の形などが違って読めなかったものも落とさない
         u = urljoin(base, m.group(1)).rstrip("/")
         if u not in read:
             out[f"{u} （見出しを読めない）"] = f"見出しを読めないお知らせ {u}"
@@ -66,7 +67,8 @@ def parse_table(page, base):
                 if t:
                     out[f"{base} {t}"] = t
     if not out:  # 変更が無くなったのか，ページの構造が変わったのかを人が確認する
-        out[f"{base} （運行内容の変更の表が 0 行）"] = "「運行内容の変更」の表の行を 1 件も読めない"
+        body = text_of(re.split(r"(?i)<h[12]", page.partition("運行内容の変更")[2])[0])  # 確認した後に内容が変われば，また知らせる
+        out[f"{base} （運行内容の変更の表が 0 行 {hashlib.sha256(body.encode()).hexdigest()[:8]}）"] = "「運行内容の変更」の表の行を 1 件も読めない"
     return out
 
 

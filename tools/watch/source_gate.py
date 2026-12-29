@@ -38,7 +38,7 @@ TIME_RE = re.compile(r"\d{1,2}\s*[:;：]\s*\d{2}")
 
 
 # 運行の条件を書いた行．日付・時刻の違いも止める条件にする（「12/1 は運休」が「12/8 は運休」に変わっても便の時刻は変わらない）
-CONDITION_RE = re.compile(r"運休|休止|休業|変更|臨時|遅|早発|除く|限定|限り|通過|運転日|運行日|運行しな|運行いたしま")
+CONDITION_RE = re.compile(r"運休|休止|休業|変更|臨時|遅|早発|除く|限定|限り|通過|分後|分前|所要|運転日|運行日|運行しな|運行いたしま")
 
 
 # ---------- 層 1: 残りの文字の登録表 ----------
@@ -83,14 +83,32 @@ def unknown_lines(segment, pdf_paths):
     return [r for r in residual_lines(pdf_paths) if r not in known]
 
 
+def source_name(path):
+    """資料のファイル名（apply.py が pdf_cache に付けるハッシュを除く）"""
+    return re.sub(r"^[0-9a-f]{12}_", "", os.path.basename(path))
+
+
+def removed_conditions(segment, pdf_paths):
+    """前に登録した同じ名前の資料にあり，今の資料から消えた運行の条件の行（運休の取り消しなど）"""
+    names, now = {source_name(p) for p in pdf_paths}, set(residual_lines(pdf_paths))
+    return [r for r, v in load_known().get(segment, {}).items()
+            if names & set(v["source"]) and r not in now and CONDITION_RE.search(r)]
+
+
 def approve_text(segment, pdf_paths):
     known = load_known()
     seg = known.setdefault(segment, {})
     added = 0
-    for r in residual_lines(pdf_paths):
-        if r not in seg:
-            seg[r] = {"source": ", ".join(os.path.basename(p) for p in pdf_paths), "approved": datetime.date.today().isoformat()}
-            added += 1
+    for p in pdf_paths:
+        lines = residual_lines([p])
+        for r in [r for r, v in seg.items() if source_name(p) in v["source"] and r not in lines]:  # 同じ名前の資料から消えた行
+            seg[r]["source"].remove(source_name(p))
+        for r in lines:
+            if r not in seg:
+                seg[r] = {"source": [], "approved": datetime.date.today().isoformat()}
+                added += 1
+            if source_name(p) not in seg[r]["source"]:
+                seg[r]["source"].append(source_name(p))
     with open(KNOWN_TEXT, "w", encoding="utf-8") as f:
         json.dump(known, f, ensure_ascii=False, indent=1, sort_keys=True)
         f.write("\n")
@@ -196,9 +214,21 @@ def _norm_trip(trip):
     return tuple(out)
 
 
+def derived_columns(payload):
+    """解析が推定で埋めた停留所の位置（JAIST シャトル鶴来線の特別ダイヤの中間の 6 停留所．derived_fields の「[1..6]」）"""
+    out = set()
+    for f in payload.get("derived_fields") or (payload.get("meta") or {}).get("derived_fields") or []:
+        m = re.search(r"\[(\d+)\.\.(\d+)\]$", f.get("field", ""))
+        if m:
+            out |= set(range(int(m.group(1)), int(m.group(2)) + 1))
+    return out
+
+
 def compare(payload, transcript):
     """解析結果と書き起こしの便の食い違いの一覧（空なら一致）"""
     problems = []
+    skip = derived_columns(payload)  # PDF に無く，所要の分から作った停留所の時刻は比較しない
+    norm = lambda x: tuple(t for i, t in enumerate(_norm_trip(x)) if i not in skip)  # noqa: E731
     tr = {r.get("id"): r for r in transcript.get("routes") or []}
     have = {r["id"]: set(r["schedules"]) for r in payload["routes"]}
     for rid, t in tr.items():  # 書き起こしにだけある路線・曜日区分（解析の欠落）
@@ -214,8 +244,8 @@ def compare(payload, transcript):
             if k not in (t.get("schedules") or {}):
                 problems.append(f"{r['id']} {k}: 書き起こしに曜日区分が無い")
                 continue
-            a = sorted(_norm_trip(x) for x in trips)
-            b = sorted(_norm_trip(x) for x in t["schedules"][k])
+            a = sorted(norm(x) for x in trips)
+            b = sorted(norm(x) for x in t["schedules"][k])
             only_a = [x for x in a if x not in b]
             only_b = [x for x in b if x not in a]
             if only_a or only_b or len(a) != len(b):
@@ -262,7 +292,11 @@ def ai_check(segment, pdf_paths, payload):
 def text_reasons(segment, pdf_paths):
     """層 1 だけの止める理由"""
     unk = unknown_lines(segment, pdf_paths)
-    return [f"未登録の文言 {len(unk)} 行（例: {' ／ '.join(unk[:5])[:300]}）．人が PDF を確かめた後に approve-text で登録する"] if unk else []
+    out = [f"未登録の文言 {len(unk)} 行（例: {' ／ '.join(unk[:5])[:300]}）．人が PDF を確かめた後に approve-text で登録する"] if unk else []
+    gone = removed_conditions(segment, pdf_paths)
+    if gone:
+        out.append(f"登録済みの条件の行が資料から消えた {len(gone)} 行（例: {' ／ '.join(gone[:3])[:300]}）")
+    return out
 
 
 def gate(segment, pdf_paths, payload, notes=None):
@@ -273,7 +307,8 @@ def gate(segment, pdf_paths, payload, notes=None):
     problems, rec = ai_check(segment, pdf_paths, payload)
     if notes is not None:
         tr = rec.get("transcript") or {}
-        notes += [f"{segment}: 注記: {x}" for x in tr.get("service_notes") or []] + [f"{segment}: 自信の無い箇所: {x}" for x in tr.get("uncertain") or []]
+        one = lambda x: re.sub(r"\s+", " ", x)  # 1 件を 1 行にする（run_local.py が行の単位で変化を見る）  # noqa: E731
+        notes += [f"{segment}: 注記: {one(x)}" for x in tr.get("service_notes") or []] + [f"{segment}: 自信の無い箇所: {one(x)}" for x in tr.get("uncertain") or []]
     reasons += [f"AI の書き起こしと不一致: {p}" for p in problems]
     return reasons
 
