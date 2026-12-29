@@ -254,6 +254,36 @@ def get_stops(data_by_day, direction_label):
     return []
 
 
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "corrections.json"), encoding="utf-8") as _f:
+    _FIX = json.load(_f)
+TRIP_FIX, STOP_FIX = _FIX["trip"], _FIX["stop"]
+
+
+def apply_stop_fixes(route_id, stops):
+    """corrections.json の stop の訂正（停留所名）を当てた一覧を返す．元の名前が old と違えば ValueError（訂正表が古くなった）"""
+    stops = list(stops)
+    for c in STOP_FIX:
+        if c["route"] == route_id:
+            if stops[c["stop_index"]] != c["old"]:
+                raise ValueError(f"訂正表の停留所名が元資料と合わない: {route_id} の {c['stop_index']} 番目は {stops[c['stop_index']]!r}（訂正表の old は {c['old']!r}）")
+            stops[c["stop_index"]] = c["value"]
+    return stops
+
+
+def apply_trip_fixes(route_id, stops, schedules):
+    """corrections.json の trip の訂正を当てる．元の値が old と違えば ValueError（訂正表が古くなった）"""
+    for c in TRIP_FIX:
+        if c["route"] != route_id:
+            continue
+        trip = schedules[c["day"]][c["trip"]]
+        k = c["stop_index"]  # 循環ルートでは同じ停留所が 2 回出るため，位置で指す
+        if stops[k] != c["stop"]:
+            raise ValueError(f"訂正表の停留所が合わない: {route_id} の {k} 番目は {stops[k]!r}（訂正表は {c['stop']!r}）")
+        if trip[k] != c["old"]:
+            raise ValueError(f"訂正表の値が元資料と合わない: {route_id} {c['day']} 便{c['trip']} {c['stop']} は {trip[k]!r}（訂正表の old は {c['old']!r}）")
+        trip[k] = c["value"]
+
+
 def convert():
     """中間JSONを読んで nomi_*.json を生成する。
 
@@ -280,8 +310,9 @@ def convert():
             if rd:
                 revision_dates.append(rd)
 
-            stops = get_stops(data_by_day, r["direction_label"])
+            stops = apply_stop_fixes(r["id"], get_stops(data_by_day, r["direction_label"]))
             schedules = build_schedules(r["day"], data_by_day)
+            apply_trip_fixes(r["id"], stops, schedules)
 
             routes_out.append({
                 "id": r["id"],

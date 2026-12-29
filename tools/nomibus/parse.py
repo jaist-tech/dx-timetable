@@ -58,12 +58,24 @@ def parse_caption(cap):
     return route_name, day_type, direction_label
 
 
-def norm_time(s):
+NO_STOP = {"", "-", "－", "―", "‐", "ー"}  # 通過・運行なし．ここに無い文字は止める（既定は拒否）
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "corrections.json"), encoding="utf-8") as _f:
+    CELL_FIX = {(c["page"], c["raw"]): c["value"] for c in json.load(_f)["cell"]}
+
+
+def norm_time(s, page_id=None):
+    """セルの文字を H:MM にする．通過・運行なしは None．時刻として読めない文字は ValueError
+
+    以前は読めない文字を黙って None（空欄）にしており，HTML の誤記「13:549」の停留所が空欄になっていた（2026-12-29）．
+    """
     s = s.strip().replace(";", ":").replace("：", ":")
-    m = re.match(r"^(\d{1,2}):(\d{2})$", s)
+    s = CELL_FIX.get((page_id, s), s)
+    m = re.match(r"^(\d{1,2}):([0-5]\d)$", s)
     if m:
         return f"{int(m.group(1))}:{m.group(2)}"
-    return None  # "-" や空欄は通過/運行なし
+    if s in NO_STOP:
+        return None
+    raise ValueError(f"のみバスのページ {page_id} に時刻として読めないセルがある: {s!r}（PDF で確かめて tools/nomibus/corrections.json の cell に登録する）")
 
 
 def parse_table(tbl, page_id, ti):
@@ -103,7 +115,7 @@ def parse_table(tbl, page_id, ti):
             transfers_at[name] = tr
         for j in trip_cols:
             val = row[j] if j < len(row) else ""
-            trips[j].append(norm_time(val))
+            trips[j].append(norm_time(val, page_id))
 
     # 全便がNoneの列(運行なし)は捨てる
     trip_list = []

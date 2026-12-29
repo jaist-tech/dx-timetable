@@ -1,0 +1,43 @@
+{
+ "_説明": "能美市の HTML の時刻表の誤記を，同じ市の PDF（携帯版時刻表・公共交通ガイド）で確かめた値に直す表．停留所名は stop，時刻は cell と trip で直す．cell は parse.py が読む前のセルの文字を直し，trip は convert.py が組み立てた便の時刻を直す．trip の old が元資料と合わなくなったら（市が HTML を直したなど）変換を止める．2026-12-29 の独立の書き起こしで見つけた．",
+ "cell": [
+  {
+   "page": "1237",
+   "raw": "13:549",
+   "value": "13:49",
+   "where": "岩本方面 平日 3 便目 莇生（復路）",
+   "evidence": "携帯版時刻表の PDF は 13:49．HTML の 13:549 は時刻として読めず，以前は黙って空欄にしていた"
+  }
+ ],
+ "trip": [
+  {
+   "route": "nomi_minamimawari_from_jaist",
+   "day": "weekday",
+   "trip": 1,
+   "stop": "松が岡2丁目",
+   "old": "7:50",
+   "value": "6:50",
+   "evidence": "携帯版時刻表の PDF と公共交通ガイド p10 は 6:50（前後は 6:49・6:52）．以前は validate.py の KNOWN_SOURCE_ANOMALY で検査から外していた",
+   "stop_index": 18
+  },
+  {
+   "route": "nomi_tojimura",
+   "day": "weekend",
+   "trip": 5,
+   "stop": "能美ふるさとミュージアム",
+   "old": "15:23",
+   "value": "15:25",
+   "evidence": "携帯版時刻表の PDF は 15:25",
+   "stop_index": 5
+  }
+ ],
+ "stop": [
+  {
+   "route": "nomi_terai",
+   "stop_index": 36,
+   "old": "大長野公民館",
+   "value": "大長野体育館",
+   "evidence": "携帯版時刻表の PDF（ura）の 28 番と，バスの位置案内「のみバスGO!」は 大長野体育館．26 番が大長野公民館．2026-12-29 の独立の点検で見つけた"
+  }
+ ]
+}

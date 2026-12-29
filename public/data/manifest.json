@@ -377,6 +377,186 @@
         "label_ja": "年末年始（航空便の時刻変更）",
         "label_en": "Year-end / New-year (flight time changes)"
       }
+    ],
+    "nomi_renkei_kitamawari": [
+      {
+        "file": "nomi_renkei_kitamawari_2027-01-01_2027-01-03.json",
+        "apply_periods": [
+          {
+            "from": "2027-01-01",
+            "until": "2027-01-03"
+          }
+        ],
+        "schedule_key": "renkei_kitamawari_new_year_2027_no_service",
+        "label_ja": "全便運休",
+        "label_en": "No Service",
+        "suspended": true
+      }
+    ],
+    "nomi_renkei_minamimawari": [
+      {
+        "file": "nomi_renkei_minamimawari_2027-01-01_2027-01-03.json",
+        "apply_periods": [
+          {
+            "from": "2027-01-01",
+            "until": "2027-01-03"
+          }
+        ],
+        "schedule_key": "renkei_minamimawari_new_year_2027_no_service",
+        "label_ja": "全便運休",
+        "label_en": "No Service",
+        "suspended": true
+      }
+    ],
+    "nomi_renkei_nichu": [
+      {
+        "file": "nomi_renkei_nichu_2027-01-01_2027-01-03.json",
+        "apply_periods": [
+          {
+            "from": "2027-01-01",
+            "until": "2027-01-03"
+          }
+        ],
+        "schedule_key": "renkei_nichu_new_year_2027_no_service",
+        "label_ja": "全便運休",
+        "label_en": "No Service",
+        "suspended": true
+      }
+    ],
+    "nomi_renkei_teraiko": [
+      {
+        "file": "nomi_renkei_teraiko_2027-01-01_2027-01-03.json",
+        "apply_periods": [
+          {
+            "from": "2027-01-01",
+            "until": "2027-01-03"
+          }
+        ],
+        "schedule_key": "renkei_teraiko_new_year_2027_no_service",
+        "label_ja": "全便運休",
+        "label_en": "No Service",
+        "suspended": true
+      }
+    ],
+    "nomi_kanko_matsui": [
+      {
+        "file": "nomi_kanko_matsui_2027-01-01_2027-01-03.json",
+        "apply_periods": [
+          {
+            "from": "2027-01-01",
+            "until": "2027-01-03"
+          }
+        ],
+        "schedule_key": "kanko_matsui_new_year_2027_no_service",
+        "label_ja": "全便運休",
+        "label_en": "No Service",
+        "suspended": true
+      }
+    ],
+    "nomi_kanko_tojimura": [
+      {
+        "file": "nomi_kanko_tojimura_2027-01-01_2027-01-03.json",
+        "apply_periods": [
+          {
+            "from": "2027-01-01",
+            "until": "2027-01-03"
+          }
+        ],
+        "schedule_key": "kanko_tojimura_new_year_2027_no_service",
+        "label_ja": "全便運休",
+        "label_en": "No Service",
+        "suspended": true
+      }
+    ],
+    "nomi_junkan_negami": [
+      {
+        "file": "nomi_junkan_negami_2027-01-01_2027-01-03.json",
+        "apply_periods": [
+          {
+            "from": "2027-01-01",
+            "until": "2027-01-03"
+          }
+        ],
+        "schedule_key": "junkan_negami_new_year_2027_no_service",
+        "label_ja": "全便運休",
+        "label_en": "No Service",
+        "suspended": true
+      }
+    ],
+    "nomi_junkan_terai": [
+      {
+        "file": "nomi_junkan_terai_2027-01-01_2027-01-03.json",
+        "apply_periods": [
+          {
+            "from": "2027-01-01",
+            "until": "2027-01-03"
+          }
+        ],
+        "schedule_key": "junkan_terai_new_year_2027_no_service",
+        "label_ja": "全便運休",
+        "label_en": "No Service",
+        "suspended": true
+      }
+    ],
+    "nomi_junkan_iwamoto": [
+      {
+        "file": "nomi_junkan_iwamoto_2027-01-01_2027-01-03.json",
+        "apply_periods": [
+          {
+            "from": "2027-01-01",
+            "until": "2027-01-03"
+          }
+        ],
+        "schedule_key": "junkan_iwamoto_new_year_2027_no_service",
+        "label_ja": "全便運休",
+        "label_en": "No Service",
+        "suspended": true
+      }
+    ],
+    "nomi_junkan_takaza": [
+      {
+        "file": "nomi_junkan_takaza_2027-01-01_2027-01-03.json",
+        "apply_periods": [
+          {
+            "from": "2027-01-01",
+            "until": "2027-01-03"
+          }
+        ],
+        "schedule_key": "junkan_takaza_new_year_2027_no_service",
+        "label_ja": "全便運休",
+        "label_en": "No Service",
+        "suspended": true
+      }
+    ],
+    "nomi_junkan_nagaya": [
+      {
+        "file": "nomi_junkan_nagaya_2027-01-01_2027-01-03.json",
+        "apply_periods": [
+          {
+            "from": "2027-01-01",
+            "until": "2027-01-03"
+          }
+        ],
+        "schedule_key": "junkan_nagaya_new_year_2027_no_service",
+        "label_ja": "全便運休",
+        "label_en": "No Service",
+        "suspended": true
+      }
+    ],
+    "nomi_junkan_tsubono": [
+      {
+        "file": "nomi_junkan_tsubono_2027-01-01_2027-01-03.json",
+        "apply_periods": [
+          {
+            "from": "2027-01-01",
+            "until": "2027-01-03"
+          }
+        ],
+        "schedule_key": "junkan_tsubono_new_year_2027_no_service",
+        "label_ja": "全便運休",
+        "label_en": "No Service",
+        "suspended": true
+      }
     ]
   }
 }

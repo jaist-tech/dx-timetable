@@ -1,6 +1,6 @@
 {
  "version": 1,
- "updated": "2026-12-08",
+ "updated": "2026-12-29",
  "note": "source=geojson は既存の経路データ，official はのみバス公式ページの地図の座標，osm は OpenStreetMap（ODbL）の bus_stop，ksj は国土数値情報（バス停留所データ）令和4年度（国土交通省．CC BY 4.0）を加工したもの．unconfirmed は座標なし",
  "stops": {
   "G-Hills前": {
@@ -337,6 +337,11 @@
    "lat": 36.300462,
    "lon": 136.31438,
    "source": "osm:node/6641834281"
+  },
+  "大長野体育館": {
+   "lat": 36.427161,
+   "lon": 136.489814,
+   "source": "official:1322.html"
   },
   "大長野公民館": {
    "lat": 36.428832,

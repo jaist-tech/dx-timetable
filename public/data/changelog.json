@@ -4,6 +4,39 @@
   {
    "date": "2026-12-29",
    "kind": "timetable",
+   "ja": "のみバスの年始の全便運休（1/1〜1/3、全路線）を追加しました。",
+   "en": "Added the New Year suspension of all Nomi Bus routes (Jan 1–3).",
+   "files": [
+    "special/nomi_junkan_iwamoto_2027-01-01_2027-01-03.json",
+    "special/nomi_junkan_nagaya_2027-01-01_2027-01-03.json",
+    "special/nomi_junkan_negami_2027-01-01_2027-01-03.json",
+    "special/nomi_junkan_takaza_2027-01-01_2027-01-03.json",
+    "special/nomi_junkan_terai_2027-01-01_2027-01-03.json",
+    "special/nomi_junkan_tsubono_2027-01-01_2027-01-03.json",
+    "special/nomi_kanko_matsui_2027-01-01_2027-01-03.json",
+    "special/nomi_kanko_tojimura_2027-01-01_2027-01-03.json",
+    "special/nomi_renkei_kitamawari_2027-01-01_2027-01-03.json",
+    "special/nomi_renkei_minamimawari_2027-01-01_2027-01-03.json",
+    "special/nomi_renkei_nichu_2027-01-01_2027-01-03.json",
+    "special/nomi_renkei_teraiko_2027-01-01_2027-01-03.json"
+   ]
+  },
+  {
+   "date": "2026-12-29",
+   "kind": "timetable",
+   "bugfix": true,
+   "ja": "のみバスの時刻 3 か所と停留所名 1 か所を直しました。南廻りの松が岡2丁目 6:50 発（平日、能美根上駅方面）、岩本方面の莇生 13:49 発（平日）、陶芸村・辰口温泉行の能美ふるさとミュージアム 15:25 着（土日祝）と、寺井地区の「大長野体育館」（これまで「大長野公民館」と表示）です。",
+   "en": "Fixed three Nomi Bus times and one stop name: Matsugaoka 2-chome 6:50 (weekdays, south loop for Nomi-Neagari Station), Azo 13:49 (weekdays, Iwamoto route), and the 15:25 arrival at Nomi Furusato Museum (weekends/holidays, Togeimura route); the stop Onagano Taiikukan in the Terai area was shown as Onagano Kominkan.",
+   "files": [
+    "regular/nomi_renkei_minamimawari_2026-03-14_null.json",
+    "regular/nomi_junkan_iwamoto_2026-03-14_null.json",
+    "regular/nomi_kanko_tojimura_2026-03-14_null.json",
+    "regular/nomi_junkan_terai_2026-03-14_null.json"
+   ]
+  },
+  {
+   "date": "2026-12-29",
+   "kind": "timetable",
    "bugfix": true,
    "ja": "小松空港連絡バスの空港発の時刻を直しました（12/25〜1/31）。8:20 発と 14:55 発に直し、運休中の上海便の 12:50 発を除き、福岡・沖縄便のバスを 12:45 発の 1 便にしました。1/3 までは航空便の時刻の変更により 12:40 発と 19:20 発です。",
    "en": "Fixed Komatsu Airport Shuttle departures from the airport (Dec 25–Jan 31): 8:20 and 14:55, removed the 12:50 for the suspended Shanghai flight, and merged the Fukuoka/Okinawa bus into one at 12:45. Until Jan 3, flight changes move two buses to 12:40 and 19:20.",
