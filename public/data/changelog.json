@@ -3,6 +3,13 @@
  "entries": [
   {
    "date": "2026-12-29",
+   "kind": "app",
+   "bugfix": true,
+   "ja": "経路検索で、全便運休の日に「停留所が見つかりません」と出ていたのを直しました。経路が無いときは、その日に全便運休の路線を表示します。",
+   "en": "Fixed the route search showing \"stop not found\" on days with no service. When no route exists, it now shows which lines have no service that day."
+  },
+  {
+   "date": "2026-12-29",
    "kind": "timetable",
    "ja": "のみバスの年始の全便運休（1/1〜1/3、全路線）を追加しました。",
    "en": "Added the New Year suspension of all Nomi Bus routes (Jan 1–3).",
@@ -64,12 +71,6 @@
    "files": [
     "regular/ir_ishikawa_2026-03-14_null.json"
    ]
-  },
-  {
-   "date": "2026-12-23",
-   "kind": "app",
-   "ja": "経路検索で、全便運休の日も JAIST などの停留所から近くの路線への経路を探せるようにしました。経路が無いときは、全便運休の路線を表示します。",
-   "en": "On days with no service, the route search still finds routes from stops such as JAIST via nearby lines. When no route exists, it shows which lines have no service."
   },
   {
    "date": "2026-12-23",

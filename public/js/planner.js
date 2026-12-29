@@ -112,7 +112,7 @@
       return placeIdx.get(n);
     };
     const patterns = [];
-    const suspended = [];   // この日が全便運休（特別ダイヤの meta.suspended）の路線の名前
+    const suspendedLines = new Set(), runningOps = new Set();   // この日が全便運休（特別ダイヤの meta.suspended）の路線の名前と，便がある事業者
     for (const base of Object.keys(manifest.regular || {})) {
       const entry = pickRegularEntry(manifest.regular[base], dateStr);
       if (!entry) continue;
@@ -125,9 +125,8 @@
         // 便の無い停留所を登録するのは運休の路線だけにする（ほかの日の地点の一覧と，停留所のつながりを変えないため）
         if (spJson && spJson.meta && spJson.meta.suspended) {
           r.stops.forEach(s => place(s, base));
-          const nm = routeBaseName(r.name);
-          if (!suspended.includes(nm)) suspended.push(nm);
-        }
+          suspendedLines.add(routeBaseName(r.name));
+        } else runningOps.add(operatorOf(r.name));
         let trips;
         if (spJson) {
           const sr = spJson.routes.find(x => x.id === r.id);
@@ -219,8 +218,16 @@
       }
       for (const n of wd.unsnapped || []) if (placeIdx.has(n)) unsnapped.add(placeIdx.get(n));
     }
-    return { dateStr, places, placeIdx, patterns, byPlace, coords, sameMin, explicit, road, unsnapped, hasRoad: !!wd, suspended };
+    return { dateStr, places, placeIdx, patterns, byPlace, coords, sameMin, explicit, road, unsnapped, hasRoad: !!wd,
+      suspended: suspendedNames([...suspendedLines], runningOps) };
   }
+  // 2 路線以上ある事業者の全路線が運休なら，路線を並べず事業者の名前だけにする（元日ののみバスは 12 路線）
+  function suspendedNames(lines, runningOps) {
+    const all = n => !runningOps.has(operatorOf(n)) && lines.filter(x => operatorOf(x) === operatorOf(n)).length >= 2;
+    return [...new Set(lines.map(n => (all(n) ? operatorOf(n) : n)))];
+  }
+  // 路線の名前の先頭（「のみバス 連携（日中）」→「のみバス」）
+  function operatorOf(name) { return name.split(' ')[0]; }
 
   function distM(a, b) {
     const R = 6371000, rad = Math.PI / 180;
@@ -593,7 +600,7 @@
   //   limit: 乗換・待ちの上限が厳しい → needTransfers / needWait（その上限だけを外すと出る経路の，乗換回数・最長の待ちの最小値．
   //          片方だけを外しても出ないときは needBoth=true で，両方の値を両方の上限を外した経路から求める）
   //   after-last / before-first: その日はこの時刻以降（以前）の便が無い → lastDep / firstArr
-  //   unconnected: 日のダイヤ全体でも 2 地点をつなぐ経路が無い．suspended にその日の全便運休の路線の名前を入れる
+  //   unconnected: 日のダイヤ全体でも 2 地点をつなぐ経路が無い．suspended にその日の全便運休の路線（全路線が運休なら「のみバス」など）の名前を入れる
   function diagnose(net, q, arriveMode) {
     const run = extra => plan(net, Object.assign({}, q, { _diag: true, results: 200, minGainPerTransfer: 0 }, extra));
     // 幅を広げて探す（元の幅が既に 1500 分以上なら同じ結果のため省く．一覧の出発の検索は 2000 分）
@@ -626,7 +633,7 @@
       return arriveMode ? { reason: 'before-first', edge: Math.min(...ra.journeys.map(j => j.arr)) }
                         : { reason: 'after-last', edge: Math.max(...ra.journeys.map(j => j.dep)) };
     }
-    // 全便運休の路線がある日は，その名前を添える（画面は「この日は〜が全便運休のため」と示す）
+    // 全便運休の路線がある日は，その名前を添える．運休が経路の無い理由とは限らない（ふだんから結ばれていない 2 地点もある）ため，画面は事実として並べるだけにする
     return { reason: 'unconnected', suspended: net.day(q.date).suspended.slice() };
   }
 

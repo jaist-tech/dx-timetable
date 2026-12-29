@@ -265,8 +265,8 @@ async def check_suspended_day(br, pw, base):
     await c.close()
     if '見つかりません' in status:
         out.append(f'01/01 経路検索: {status!r}')
-    if 'JAIST' in results and re.search(r'JAISTシャトル', results):
-        out.append('01/01 経路検索: 運休のシャトルを使う経路が出る')
+    if not ('結ぶ経路がありません' in results and re.search(r'この日は (JAISTシャトル・のみバス|のみバス・JAISTシャトル) が全便運休です', results)):
+        out.append(f'01/01 経路検索: 運休の案内が出ない {results[:120]!r}')
     return out
 
 

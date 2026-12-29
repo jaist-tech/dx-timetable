@@ -619,16 +619,22 @@ test('取得に失敗したファイルを飛ばして組んだ日は覚えず�
   assert.strictEqual(net.day(WK), full);
 });
 
-test('全便運休の日（2027-01-01 のシャトル）も JAIST を停留所として扱い，シャトルの便を使わない', async () => {
+test('全便運休の日（2027-01-01 のシャトルとのみバス）も JAIST を停留所として扱い，運休の便を使わない', async () => {
   const net = await getNet(); const D = '2027-01-01'; await net.ensureDate(D);
   const day = net.day(D);
   assert.ok(day.placeIdx.has('JAIST'));
-  assert.deepStrictEqual(day.suspended.slice().sort(), ['JAISTシャトル 小松線', 'JAISTシャトル 鶴来線']);
+  assert.deepStrictEqual(day.suspended.slice().sort(), ['JAISTシャトル', 'のみバス']);   // 全路線が運休の事業者は名前だけにまとめる
   for (const to of ['鶴来駅', '小松駅', '金沢駅']) {
     const r = Planner.plan(net, { date: D, from: 'JAIST', to, depart: '08:00' });
     assert.notStrictEqual(r.error, 'unknown-place', to);
-    for (const j of r.journeys) for (const l of j.legs) if (l.type === 'trip') assert.ok(!/^(komatsu|tsurugi)_/.test(l.routeId), to + ' ' + l.routeId);
+    for (const j of r.journeys) for (const l of j.legs) if (l.type === 'trip') assert.ok(!/^(komatsu|tsurugi|nomi)_/.test(l.routeId), to + ' ' + l.routeId);
   }
+  // 1/3 はのみバスだけが運休．シャトルは特別ダイヤで走る
+  await net.ensureDate('2027-01-03');
+  assert.deepStrictEqual(net.day('2027-01-03').suspended, ['のみバス']);
+  // 経路が無いときは運休の名前を返す
+  const none = Planner.plan(net, { date: D, from: 'JAIST', to: '金沢駅', depart: '08:00' });
+  assert.strictEqual(none.journeys.length, 0);
   // 通常の日は運休の路線が無い
   await net.ensureDate('2027-01-04');
   assert.deepStrictEqual(net.day('2027-01-04').suspended, []);
