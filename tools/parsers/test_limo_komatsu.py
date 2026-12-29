@@ -35,6 +35,14 @@ class FromAirportTest(unittest.TestCase):
         rows = [["台北", "BR158", "", "10:25", "他の接続バスをご利用ください", "11:20"]]
         self.assertEqual(self.times(rows), [["11:20", "11:32"]])
 
+    def test_suspended_flight_row_has_no_bus(self):
+        """2026-10-25 からの PDF で，運休中の上海 MU557（12:35 着）の行から 12:50 発のバスを作っていた"""
+        rows = [
+            ["□上海", "MU557", "", "12:35", "ウィンター期間中、運休", ""],
+            ["福岡", "ANA1234", "", "12:25", "※", ""],
+        ]
+        self.assertEqual(self.times(rows), [["12:40", "12:52"]])
+
     def test_normal_rows_are_kept(self):
         rows = [
             ["東京", "JAL185", "", "10:25", "〇", ""],
