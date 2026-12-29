@@ -50,6 +50,7 @@ def send_mail(subject, body):
         s.send_message(msg)
 
 
+PENDING = []  # run() が例外で止まっても知らせる内容（未確認のお知らせなど）
 FAIL_STREAK_MAIL = 2  # 続けてこの回数失敗したらメールで知らせる
 
 
@@ -144,6 +145,7 @@ def mail_key(fp, w_out, a_out, gate, flags):
     """
     items = [fp, gate, *flags]
     items += sorted(l for l in a_out.splitlines() if l.startswith("|") and ("要手動" in l or "失敗" in l))
+    items += sorted(l for l in a_out.partition("## 元資料の注記")[2].splitlines() if l.startswith("- "))  # 便が同じで注記だけが変わったとき
     for l in w_out.splitlines():
         m = re.match(r"^\| (\S+) \| ([⚠✖] \S+) \|", l)
         if m:
@@ -172,9 +174,16 @@ def main():
         print(note)
     if os.path.isdir(os.path.join(d, ".git")):
         streak, first, hpath = record_run(d, ok, note)
+        week = "-".join(map(str, datetime.now().isocalendar()[:2]))  # 同じ内容でも週に 1 回は知らせ直す
+        pend, sent = "\n".join([week, *PENDING]) if PENDING else "", os.path.join(d, ".git", "last_pending")
+        if pend and not ok and not first and not args.no_mail and not (os.path.exists(sent) and open(sent, encoding="utf-8").read() == pend):
+            # 通常のメールの前に止まった．お知らせを次回まで待たせない（同じ週の同じ内容は 1 回だけ）
+            send_mail("[時刻表] 定期実行が途中で失敗しました（要手動の内容あり）", pend + f"\n\n失敗の理由:\n{note}")
+            with open(sent, "w", encoding="utf-8") as f:
+                f.write(pend)
         if first and not args.no_mail:
             send_mail("[時刻表] 定期実行が続けて失敗しています",
-                      f"run_local.py が {streak} 回続けて失敗しました（直近の理由）．\n\n{note}\n\n"
+                      f"run_local.py が {streak} 回続けて失敗しました（直近の理由）．\n\n{note}\n\n" + "\n".join(PENDING) + "\n\n"
                       f"履歴: {d}/.git/run_history.json\nログ: ~/project/tmp/dx-timetable-watch.log")
             mark_alerted(hpath)  # 送れなかったとき（例外）は印を付けず，次回に再送する
     return rc
@@ -214,6 +223,14 @@ def run(args):
         sh(["git", "checkout", "-q", "--", "public/data"], cwd=d, check=False)
         sh(["git", "clean", "-qfd", "public/data"], cwd=d, check=False)
         gate = f"## 検査に落ちたため反映していません（要手動）\n{v.stdout}"
+    missing = [x for x in v.stdout.splitlines() if "特別ダイヤが未登録" in x]  # validate.year_end_warnings．エラーではないため反映は止めず，メールで知らせる
+    if missing:
+        gate += "\n## 年末年始の特別ダイヤが未登録（要手動）\n" + "\n".join(missing) + "\n"
+    # 公式のお知らせ: 時刻表の PDF が変わらない運休・土休日ダイヤ・臨時列車を，確認（ack）されるまで知らせる
+    nt = sh([sys.executable, "tools/watch/notices.py"], cwd=d, check=False)
+    if nt.returncode != 0:
+        gate += "\n## 未確認のお知らせ（要手動）\n" + (nt.stdout if nt.returncode == 10 else f"notices.py が異常終了（終了コード {nt.returncode}）\n{nt.stderr[-500:]}")
+    PENDING[:] = [gate] if gate else []
     changed = sh(["git", "status", "--porcelain", "public/data"], cwd=d).stdout.strip()
     src_err = "## エラー" in w.stdout  # 公式ページの取得失敗
     nomi_bad = n.returncode != 0
@@ -234,10 +251,13 @@ def run(args):
             cl_report = "## 変更履歴\n" + (c.stdout if c.returncode == 0 else f"要手動: 変更履歴の項目を加えられなかった（終了コード {c.returncode}）\n{c.stderr[-500:]}")
         sh(["git", "add", "public/data", "tools/watch/state.json"], cwd=d)
         fp = data_fingerprint(d, args.base)
-    flags = [f"nomi_bad={nomi_bad}", f"src_err={src_err}", "crashed=" + ",".join(x[0] for x in crashed)]
+    # 未確認のお知らせは，内容が同じでも週に 1 回は知らせ直す
+    week = "-".join(map(str, datetime.now().isocalendar()[:2])) if nt.returncode != 0 else ""
+    flags = [f"notices={week}", f"nomi_bad={nomi_bad}", f"src_err={src_err}", "crashed=" + ",".join(x[0] for x in crashed)]
     digest = mail_key(fp, w.stdout, a.stdout, gate, flags)
     mark = os.path.join(d, ".git", "last_mailed")
     if os.path.exists(mark) and open(mark).read() == digest:
+        PENDING.clear()
         print("前回のメールと同じ内容のため，ブランチも作らずメールも送らない")
         return 0, ok, note
     branch = "（ブランチなし．public/data の変更なし）"
@@ -260,6 +280,7 @@ def run(args):
         head = f"時刻表ソースの更新または期限切れを検知しました．反映の内容は既存のブランチ {branch} と同じため，新しいブランチは作っていません（push はしていません）．"
     elif changed:
         head = f"時刻表ソースの更新または期限切れを検知しました．ブランチ {branch} に反映して止めています（push はしていません）．"
+    if changed:  # 既存のブランチのときも手順を入れる（以前は steps が未定義で例外になり，メールが届かなかった）
         steps = f"""## 確認と反映の流れ（あなたの作業は 1〜3）
 1. プレビューで見る（手元の端末から ssh -L 8800:127.0.0.1:8800 <共有サーバー> のあとで開く）:
    {preview}
@@ -268,7 +289,7 @@ def run(args):
 3. GitHub で {branch} → main の PR（Pull Request）を作り，確認して merge する（main への push で deploy.yml が GitHub Pages に公開する）
 問題があれば何もしなくてよい（次回の実行で同じ内容は再送しない）．起点は手元の main（{args.base}）で，PR には時刻表のデータの変更だけが含まれる．main へのマージはあなたの確認と承認を取ってから行う．"""
     else:
-        head = "時刻表ソースの更新または期限切れを検知しましたが，自動で反映できたデータはありません（ブランチは作っていません）．"
+        head = "時刻表ソースの更新または期限切れまたは未確認のお知らせを検知しましたが，自動で反映できたデータはありません（ブランチは作っていません）．"
         steps = "## あなたの作業\n下の「要手動」「検知レポート」の行を確認し，必要なら tools/admin/ で PDF を追加してください．"
     body = f"""{head}
 
@@ -290,6 +311,7 @@ def run(args):
     send_mail(f"[時刻表] 更新を検知・確認待ち（{branch}）", body)
     with open(mark, "w") as f:
         f.write(digest)
+    PENDING.clear()
     print("メールを送信した")
     return 0, ok, note
 
