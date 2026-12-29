@@ -302,16 +302,22 @@ async def check_stop_notice(br, pw, base):
         got = (await p.inner_text('#content')).count(want)
         if got != (2 if show else 0):
             out.append(f'{when:%m/%d} 時刻表: 案内が {got} 件')
-        if show:   # 全便運休の表（元日）には出さない
-            tab = p.locator('.tabs button', has_text='運休')
-            if await tab.count():
-                await tab.first.click()
-                await p.wait_for_timeout(500)
-                if want in await p.inner_text('#content'):
-                    out.append('全便運休の表に案内が出る')
-            else:
-                out.append('全便運休のタブが無い')
         await c.close()
+    # 全便運休の表（元日．タブは適用日の当日だけに出る）には出さない
+    c, p = await page(br, pw, clock=False)
+    await p.clock.install(time=datetime.datetime(2027, 1, 1, 8, 0, tzinfo=JST))
+    await p.goto(base + 'timetable.html')
+    await p.select_option('#jsonSelect', 'nomi_renkei_nichu')
+    await p.wait_for_selector('.route-note', timeout=20000)
+    tabs = await p.locator('.tabs button').all_inner_texts()
+    if len(tabs) < 3:
+        out.append(f'全便運休のタブが無い {tabs}')
+    else:
+        await p.click('.tabs button >> nth=2')
+        await p.wait_for_timeout(500)
+        if want in await p.inner_text('#content'):
+            out.append('全便運休の表に案内が出る')
+    await c.close()
     return out
 
 
