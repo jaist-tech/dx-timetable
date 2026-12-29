@@ -302,6 +302,15 @@ async def check_stop_notice(br, pw, base):
         got = (await p.inner_text('#content')).count(want)
         if got != (2 if show else 0):
             out.append(f'{when:%m/%d} 時刻表: 案内が {got} 件')
+        if show:   # 全便運休の表（元日）には出さない
+            tab = p.locator('.tabs button', has_text='運休')
+            if await tab.count():
+                await tab.first.click()
+                await p.wait_for_timeout(500)
+                if want in await p.inner_text('#content'):
+                    out.append('全便運休の表に案内が出る')
+            else:
+                out.append('全便運休のタブが無い')
         await c.close()
     return out
 
