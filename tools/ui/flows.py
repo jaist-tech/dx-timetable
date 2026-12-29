@@ -284,6 +284,17 @@ async def check_stop_notice(br, pw, base):
         got = (await p.inner_text('.rd-tl')).count(want)
         if got != (1 if show else 0):
             out.append(f'{when:%m/%d} 経路の詳細: 案内が {got} 件')
+        if show:   # 案内が遅れて読めても，開いた途中の停留所の一覧を閉じずに足す
+            async def late(route):
+                await asyncio.sleep(1.5)
+                await route.continue_()
+            await p.route('**/stop_notices.json', late)
+            await p.reload()
+            await p.click('.rd-mid-btn >> nth=0')
+            await p.wait_for_selector('.rd-sub-notice', timeout=20000)
+            if await p.locator('.rd-mid:not([hidden])').count() != 1:
+                out.append('案内を足したときに，開いた途中の停留所の一覧が閉じる')
+            await p.unroute('**/stop_notices.json')
         await p.goto(base + 'timetable.html')
         await p.select_option('#jsonSelect', 'nomi_renkei_nichu')
         await p.wait_for_selector('.route-header', timeout=20000)

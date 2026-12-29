@@ -130,8 +130,8 @@ class StopNotices(unittest.TestCase):
         self.assertEqual([len(x) for x in self.check("2027-02-07")], [0, 1])
         self.assertEqual([len(x) for x in self.check("2027-03-05")], [0, 1])
 
-    def test_unknown_stop_and_missing_item_are_errors(self):
-        self.assertEqual(len(self.check("2027-01-05", stop="無い停留所")[0]), 1)
+    def test_unknown_stop_is_warning_and_missing_item_is_error(self):
+        self.assertEqual([len(x) for x in self.check("2027-01-05", stop="無い停留所")], [0, 1])
         self.assertEqual(len(self.check("2027-01-05", source="")[0]), 1)
 
 

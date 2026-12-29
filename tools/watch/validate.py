@@ -160,8 +160,8 @@ def check_stop_notices(manifest, today, data_dir=DATA, notices=None):
             errs.append(f"stop_notices {n.get('stop')}: 項目が足りないか期間が逆（{lack}）")
             continue
         miss = [r for r in n["routes"] if n["stop"] not in stops.get(r, set())]
-        if miss:
-            errs.append(f"stop_notices {n['stop']}: 路線の停留所の並びに無い {miss}")
+        if miss and n["until"] >= today.isoformat():  # 改定で停留所が無くなったときに，時刻表の反映まで止めない
+            warns.append(f"停留所の案内: {n['stop']} が路線の停留所の並びに無い {miss}．stop_notices.json を直す")
         if date.fromisoformat(n["until"]) - today <= timedelta(days=21):
             warns.append(f"停留所の案内の期限: {n['stop']} は {n['until']} まで．延長の有無を確認し，stop_notices.json を直すか消す（{n['source']}）")
     return errs, warns

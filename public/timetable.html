@@ -279,7 +279,7 @@ JSON_FILES.forEach(function(entry) {
 // 時刻表の表示を待たせず，読めた後に描き直す
 fetch('data/stop_notices.json').then(function(r) { return r.json(); }).then(function(d) {
   _stopNotices = d.notices;
-  if (data) render();
+  if (document.querySelector('#content .route-header')) render();   // 路線の読み込み中・失敗の表示は書き換えない
 }).catch(function(e) { console.warn('Failed to load stop notices:', e); });
 
 async function loadManifestForTimetable() {
@@ -481,6 +481,15 @@ function getRouteTrips(route) {
   return (route.schedules && route.schedules.default) || [];
 }
 
+// 停留所の案内を出す期間に当たるか．特別ダイヤの表はその適用日，平日・土日祝の表は今日で判定する
+function noticeInPeriod(n) {
+  var sp = currentDay !== 'weekday' && currentDay !== 'weekend' && _specialDataCache[currentDay];
+  var aps = sp && sp.meta && sp.meta.apply_periods;
+  if (aps && aps.length) return aps.some(function(p) { return n.from <= p.until && p.from <= n.until; });
+  var today = todayStr();
+  return n.from <= today && today <= n.until;
+}
+
 function render() {
   var container = document.getElementById('content');
   container.innerHTML = '';
@@ -505,8 +514,7 @@ function render() {
       note.textContent = tNote(route.note);
       wrapper.appendChild(note);
     }
-    var today = todayStr();
-    _stopNotices.filter(function(n) { return n.routes.indexOf(route.id) >= 0 && n.from <= today && today <= n.until; }).forEach(function(n) {
+    _stopNotices.filter(function(n) { return n.routes.indexOf(route.id) >= 0 && stops.indexOf(n.stop) >= 0 && noticeInPeriod(n); }).forEach(function(n) {
       var el = document.createElement('div');
       el.className = 'route-note';
       el.textContent = currentLang === 'ja' ? n.ja : n.en;
