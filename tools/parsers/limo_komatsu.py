@@ -92,87 +92,96 @@ def extract_to_airport(df):
     return trips
 
 
+# 空港発の表のバス情報の列（col4）の分類表．ここに無い文字は ValueError にして自動反映を止める（既定は拒否）．
+# 2026-10-25 からの PDF の「ウィンター期間中、運休」を「バスあり」と読み，運休中の便から 12:50 発を作っていた反省による（2026-12-29）．
+BUS_INFO_BUS = {'〇', '○'}                     # この行の航空便に合わせたバスが 1 台出る
+BUS_INFO_JOINT = {'※'}                         # 次の結合セルの行と合わせて，両便の到着後に 1 台が出る
+BUS_INFO_NO_BUS = [                            # この行のバスは無い（自動運転バスの列の定刻便だけは残す）
+    re.compile(r'^他の接続バスをご利用ください。?$'),
+    re.compile(r'^.{0,20}接続便をご利用ください。?$'),   # 例: 札幌ANA1174接続便をご利用ください。
+    re.compile(r'^.{0,20}運休$'),                      # 例: ウィンター期間中、運休
+]
+MARKS_OK = {'', '☆'}                           # col2 の印（☆ はクローズドドア．便の有無は変わらない）
+AUTO_TEXT_OK = {'', '自動運転バスは、', '立席乗車の時は,', '手動運転になります。', '※代替車両にて運行する', '場合がございます。'}
+
+
+def _cell(df, r, c):
+    """セルの文字．結合セルの続き（pdfplumber の None・pandas の NaN）は None を返す"""
+    v = df.iloc[r, c]
+    if v is None or (isinstance(v, float) and v != v):
+        return None
+    return str(v).strip()
+
+
+def _plus(hm, minutes):
+    h, m = hm.split(':')
+    t = int(h) * 60 + int(m) + minutes
+    return f"{t // 60}:{t % 60:02d}"
+
+
+def classify_bus_info(info):
+    """col4 の文字を 'bus'・'joint'・'no_bus'・'merged' に分ける．未登録の文字は ValueError"""
+    if info is None:
+        return 'merged'
+    if info in BUS_INFO_BUS:
+        return 'bus'
+    if info in BUS_INFO_JOINT:
+        return 'joint'
+    if any(p.match(info) for p in BUS_INFO_NO_BUS):
+        return 'no_bus'
+    raise ValueError(f'空港発の表に未登録のバス情報がある: {info!r}（tools/parsers/limo_komatsu.py の分類表に登録するか，人が確認する）')
+
+
 def extract_from_airport(df, text):
     """テーブル1から小松空港→小松駅の便を抽出
 
     空港→小松駅のバスは:
-    - 航空便到着の約15分後に出発
-    - 小松駅まで概ね12分
-    - 一部は自動運転バス(定刻発車)
-    - 「他の接続バスをご利用ください」= 専用バスなし
-    - 「☆」マーク便はクローズドドア(途中乗車不可)
+    - 航空便到着の約15分後に出発，小松駅まで概ね12分
+    - 一部は自動運転バス(定刻発車，col5)
+    - バス情報の列（col4）は分類表で読み，未登録の文字があれば ValueError（既定は拒否）
+    - 「※」と，その下の結合セルの行は，両便の到着後に 1 台（遅い方の到着の 15 分後）
     """
     trips = []
+    group = None  # 「※」の組: 到着時刻のリスト
+
+    def close_group():
+        nonlocal group
+        if group:
+            dep = _plus(max(group, key=lambda t: int(t.split(':')[0]) * 60 + int(t.split(':')[1])), 15)
+            trips.append({"type": "normal", "times": [dep, _plus(dep, 12)], "flight": "※"})
+        group = None
 
     for r in range(df.shape[0]):
         # col0=発地, col1=便名, col2=☆マーク等, col3=到着時刻, col4=バス情報, col5=自動運転バス
-        origin = str(df.iloc[r, 0]).strip() if df.iloc[r, 0] is not None else ''
-        flight = str(df.iloc[r, 1]).strip() if df.iloc[r, 1] is not None else ''
-        arr_raw = str(df.iloc[r, 3]).strip() if df.iloc[r, 3] is not None else ''
-        bus_info = str(df.iloc[r, 4]).strip() if df.iloc[r, 4] is not None else ''
-        auto_raw = str(df.iloc[r, 5]).strip() if df.iloc[r, 5] is not None else ''
-
-        # 到着時刻をパース
-        arr_time = parse_time(arr_raw)
+        origin = _cell(df, r, 0) or ''
+        flight = _cell(df, r, 1) or ''
+        arr_time = parse_time(_cell(df, r, 3))
         if not arr_time:
             continue
-
-        # 「他の接続バスをご利用ください」「札幌ANA1174接続便をご利用ください」→ この行の通常バスは無い
-        # （後者は別の航空便の行のバスに乗る案内で，同じバスを 2 便として数えないため）
-        # ただし自動運転バス(col5)がある場合はそちらだけ追加
-        if '他の接続バス' in bus_info or '接続便をご利用' in bus_info:
-            auto_time = parse_time(auto_raw)
-            if auto_time:
-                auto_parts = auto_time.split(':')
-                auto_h, auto_m = int(auto_parts[0]), int(auto_parts[1])
-                auto_arr_min = auto_h * 60 + auto_m + 12
-                auto_arr_h, auto_arr_m = auto_arr_min // 60, auto_arr_min % 60
-                origin_clean = re.sub(r'[※①②③④⑤○◎☆△□]', '', origin).strip()
-                trips.append({
-                    "type": "auto",
-                    "times": [auto_time, f"{auto_arr_h}:{auto_arr_m:02d}"],
-                    "flight": flight,
-                    "origin": origin_clean,
-                })
-            continue
-
-        # バス発車時刻 = 到着の約15分後
-        arr_parts = arr_time.split(':')
-        arr_h, arr_m = int(arr_parts[0]), int(arr_parts[1])
-        bus_dep_min = arr_h * 60 + arr_m + 15
-        bus_dep_h, bus_dep_m = bus_dep_min // 60, bus_dep_min % 60
-        bus_dep = f"{bus_dep_h}:{bus_dep_m:02d}"
-
-        # 小松駅着 = バス発車の約12分後
-        bus_arr_min = bus_dep_min + 12
-        bus_arr_h, bus_arr_m = bus_arr_min // 60, bus_arr_min % 60
-        bus_arr = f"{bus_arr_h}:{bus_arr_m:02d}"
-
-        trip = [bus_dep, bus_arr]
+        mark = _cell(df, r, 2) or ''
+        if mark not in MARKS_OK:
+            raise ValueError(f'空港発の表に未登録の印がある: {mark!r}（{flight}）')
+        auto_raw = _cell(df, r, 5) or ''
+        auto_time = parse_time(auto_raw)
+        if not auto_time and auto_raw not in AUTO_TEXT_OK:
+            raise ValueError(f'自動運転バスの列に未登録の文字がある: {auto_raw!r}（{flight}）')
+        kind = classify_bus_info(_cell(df, r, 4))
         origin_clean = re.sub(r'[※①②③④⑤○◎☆△□]', '', origin).strip()
 
-        # 普通バスを追加（col4が〇/○/※などバスありの場合）
-        trips.append({
-            "type": "normal",
-            "times": trip,
-            "flight": flight,
-            "origin": origin_clean,
-        })
-
-        # 自動運転バスもある場合は別便として追加
-        auto_time = parse_time(auto_raw)
-        if auto_time:
-            auto_parts = auto_time.split(':')
-            auto_h, auto_m = int(auto_parts[0]), int(auto_parts[1])
-            auto_arr_min = auto_h * 60 + auto_m + 12
-            auto_arr_h, auto_arr_m = auto_arr_min // 60, auto_arr_min % 60
-            trips.append({
-                "type": "auto",
-                "times": [auto_time, f"{auto_arr_h}:{auto_arr_m:02d}"],
-                "flight": flight,
-                "origin": origin_clean,
-            })
-
+        if kind == 'merged':
+            if group is None:
+                raise ValueError(f'バス情報が結合セルの続きだが，上に「※」の行が無い（{flight}）')
+            group.append(arr_time)
+        else:
+            close_group()
+            if kind == 'joint':
+                group = [arr_time]
+            elif kind == 'bus':
+                dep = _plus(arr_time, 15)
+                trips.append({"type": "normal", "times": [dep, _plus(dep, 12)], "flight": flight, "origin": origin_clean})
+        if auto_time:  # 自動運転バス(定刻発車)は別便
+            trips.append({"type": "auto", "times": [auto_time, _plus(auto_time, 12)], "flight": flight, "origin": origin_clean})
+    close_group()
     return trips
 
 
