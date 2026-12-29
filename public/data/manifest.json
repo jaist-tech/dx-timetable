@@ -364,6 +364,20 @@
         "label_en": "Holiday schedule + extra trains for the Common Test"
       }
     ],
+    "limo_komatsu": [
+      {
+        "file": "limo_komatsu_2026-12-29_2027-01-03.json",
+        "apply_periods": [
+          {
+            "from": "2026-12-29",
+            "until": "2027-01-03"
+          }
+        ],
+        "schedule_key": "limo_year_end_2026",
+        "label_ja": "年末年始（航空便の時刻変更）",
+        "label_en": "Year-end / New-year (flight time changes)"
+      }
+    ],
     "nomi_renkei_kitamawari": [
       {
         "file": "nomi_renkei_kitamawari_2027-01-01_2027-01-03.json",
