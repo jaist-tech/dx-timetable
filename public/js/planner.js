@@ -112,6 +112,7 @@
       return placeIdx.get(n);
     };
     const patterns = [];
+    const suspended = [];   // この日が全便運休（特別ダイヤの meta.suspended）の路線の名前
     for (const base of Object.keys(manifest.regular || {})) {
       const entry = pickRegularEntry(manifest.regular[base], dateStr);
       if (!entry) continue;
@@ -120,6 +121,13 @@
       const dk = dayKeyFor(base, dateStr, manifest, holidays);
       const spJson = dk.specialFile ? net.raw.special[dk.specialFile] : null;
       for (const r of json.routes) {
+        // 全便運休の日も，その路線の停留所は地点として残す（JAIST が「停留所が見つかりません」にならず，隣の停留所へ歩く経路を探せるように）．
+        // 便の無い停留所を登録するのは運休の路線だけにする（ほかの日の地点の一覧と，停留所のつながりを変えないため）
+        if (spJson && spJson.meta && spJson.meta.suspended) {
+          r.stops.forEach(s => place(s, base));
+          const nm = routeBaseName(r.name);
+          if (!suspended.includes(nm)) suspended.push(nm);
+        }
         let trips;
         if (spJson) {
           const sr = spJson.routes.find(x => x.id === r.id);
@@ -211,7 +219,7 @@
       }
       for (const n of wd.unsnapped || []) if (placeIdx.has(n)) unsnapped.add(placeIdx.get(n));
     }
-    return { dateStr, places, placeIdx, patterns, byPlace, coords, sameMin, explicit, road, unsnapped, hasRoad: !!wd };
+    return { dateStr, places, placeIdx, patterns, byPlace, coords, sameMin, explicit, road, unsnapped, hasRoad: !!wd, suspended };
   }
 
   function distM(a, b) {
@@ -585,7 +593,7 @@
   //   limit: 乗換・待ちの上限が厳しい → needTransfers / needWait（その上限だけを外すと出る経路の，乗換回数・最長の待ちの最小値．
   //          片方だけを外しても出ないときは needBoth=true で，両方の値を両方の上限を外した経路から求める）
   //   after-last / before-first: その日はこの時刻以降（以前）の便が無い → lastDep / firstArr
-  //   unconnected: 日のダイヤ全体でも 2 地点をつなぐ経路が無い
+  //   unconnected: 日のダイヤ全体でも 2 地点をつなぐ経路が無い．suspended にその日の全便運休の路線の名前を入れる
   function diagnose(net, q, arriveMode) {
     const run = extra => plan(net, Object.assign({}, q, { _diag: true, results: 200, minGainPerTransfer: 0 }, extra));
     // 幅を広げて探す（元の幅が既に 1500 分以上なら同じ結果のため省く．一覧の出発の検索は 2000 分）
@@ -618,7 +626,8 @@
       return arriveMode ? { reason: 'before-first', edge: Math.min(...ra.journeys.map(j => j.arr)) }
                         : { reason: 'after-last', edge: Math.max(...ra.journeys.map(j => j.dep)) };
     }
-    return { reason: 'unconnected' };
+    // 全便運休の路線がある日は，その名前を添える（画面は「この日は〜が全便運休のため」と示す）
+    return { reason: 'unconnected', suspended: net.day(q.date).suspended.slice() };
   }
 
   // 経路 j の k 番目の区間（乗車）で降りた停留所から先を，乗換の時刻以降で選び直す候補（前半は j のまま）

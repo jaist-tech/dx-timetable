@@ -306,6 +306,7 @@
       const k = r.needBoth ? 'limitBoth' : r.needTransfers !== null && r.needWait !== null ? 'limitEither' : r.needWait !== null ? 'limitWait' : 'limit';
       return t('route.why.' + k, { n: r.needTransfers, w: r.needWait });
     }
+    if (r.reason === 'unconnected' && r.suspended && r.suspended.length) return t('route.why.suspended', { names: r.suspended.join('・') });
     if (r.reason === 'unconnected') return t('route.why.unconnected');
     if (r.reason === 'before-first') return t('route.why.beforeFirst', { t: Planner.fmtTime(r.edge) });
     return t('route.none');
