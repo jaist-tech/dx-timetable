@@ -402,3 +402,11 @@ test('今の位置の印: 時刻に比例して置き、待つ間は点に止ま
   assert.strictEqual(RC.progressY(pts, 531), null);
   assert.strictEqual(RC.progressY(pts, null), null);
 });
+
+test('運休の停留所しか近くに無い座標からの検索は，停留所が無いとせず運休の路線を返す', async () => {
+  const net = await getNet(), D = '2027-01-01'; await net.ensureDate(D);
+  const c = net.stopsExtra.stops.JAIST, { r } = RC.plan(Planner, net, st({ date: D }), { lat: c.lat, lon: c.lon }, '金沢駅');
+  assert.ok(!r.error);
+  assert.strictEqual(r.reason, 'unconnected');
+  assert.ok(r.suspended.includes('JAISTシャトル'));
+});

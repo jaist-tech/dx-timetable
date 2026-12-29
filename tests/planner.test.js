@@ -639,3 +639,20 @@ test('全便運休の日（2027-01-01 のシャトルとのみバス）も JAIST
   await net.ensureDate('2027-01-04');
   assert.deepStrictEqual(net.day('2027-01-04').suspended, []);
 });
+
+test('全便運休の日の座標からの検索: 運休の停留所を候補に入れず，近くの運行中の駅から探す', async () => {
+  const net = await getNet(); const D = '2027-01-01'; await net.ensureDate(D);
+  const day = net.day(D), at = n => net.stopsExtra.stops[n];
+  // 能美根上駅の近く（のみバスの停留所が 5 か所以上ある）から金沢駅へ行ける
+  const near = { lat: at('根上郵便局').lat, lon: at('根上郵便局').lon };
+  const r = Planner.plan(net, { date: D, from: near, to: '金沢駅', depart: '08:00', nearMaxMin: 30 });
+  assert.ok(!r.error && r.journeys.length > 0);
+  assert.strictEqual(r.journeys[0].legs.find(l => l.type === 'trip').from, '能美根上駅');
+  // 運休の停留所しか近くに無い地点は，指定したときだけ候補にする
+  const jaist = { lat: at('JAIST').lat, lon: at('JAIST').lon };
+  assert.strictEqual(Planner.plan(net, { date: D, from: jaist, to: '金沢駅', depart: '08:00' }).error, 'unknown-place');
+  const s = Planner.plan(net, { date: D, from: jaist, to: '金沢駅', depart: '08:00', suspendedStops: true });
+  assert.strictEqual(s.reason, 'unconnected');
+  assert.deepStrictEqual(s.suspended.slice().sort(), ['JAISTシャトル', 'のみバス']);
+  assert.ok(day.byPlace[day.placeIdx.get('JAIST')].length === 0);
+});

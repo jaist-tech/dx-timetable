@@ -214,6 +214,11 @@
     let q = makeQuery(st, from, to, NEAR_MIN), r = Planner.plan(net, q), far = false;
     if (r.error === 'unknown-place' && hasCoord) {
       q = makeQuery(st, from, to, FAR_MAX_MIN); r = Planner.plan(net, q); far = r.error !== 'unknown-place';
+      // 全便運休の停留所しか近くに無いときは，「停留所が無い」ではなく運休の路線を示す
+      if (!far && net.day(st.date).suspended.length) {
+        const s = Planner.plan(net, Object.assign({}, q, { suspendedStops: true }));
+        if (!s.error) r = s;
+      }
     }
     return { q, r, far, hasCoord };
   }
