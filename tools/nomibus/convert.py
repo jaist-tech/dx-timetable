@@ -254,6 +254,24 @@ def get_stops(data_by_day, direction_label):
     return []
 
 
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "corrections.json"), encoding="utf-8") as _f:
+    TRIP_FIX = json.load(_f)["trip"]
+
+
+def apply_trip_fixes(route_id, stops, schedules):
+    """corrections.json の trip の訂正を当てる．元の値が old と違えば ValueError（訂正表が古くなった）"""
+    for c in TRIP_FIX:
+        if c["route"] != route_id:
+            continue
+        trip = schedules[c["day"]][c["trip"]]
+        k = c["stop_index"]  # 循環ルートでは同じ停留所が 2 回出るため，位置で指す
+        if stops[k] != c["stop"]:
+            raise ValueError(f"訂正表の停留所が合わない: {route_id} の {k} 番目は {stops[k]!r}（訂正表は {c['stop']!r}）")
+        if trip[k] != c["old"]:
+            raise ValueError(f"訂正表の値が元資料と合わない: {route_id} {c['day']} 便{c['trip']} {c['stop']} は {trip[k]!r}（訂正表の old は {c['old']!r}）")
+        trip[k] = c["value"]
+
+
 def convert():
     """中間JSONを読んで nomi_*.json を生成する。
 
@@ -282,6 +300,7 @@ def convert():
 
             stops = get_stops(data_by_day, r["direction_label"])
             schedules = build_schedules(r["day"], data_by_day)
+            apply_trip_fixes(r["id"], stops, schedules)
 
             routes_out.append({
                 "id": r["id"],

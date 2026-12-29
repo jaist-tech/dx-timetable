@@ -25,10 +25,9 @@ DATA = os.path.join(REPO, "public", "data")
 TIME_RE = re.compile(r"^(\d{1,2}):([0-5]\d)$")
 RATIO = (0.5, 2.0)
 # 公式の資料そのものに誤りがあり，読み取りは正しいと確認済みの異常（ファイル名 → 路線 id）．増やすときは理由を書く
-KNOWN_SOURCE_ANOMALY = {
-    # 能美市の時刻表で「松が岡2丁目」が 7:50（前後は 6:49・6:52）．公式側の誤記の可能性が高い（2026-10-07 に確認）
-    "nomi_renkei_minamimawari_2026-03-14_null.json": {"nomi_minamimawari_from_jaist"},
-}
+# 2026-12-29: 能美市の南廻りの 7:50 をここで検査から外していたが，路線の全部の誤りを隠すうえ，PDF の 6:50 で直せた．
+# 公式の誤記は検査から外さず，別の資料で確かめた値を tools/nomibus/corrections.json などの訂正表で入れる．
+KNOWN_SOURCE_ANOMALY = {}
 
 
 def _minutes(t):
