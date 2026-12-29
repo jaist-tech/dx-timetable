@@ -101,6 +101,10 @@ class MailKey(unittest.TestCase):
         self.assertNotEqual(base, self.key(status="✖ 期限切れ", note="今日を覆うデータなし"))
         self.assertNotEqual(base, self.key(apply=APPLY + "| b.pdf | limo_komatsu | 失敗: 解析できない |\n"))
         self.assertNotEqual(base, self.key(fp="g"))
+        self.assertNotEqual(run_local.mail_key("f", "| removed | jaist_access | a.pdf | - | ページから消失 |", "", "", []), run_local.mail_key("f", "", "", "", []))
+        err = lambda t: run_local.mail_key("f", f"## エラー\n\n- {t}", "", "", [])  # noqa: E731
+        self.assertNotEqual(err("ir: ページ取得失敗 timeout"), err("jaist: new.pdf 取得失敗 403"))
+        self.assertEqual(err("ir: ページ取得失敗 timeout"), err("ir: ページ取得失敗 refused"))
 
     def test_detects_changed_note(self):
         note = "\n## 元資料の注記（確認する）\n- limo_komatsu: 注記: "
@@ -116,7 +120,7 @@ class FailureAfterNotices(unittest.TestCase):
             def broken(_):
                 run_local.PENDING[:] = ["未確認のお知らせ X"]
                 raise RuntimeError("commit に失敗")
-            with mock.patch.object(run_local, "parse_args", return_value=argparse.Namespace(clone=d, no_mail=False)), \
+            with mock.patch.object(run_local, "parse_args", return_value=argparse.Namespace(clone=d, no_mail=False, state=os.path.join(d, "state"))), \
                     mock.patch.object(run_local, "run", broken), mock.patch.object(run_local, "send_mail") as send, mock.patch("builtins.print"):
                 run_local.main()
             self.assertEqual(send.call_count, 1)

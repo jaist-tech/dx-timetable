@@ -5,6 +5,8 @@
 import copy
 import json
 import os
+import subprocess
+import tempfile
 import unittest
 
 import validate
@@ -95,6 +97,29 @@ class Broken(unittest.TestCase):
         errs, _ = validate.check_manifest(m)
         self.assertTrue(any("重なる" in e for e in errs))
         self.assertTrue(any("存在しない" in e for e in errs))
+
+
+class Overwritten(unittest.TestCase):
+    """同じ名前で上書きされた時刻表を，上書きの前と比較する（工事中の案内のページで，片方の曜日だけ 0 便になる場合）"""
+    def test_day_without_trips_is_reported(self):
+        doc = {"meta": {"valid_from": "2026-03-14"}, "routes": [{"id": "r", "stops": ["a", "b"], "schedules": {"weekday": [["8:00", "8:10"]], "weekend": [["9:00", "9:10"]]}}]}
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "x.json")
+
+            def save():
+                with open(p, "w", encoding="utf-8") as f:
+                    json.dump(doc, f)
+            git = lambda *a: subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *a], cwd=d, check=True, capture_output=True)  # noqa: E731
+            git("init", "-q")
+            save()
+            self.assertEqual(validate.check_overwritten(p, d), [])  # 新しいファイル
+            git("add", "."), git("commit", "-q", "-m", "x")
+            doc["routes"][0]["schedules"]["weekday"] = [["8:05", "8:15"]]
+            save()
+            self.assertEqual(validate.check_overwritten(p, d), [])  # 時刻だけの変更
+            doc["routes"][0]["schedules"]["weekend"] = []
+            save()
+            self.assertEqual(len(validate.check_overwritten(p, d)), 1)
 
 
 class YearEnd(unittest.TestCase):

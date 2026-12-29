@@ -24,6 +24,9 @@ import urllib.error
 import urllib.request
 import urllib.robotparser
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "watch"))
+import watch  # noqa: E402  拒否の応答を受けたサイトの取得を控える仕組みを共用する
+
 BASE = "https://www.city.nomi.ishikawa.jp/docs/{}.html"
 INDEX_ID = "1242"  # バス停一覧
 UA = "Mozilla/5.0 (compatible; nomibus-timetable-import/1.0; personal timetable app, contact via github)"
@@ -31,6 +34,10 @@ SLEEP = 3.0  # 秒。サイトに優しく
 CACHE_DIR = os.path.join(os.path.dirname(__file__), "cache")
 # True のとき，キャッシュ済みのページも ETag / Last-Modified の条件付き GET で確かめる（未更新なら 304 で本体は転送されない）
 REFRESH = False
+# True のとき取得しない（キャッシュに無いページはリンク切れとして扱う．run.py --auto で公式の PDF に変化が無いとき）
+OFFLINE = False
+KNOWN = set()  # 前回の全ページの確認で読めたページの ID．404 になっても，公式のリンク切れとして外さない
+SEEN = set()  # 今回の実行で読めたページの ID
 _robots = []
 
 # 索引(1242)に出てくるが時刻表とは無関係な定型リンク(フッタ等)。バス停ページ収集から除外。
@@ -60,7 +67,8 @@ def robots_allowed(url):
             with urllib.request.urlopen(req, timeout=30) as r:
                 text = r.read().decode("utf-8", "replace")
             rp.parse(text.splitlines() if "<html" not in text.lower() else [])
-        except Exception:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001
+            watch.note_error(url, e)
             rp.parse([])
         _robots.append(rp)
         time.sleep(SLEEP)
@@ -75,15 +83,20 @@ def fetch(doc_id):
     cached = os.path.exists(path) and os.path.getsize(path) > 0
     prev = {}
     if cached:
-        if not REFRESH:
+        if not REFRESH or OFFLINE:
+            SEEN.add(doc_id)
             with open(path, encoding="utf-8", errors="replace") as f:
                 return f.read(), False
         if os.path.exists(meta_path(doc_id)):
             with open(meta_path(doc_id), encoding="utf-8") as f:
                 prev = json.load(f)
     url = BASE.format(doc_id)
+    if OFFLINE:
+        raise urllib.error.HTTPError(url, 404, "キャッシュに無い（取得しない実行）", None, None)
+    watch.check_refused(url)
     if not robots_allowed(url):
         raise PermissionError("robots.txt で禁止")
+    watch.check_refused(url)
     headers = {"User-Agent": UA, "Accept-Encoding": "gzip, deflate"}
     if prev.get("etag"):
         headers["If-None-Match"] = prev["etag"]
@@ -102,18 +115,27 @@ def fetch(doc_id):
                 import zlib
                 raw = zlib.decompress(raw)
             text = raw.decode("utf-8", errors="replace")
+            watch.note_ok(url)
             meta = {"etag": resp.headers.get("ETag"), "last_modified": resp.headers.get("Last-Modified")}
     except urllib.error.HTTPError as e:
         time.sleep(SLEEP)
         if e.code == 304 and cached:
             with open(path, encoding="utf-8", errors="replace") as f:
+                watch.note_ok(url)
+                SEEN.add(doc_id)
                 return f.read(), False
+        watch.note_error(url, e)
+        raise
+    except OSError as e:
+        time.sleep(SLEEP)
+        watch.note_error(url, e)
         raise
     os.makedirs(CACHE_DIR, exist_ok=True)
     with open(path, "w", encoding="utf-8") as f:
         f.write(text)
     with open(meta_path(doc_id), "w", encoding="utf-8") as f:
         json.dump(meta, f)
+    SEEN.add(doc_id)
     time.sleep(SLEEP)
     return text, True
 
@@ -153,6 +175,8 @@ def main():
     for i, (num, name) in enumerate(stop_links, 1):
         try:
             text, was = fetch(num)
+        except watch.Refused:  # 残りのページも取りに行かない
+            raise
         except Exception as e:  # 取得失敗は握りつぶさず，呼び出し側が中断できるよう記録する
             print(f"  NG {num} ({name}): {e}")
             failed_b.append((num, name))
@@ -175,8 +199,10 @@ def main():
             _, was = fetch(tid)
             if was:
                 fetched_b += 1
+        except watch.Refused:
+            raise
         except urllib.error.HTTPError as e:
-            if e.code == 404 and not os.path.exists(cache_path(tid)):
+            if e.code == 404 and not os.path.exists(cache_path(tid)) and tid not in KNOWN:
                 # 一度も取得できていないページの 404 は公式側のリンク切れ。中断せず記録だけ残す
                 print(f"  DEAD {tid} ({tt}): HTTP 404（公式サイトのリンク切れ。取得対象から外す）")
                 dead_links.append((tid, tt))

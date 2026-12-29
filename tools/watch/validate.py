@@ -216,6 +216,22 @@ def check_file(path, manifest, data_dir=DATA):
     return [e for e in errs if not any(e.startswith(r + "/") for r in known)]
 
 
+def committed_doc(path, repo=REPO):
+    """同じファイル名で上書きされたときの，上書きの前の doc（commit 済みの内容．無ければ None）"""
+    r = subprocess.run(["git", "show", "HEAD:" + os.path.relpath(path, repo)], cwd=repo, text=True, capture_output=True)
+    return json.loads(r.stdout) if r.returncode == 0 else None
+
+
+def check_overwritten(path, repo=REPO):
+    """上書きで，路線・停留所の並び・便数が極端に変わっていないか（のみバスは，更新日が同じなら同じ名前で書く）"""
+    old = committed_doc(path, repo)
+    if old is None:
+        return []
+    with open(path, encoding="utf-8") as f:
+        doc = json.load(f)
+    return [e for e in check_doc(doc, old) if e not in check_doc(doc)]
+
+
 def changed_files():
     out = subprocess.run(["git", "status", "--porcelain", "--untracked-files=all", "public/data/regular"],
                          cwd=REPO, text=True, capture_output=True).stdout
@@ -234,7 +250,10 @@ def main():
     for p in files:
         if not os.path.exists(p):
             continue
-        for e in check_file(p, manifest):
+        errs = check_file(p, manifest)
+        if args.changed:
+            errs += [e for e in check_overwritten(p) if e not in errs]
+        for e in errs:
             print(f"✖ {os.path.basename(p)}: {e}")
             bad += 1
     me, mw = check_manifest(manifest)
