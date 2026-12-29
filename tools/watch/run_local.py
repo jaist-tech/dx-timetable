@@ -214,6 +214,13 @@ def run(args):
         sh(["git", "checkout", "-q", "--", "public/data"], cwd=d, check=False)
         sh(["git", "clean", "-qfd", "public/data"], cwd=d, check=False)
         gate = f"## 検査に落ちたため反映していません（要手動）\n{v.stdout}"
+    missing = [x for x in v.stdout.splitlines() if "特別ダイヤが未登録" in x]  # validate.year_end_warnings．エラーではないため反映は止めず，メールで知らせる
+    if missing:
+        gate += "\n## 年末年始の特別ダイヤが未登録（要手動）\n" + "\n".join(missing) + "\n"
+    # 公式のお知らせ: 時刻表の PDF が変わらない運休・土休日ダイヤ・臨時列車を，確認（ack）されるまで知らせる
+    nt = sh([sys.executable, "tools/watch/notices.py"], cwd=d, check=False)
+    if nt.returncode != 0:
+        gate += "\n## 未確認のお知らせ（要手動）\n" + (nt.stdout if nt.returncode == 10 else f"notices.py が異常終了（終了コード {nt.returncode}）\n{nt.stderr[-500:]}")
     changed = sh(["git", "status", "--porcelain", "public/data"], cwd=d).stdout.strip()
     src_err = "## エラー" in w.stdout  # 公式ページの取得失敗
     nomi_bad = n.returncode != 0
@@ -260,6 +267,7 @@ def run(args):
         head = f"時刻表ソースの更新または期限切れを検知しました．反映の内容は既存のブランチ {branch} と同じため，新しいブランチは作っていません（push はしていません）．"
     elif changed:
         head = f"時刻表ソースの更新または期限切れを検知しました．ブランチ {branch} に反映して止めています（push はしていません）．"
+    if changed:  # 既存のブランチのときも手順を入れる（以前は steps が未定義で例外になり，メールが届かなかった）
         steps = f"""## 確認と反映の流れ（あなたの作業は 1〜3）
 1. プレビューで見る（手元の端末から ssh -L 8800:127.0.0.1:8800 <共有サーバー> のあとで開く）:
    {preview}
@@ -268,7 +276,7 @@ def run(args):
 3. GitHub で {branch} → main の PR（Pull Request）を作り，確認して merge する（main への push で deploy.yml が GitHub Pages に公開する）
 問題があれば何もしなくてよい（次回の実行で同じ内容は再送しない）．起点は手元の main（{args.base}）で，PR には時刻表のデータの変更だけが含まれる．main へのマージはあなたの確認と承認を取ってから行う．"""
     else:
-        head = "時刻表ソースの更新または期限切れを検知しましたが，自動で反映できたデータはありません（ブランチは作っていません）．"
+        head = "時刻表ソースの更新または期限切れまたは未確認のお知らせを検知しましたが，自動で反映できたデータはありません（ブランチは作っていません）．"
         steps = "## あなたの作業\n下の「要手動」「検知レポート」の行を確認し，必要なら tools/admin/ で PDF を追加してください．"
     body = f"""{head}
 

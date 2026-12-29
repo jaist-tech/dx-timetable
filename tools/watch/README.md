@@ -74,7 +74,7 @@ python3 -m unittest discover -s tools/watch -p 'test_*.py'   # 試験（過去�
 | JSON | 時刻の書式，便ごとの時刻数＝停留所数，便内の時刻が単調増加（日またぎは許す），有効期間の日付 |
 | manifest | ファイルの実在，期間の重なり（エラー），切れ目・開いたままの旧エントリ（警告） |
 
-公式の資料自体の誤りで落ちる既知の例は `validate.py` の `KNOWN_SOURCE_ANOMALY` に理由つきで登録する（現在 1 件: のみバス南回りの「松が岡 2 丁目」7:50）。
+公式の資料自体の誤りで落ちる既知の例は `validate.py` の `KNOWN_SOURCE_ANOMALY` に理由つきで登録する（現在は無し）。
 
 ## 定期実行の監視
 
@@ -108,3 +108,39 @@ cron（月・木 09:00）→ run_local.py（手元のコード）: クローン�
 - 2026-11-26〜12-03 は判定に日付が入っていたため，同じ内容のブランチとメールが実行のたびに作られた（修正済み）
 - 反映した時刻表は，commit の前に変更履歴（`public/data/changelog.json`）へ項目として加える（`tools/changelog/changelog.py --add-missing`．文は区間と期間から作り，メールの「変更履歴」の節に出す）．変更履歴は実行の日付を含むため，同じ内容かの判定から除く
 - cron: `0 9 * * 1,4 ~/project/dx-timetable/tools/watch/run_local.sh`（ログ `~/project/tmp/dx-timetable-watch.log`）．2026-10-10 まで `run_local.sh` の cd が 1 階層多く一度も動いていなかった（修正済み）
+
+## 元資料との照合 (`source_gate.py`)
+
+2026-12-29 に，空港バスの PDF の「ウィンター期間中、運休」の行から運休中の便を作っていた誤りが見つかった．
+パーサーの出力と既存の JSON の一致だけを見ていて，元資料との食い違いを検知できなかったため，`apply.py` は書き込みの前に次の 2 つで照合し，どちらかに引っかかれば「要手動: 元資料との照合で止めた」にする．
+
+| 層 | 手段 | 止める条件 |
+|---|---|---|
+| 1（機械） | PDF の各行から時刻・空白を除き，数字を # にした文字を，区間ごとの登録表 `known_text.json` と比較する | 未登録の行が 1 つでもある（新しい注記・様式の変化） |
+| 3（AI） | PDF のページの画像を `claude -p`（Read だけ）に書き起こさせ，解析結果と便の単位で比較する | 便が 1 つでも違う，または AI の失敗（1 回再試行） |
+
+- IR の照合は，2026-03-14 改定の PDF の 417 便で一致した（2026-12-29，claude-opus-5-5，effort high，約 1 ドル）．
+- AI には時刻を見せず（路線・停留所・曜日区分の骨組みだけ），AI の結果でデータを書き換えない．
+- AI の結果は `ai_cache/` に PDF と骨組みのハッシュでキャッシュする（commit しない）．
+- 取得した PDF は `pdf_cache/` に残す（commit しない）．
+- 止まったときは，その PDF を見て確認してから次で登録する．
+
+```bash
+uv run --with pdfplumber python tools/watch/source_gate.py text 区間 tools/watch/pdf_cache/<ファイル>          # 未登録の行を見る
+uv run --with pdfplumber python tools/watch/source_gate.py approve-text 区間 tools/watch/pdf_cache/<ファイル>  # 確かめた後に登録する
+uv run --with pdfplumber --with pandas python tools/watch/source_gate.py ai 区間 public/data/regular/<JSON> <PDF>  # AI の照合だけを行う
+```
+
+パーサーの側も既定を拒否にした．空港バスのバス情報の列（`limo_komatsu.py` の分類表），のみバスの時刻のセル（`tools/nomibus/parse.py` の `NO_STOP` と `corrections.json`），IR の運行条件（凡例の塗りの色で決め，印の文字は照合だけに使う）は，未登録の文字・食い違いで止まる．公式の資料の誤記は検査から外さず，別の資料で確認した値を訂正表で入れる．
+
+## 公式のお知らせの監視 (`notices.py`)
+
+年末年始の運休・土休日ダイヤ・臨時列車は，時刻表の PDF が変わらず，お知らせのページにだけ掲載されることがある．
+`run_local.py` は IR いしかわ鉄道・北陸鉄道のお知らせと，のみバスの運行情報を読み，確認の登録がまだの見出しを，登録されるまで毎回メールで知らせる．グッズの販売など運行に関係しないと分かる語だけを除き，判断できない見出しは知らせる．
+
+```bash
+python3 tools/watch/notices.py                                   # 未確認のお知らせを見る
+python3 tools/watch/notices.py ack "キー" --note "反映の要否と理由"   # 確認した後に登録する（notices_ack.json を commit する）
+```
+
+12 月から 1/3 までは，年末年始の特別ダイヤが未登録の区間もメールで知らせる（`validate.py` の `year_end_warnings`）．

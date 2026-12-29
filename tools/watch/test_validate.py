@@ -61,6 +61,11 @@ class Broken(unittest.TestCase):
         sch["weekday"] = sch["weekday"][:10]
         self.fails("極端")
 
+    def test_trip_with_single_time(self):
+        trip = self.doc["routes"][0]["schedules"]["weekday"][0]
+        trip[1:] = [""] * (len(trip) - 1)
+        self.fails("時刻が 2 駅に満たない")
+
     def test_duplicate_trip(self):
         w = self.doc["routes"][0]["schedules"]["weekday"]
         w.insert(5, list(w[4]))
@@ -90,6 +95,18 @@ class Broken(unittest.TestCase):
         errs, _ = validate.check_manifest(m)
         self.assertTrue(any("重なる" in e for e in errs))
         self.assertTrue(any("存在しない" in e for e in errs))
+
+
+class YearEnd(unittest.TestCase):
+    def test_missing_year_end_is_reported_only_in_season(self):
+        from datetime import date
+        m = {"regular": {"nomi_a": [], "ir_ishikawa": [], "limo_komatsu": []},
+             "special": {"ir_ishikawa": [{"fallback_to": "weekend", "apply_periods": [{"from": "2026-12-30", "until": "2027-01-03"}]}]}}
+        for d in (date(2026, 12, 1), date(2027, 1, 2)):
+            w = validate.year_end_warnings(m, d)
+            self.assertEqual(len(w), 1)
+            self.assertIn("nomi_a", w[0])
+        self.assertEqual(validate.year_end_warnings(m, date(2027, 6, 1)), [])
 
 
 if __name__ == "__main__":
