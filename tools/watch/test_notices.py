@@ -49,6 +49,12 @@ class Notices(unittest.TestCase):
         changed = IR.replace("ダイヤ設定について", "ダイヤ設定について（変更）")
         self.assertEqual(len(self.scan(ack, **{"ishikawa-railway": changed})[0]), 1)
 
+    def test_unreadable_heading_and_empty_table_are_reported(self):
+        todo, _ = self.scan(**{"ishikawa-railway": IR + '<a href="/news/9003">日付の無い見出し</a>', "city.nomi": "<h2>運行内容の変更</h2><p>別の形</p>"})
+        text = "\n".join(t for _, _, t in todo)
+        self.assertIn("/news/9003", text)
+        self.assertIn("表の行を 1 件も読めない", text)
+
     def test_empty_page_and_fetch_failure_are_not_silent(self):
         _, err = self.scan(**{"ishikawa-railway": "<html></html>", "hokutetsu": OSError("x")})
         self.assertEqual(len(err), 2)

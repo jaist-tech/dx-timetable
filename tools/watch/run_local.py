@@ -50,6 +50,7 @@ def send_mail(subject, body):
         s.send_message(msg)
 
 
+PENDING = []  # run() が例外で止まっても知らせる内容（未確認のお知らせなど）
 FAIL_STREAK_MAIL = 2  # 続けてこの回数失敗したらメールで知らせる
 
 
@@ -144,6 +145,7 @@ def mail_key(fp, w_out, a_out, gate, flags):
     """
     items = [fp, gate, *flags]
     items += sorted(l for l in a_out.splitlines() if l.startswith("|") and ("要手動" in l or "失敗" in l))
+    items += sorted(l for l in a_out.partition("## 元資料の注記")[2].splitlines() if l.startswith("- "))  # 便が同じで注記だけが変わったとき
     for l in w_out.splitlines():
         m = re.match(r"^\| (\S+) \| ([⚠✖] \S+) \|", l)
         if m:
@@ -172,9 +174,11 @@ def main():
         print(note)
     if os.path.isdir(os.path.join(d, ".git")):
         streak, first, hpath = record_run(d, ok, note)
+        if PENDING and not ok and streak < FAIL_STREAK_MAIL and not args.no_mail:  # 通常のメールの前に止まった．お知らせを次回まで待たせない
+            send_mail("[時刻表] 定期実行が途中で失敗しました（要手動の内容あり）", "\n".join(PENDING) + f"\n\n失敗の理由:\n{note}")
         if first and not args.no_mail:
             send_mail("[時刻表] 定期実行が続けて失敗しています",
-                      f"run_local.py が {streak} 回続けて失敗しました（直近の理由）．\n\n{note}\n\n"
+                      f"run_local.py が {streak} 回続けて失敗しました（直近の理由）．\n\n{note}\n\n" + "\n".join(PENDING) + "\n\n"
                       f"履歴: {d}/.git/run_history.json\nログ: ~/project/tmp/dx-timetable-watch.log")
             mark_alerted(hpath)  # 送れなかったとき（例外）は印を付けず，次回に再送する
     return rc
@@ -221,6 +225,7 @@ def run(args):
     nt = sh([sys.executable, "tools/watch/notices.py"], cwd=d, check=False)
     if nt.returncode != 0:
         gate += "\n## 未確認のお知らせ（要手動）\n" + (nt.stdout if nt.returncode == 10 else f"notices.py が異常終了（終了コード {nt.returncode}）\n{nt.stderr[-500:]}")
+    PENDING[:] = [gate] if gate else []
     changed = sh(["git", "status", "--porcelain", "public/data"], cwd=d).stdout.strip()
     src_err = "## エラー" in w.stdout  # 公式ページの取得失敗
     nomi_bad = n.returncode != 0
@@ -241,10 +246,13 @@ def run(args):
             cl_report = "## 変更履歴\n" + (c.stdout if c.returncode == 0 else f"要手動: 変更履歴の項目を加えられなかった（終了コード {c.returncode}）\n{c.stderr[-500:]}")
         sh(["git", "add", "public/data", "tools/watch/state.json"], cwd=d)
         fp = data_fingerprint(d, args.base)
-    flags = [f"nomi_bad={nomi_bad}", f"src_err={src_err}", "crashed=" + ",".join(x[0] for x in crashed)]
+    # 未確認のお知らせは，内容が同じでも週に 1 回は知らせ直す
+    week = "-".join(map(str, datetime.now().isocalendar()[:2])) if nt.returncode != 0 else ""
+    flags = [f"notices={week}", f"nomi_bad={nomi_bad}", f"src_err={src_err}", "crashed=" + ",".join(x[0] for x in crashed)]
     digest = mail_key(fp, w.stdout, a.stdout, gate, flags)
     mark = os.path.join(d, ".git", "last_mailed")
     if os.path.exists(mark) and open(mark).read() == digest:
+        PENDING.clear()
         print("前回のメールと同じ内容のため，ブランチも作らずメールも送らない")
         return 0, ok, note
     branch = "（ブランチなし．public/data の変更なし）"
@@ -298,6 +306,7 @@ def run(args):
     send_mail(f"[時刻表] 更新を検知・確認待ち（{branch}）", body)
     with open(mark, "w") as f:
         f.write(digest)
+    PENDING.clear()
     print("メールを送信した")
     return 0, ok, note
 

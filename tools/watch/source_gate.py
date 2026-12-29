@@ -37,11 +37,18 @@ AI_TIMEOUT_S = 1800
 TIME_RE = re.compile(r"\d{1,2}\s*[:;：]\s*\d{2}")
 
 
+# 運行の条件を書いた行．日付・時刻の違いも止める条件にする（「12/1 は運休」が「12/8 は運休」に変わっても便の時刻は変わらない）
+CONDITION_RE = re.compile(r"運休|休止|休業|変更|臨時|遅|早発|除く|限定|限り|通過|運転日|運行日|運行しな|運行いたしま")
+
+
 # ---------- 層 1: 残りの文字の登録表 ----------
 
 def residual(line):
-    """行から時刻と空白を除き，数字を # にし，NFKC で正規化した文字．数字と記号だけの行は '' にする"""
+    """行から時刻と空白を除き，数字を # にし，NFKC で正規化した文字．数字と記号だけの行は '' にする．
+    運行の条件を書いた行（CONDITION_RE）は，日付と時刻を残す"""
     s = unicodedata.normalize("NFKC", line)
+    if CONDITION_RE.search(re.sub(r"\s+", "", s)):
+        return re.sub(r"\s+", "", s)
     s = TIME_RE.sub("", s)
     s = re.sub(r"\s+", "", s)
     s = re.sub(r"\d+", "#", s)  # 日付・便名の数字の違いでは止めない（毎月の期間の書き換えで止まり続けないように．時刻と便は層 3 が見る）
@@ -193,6 +200,11 @@ def compare(payload, transcript):
     """解析結果と書き起こしの便の食い違いの一覧（空なら一致）"""
     problems = []
     tr = {r.get("id"): r for r in transcript.get("routes") or []}
+    have = {r["id"]: set(r["schedules"]) for r in payload["routes"]}
+    for rid, t in tr.items():  # 書き起こしにだけある路線・曜日区分（解析の欠落）
+        extra = sorted(k for k, v in (t.get("schedules") or {}).items() if v and k not in have.get(rid, set()))
+        if rid not in have or extra:
+            problems.append(f"{rid}: 解析に無い路線・曜日区分が書き起こしにある {extra}")
     for r in payload["routes"]:
         t = tr.get(r["id"])
         if t is None:
@@ -247,14 +259,17 @@ def ai_check(segment, pdf_paths, payload):
     return problems, rec
 
 
+def text_reasons(segment, pdf_paths):
+    """層 1 だけの止める理由"""
+    unk = unknown_lines(segment, pdf_paths)
+    return [f"未登録の文言 {len(unk)} 行（例: {' ／ '.join(unk[:5])[:300]}）．人が PDF を確かめた後に approve-text で登録する"] if unk else []
+
+
 def gate(segment, pdf_paths, payload, notes=None):
     """層 1 と層 3 をまとめて行う．戻り値は止める理由の一覧（空なら通す）．
     notes に list を渡すと，書き起こしの注記（運休・日付限定）と自信の無い箇所を加える．便の時刻が一致しても
     日付限定の運休は時刻の照合では見つからない（2026-12-29 に注記を読み捨てて漏れた）ため，呼ぶ側が必ず報告に出す"""
-    reasons = []
-    unk = unknown_lines(segment, pdf_paths)
-    if unk:
-        reasons.append(f"未登録の文言 {len(unk)} 行（例: {' ／ '.join(unk[:5])[:300]}）．人が PDF を確かめた後に approve-text で登録する")
+    reasons = text_reasons(segment, pdf_paths)
     problems, rec = ai_check(segment, pdf_paths, payload)
     if notes is not None:
         tr = rec.get("transcript") or {}

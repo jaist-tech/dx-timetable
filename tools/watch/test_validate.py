@@ -108,6 +108,14 @@ class YearEnd(unittest.TestCase):
             self.assertIn("nomi_a", w[0])
         self.assertEqual(validate.year_end_warnings(m, date(2027, 6, 1)), [])
 
+    def test_year_end_partly_registered_is_reported(self):
+        from datetime import date
+        sp = lambda a, b: [{"apply_periods": [{"from": a, "until": b}]}]  # noqa: E731
+        m = {"regular": {"nomi_a": [], "ishikawa_line": []},
+             "special": {"nomi_a": sp("2027-01-01", "2027-01-02"), "ishikawa_line": sp("2026-12-31", "2026-12-31")}}
+        w = validate.year_end_warnings(m, date(2026, 12, 29))  # のみバスは 1/3 が欠けている．石川線は 1/1〜1/3 が祝日・土・日
+        self.assertEqual([x.split(":")[0] for x in w], ["nomi_a"])
+
 
 if __name__ == "__main__":
     unittest.main()

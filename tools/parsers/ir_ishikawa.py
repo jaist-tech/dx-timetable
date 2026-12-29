@@ -206,10 +206,16 @@ def legend_colors(page):
 
 
 def fill_operation(page, legend, x, y):
-    """点 (x, y) を覆う塗りの色から運行条件を返す．凡例の色が無ければ 'daily'"""
-    ops = {legend[tuple(r['non_stroking_color'])] for r in page.rects
-           if r.get('fill') and isinstance(r.get('non_stroking_color'), (list, tuple))
-           and tuple(r['non_stroking_color']) in legend and r['x0'] <= x <= r['x1'] and r['top'] <= y <= r['bottom']}
+    """点 (x, y) を覆う塗りの色から運行条件を返す．塗りが無いか白なら 'daily'，凡例に無い色なら止める"""
+    colors = set()
+    for r in page.rects:
+        if r.get('fill') and r['x0'] <= x <= r['x1'] and r['top'] <= y <= r['bottom']:
+            c = r.get('non_stroking_color')
+            colors.add(tuple(c) if isinstance(c, (list, tuple)) else (c,))
+    colors = {c for c in colors if any(v != 1 for v in c)}
+    if colors - set(legend):
+        raise MarkError(f"({x:.0f}, {y:.0f}) に凡例に無い塗りの色がある（{sorted(map(str, colors - set(legend)))}）")
+    ops = {legend[c] for c in colors}
     if len(ops) > 1:
         raise MarkError(f"({x:.0f}, {y:.0f}) に凡例の色が 2 つ重なる")
     return ops.pop() if ops else 'daily'

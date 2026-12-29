@@ -47,6 +47,11 @@ def parse_list(page, base):
         d = re.match(r"(20\d\d\.\d{1,2}\.\d{1,2})\s+(?:\S+\s+)?(.+)", t)
         if d:  # 日付の無いものはメニューのリンク
             out[f"{urljoin(base, m.group(1)).rstrip('/')} {d.group(2)}"] = t
+    read = {k.split(" ", 1)[0] for k in out}
+    for m in re.finditer(r'href="([^"]*/news/(?:news-)?\d+/?)"', page):  # 日付の形などが違って読めなかったものも落とさない
+        u = urljoin(base, m.group(1)).rstrip("/")
+        if u not in read:
+            out[f"{u} （見出しを読めない）"] = f"見出しを読めないお知らせ {u}"
     return out
 
 
@@ -60,6 +65,8 @@ def parse_table(page, base):
                 t = " ／ ".join(c for c in r if c)
                 if t:
                     out[f"{base} {t}"] = t
+    if not out:  # 変更が無くなったのか，ページの構造が変わったのかを人が確認する
+        out[f"{base} （運行内容の変更の表が 0 行）"] = "「運行内容の変更」の表の行を 1 件も読めない"
     return out
 
 
@@ -85,7 +92,7 @@ def scan(fetch=watch.fetch):
             errors.append(f"{sid}: お知らせの取得に失敗（{e}）")
             continue
         items = (parse_list if kind == "list" else parse_table)(page, url)
-        if not items and (kind == "list" or "運行内容の変更" not in page):  # 0 件を「お知らせなし」と扱わない
+        if not items or (kind == "table" and "運行内容の変更" not in page):  # 0 件を「お知らせなし」と扱わない
             errors.append(f"{sid}: お知らせを 1 件も読み取れない（ページの構造の変更の可能性）{url}")
         todo += [(sid, k, t) for k, t in items.items() if relevant(sid, t) and k not in ack]
     return todo, errors

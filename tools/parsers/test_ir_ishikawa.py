@@ -97,6 +97,11 @@ class SectionOperations(unittest.TestCase):
         with self.assertRaises(ir.MarkError):
             self.ops()
 
+    def test_unknown_fill_stops(self):
+        self.fill(0, (0.5, 0.9, 0.5))
+        with self.assertRaises(ir.MarkError):
+            self.ops()
+
     def test_missing_legend_stops(self):
         self.page.rects = []
         with self.assertRaises(ir.MarkError):

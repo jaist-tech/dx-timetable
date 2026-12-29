@@ -2,11 +2,13 @@
 
     python3 -m unittest discover -s tools/watch -p 'test_*.py'
 """
+import argparse
 import json
 import os
 import subprocess
 import tempfile
 import unittest
+from unittest import mock
 
 import run_local
 
@@ -99,6 +101,27 @@ class MailKey(unittest.TestCase):
         self.assertNotEqual(base, self.key(status="✖ 期限切れ", note="今日を覆うデータなし"))
         self.assertNotEqual(base, self.key(apply=APPLY + "| b.pdf | limo_komatsu | 失敗: 解析できない |\n"))
         self.assertNotEqual(base, self.key(fp="g"))
+
+    def test_detects_changed_note(self):
+        note = "\n## 元資料の注記（確認する）\n- limo_komatsu: 注記: "
+        self.assertNotEqual(self.key(apply=APPLY + note + "12/1 は運休"), self.key(apply=APPLY + note + "12/8 は運休"))
+
+
+class FailureAfterNotices(unittest.TestCase):
+    """お知らせを読んだ後に例外で止まっても，その内容を 1 回目の失敗で知らせる"""
+    def test_pending_is_mailed_at_first_failure(self):
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(os.path.join(d, ".git"))
+
+            def broken(_):
+                run_local.PENDING[:] = ["未確認のお知らせ X"]
+                raise RuntimeError("commit に失敗")
+            with mock.patch.object(run_local, "parse_args", return_value=argparse.Namespace(clone=d, no_mail=False)), \
+                    mock.patch.object(run_local, "run", broken), mock.patch.object(run_local, "send_mail") as send, mock.patch("builtins.print"):
+                run_local.main()
+            self.assertEqual(send.call_count, 1)
+            self.assertIn("未確認のお知らせ X", send.call_args[0][1])
+            run_local.PENDING.clear()
 
 
 if __name__ == "__main__":

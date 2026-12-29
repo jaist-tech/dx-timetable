@@ -43,6 +43,15 @@ class Compare(unittest.TestCase):
         t["routes"][0]["schedules"] = {"weekend": t["routes"][0]["schedules"]["weekday"]}
         self.assertTrue(sg.compare(payload(TRANSCRIPT["routes"][0]["schedules"]["weekday"]), t))
 
+    def test_route_and_day_missing_in_parse_are_caught(self):
+        t = copy.deepcopy(TRANSCRIPT)
+        trips = t["routes"][0]["schedules"]["weekday"]
+        t["routes"][0]["schedules"]["weekend"] = trips
+        self.assertTrue(sg.compare(payload(trips), t))
+        t = copy.deepcopy(TRANSCRIPT)
+        t["routes"].append({"id": "to_airport", "schedules": {"weekday": trips}})
+        self.assertTrue(sg.compare(payload(trips), t))
+
     def test_zero_padding_is_ignored(self):
         self.assertEqual(sg.compare(payload([["11:45", "11:57"], ["12:45", "12:57"], ["13:50", "14:02"]]),
                                     {"routes": [{"id": "from_airport", "schedules": {"weekday": [
@@ -51,7 +60,11 @@ class Compare(unittest.TestCase):
 
 class Residual(unittest.TestCase):
     def test_times_and_spaces_are_removed(self):
-        self.assertEqual(sg.residual("□上海 MU557 12:35 ウィンター期間中、運休"), "□上海MU#ウィンター期間中、運休")
+        self.assertEqual(sg.residual("□上海 MU557 12:35 ウィンター期間中、運休"), "□上海MU55712:35ウィンター期間中、運休")
+        self.assertEqual(sg.residual("□上海 MU557 12:35"), "□上海MU#")
+
+    def test_date_of_condition_is_kept(self):
+        self.assertNotEqual(sg.residual("12月1日(火)全便運休"), sg.residual("12月8日(火)全便運休"))
 
     def test_number_only_line_is_empty(self):
         self.assertEqual(sg.residual("8:00 8:01 8:02 310"), "")

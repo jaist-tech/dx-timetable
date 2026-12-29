@@ -145,9 +145,16 @@ def year_end_warnings(manifest, today):
         return []
     y = today.year if today.month == 12 else today.year - 1
     lo, hi = f"{y}-12-29", f"{y + 1}-01-03"
+    core = [date(y + 1, 1, d) for d in (1, 2, 3)]  # 三が日は 1 日でも欠けたら知らせる
+    with open(os.path.join(DATA, "holidays.json"), encoding="utf-8") as f:
+        holidays = set(json.load(f))
+    # 鉄道は三が日に土休日ダイヤで走るため，土日・祝日に当たる日は登録が無くてよい（バスは運休するため登録が要る）
+    auto = lambda seg, d: seg in ("ir_ishikawa", "ishikawa_line") and (d.weekday() >= 5 or d.isoformat() in holidays)  # noqa: E731
     sp = manifest.get("special") or {}
+    periods = lambda seg: [p for e in sp.get(seg, []) for p in e.get("apply_periods") or []]  # noqa: E731
     miss = [seg for seg in manifest.get("regular") or {} if YEAR_END_SEGMENTS.match(seg)
-            and not any(p["from"] <= hi and p["until"] >= lo for e in sp.get(seg, []) for p in e.get("apply_periods") or [])]
+            and not (any(p["from"] <= hi and p["until"] >= lo for p in periods(seg))
+                     and all(auto(seg, d) or any(p["from"] <= d.isoformat() <= p["until"] for p in periods(seg)) for d in core))]
     return [f"{seg}: 年末年始（{lo}〜{hi}）の特別ダイヤが未登録．公式のお知らせを確認する" for seg in miss]
 
 
