@@ -146,6 +146,7 @@ def mail_key(fp, w_out, a_out, gate, flags):
     items = [fp, gate, *flags]
     items += sorted(l for l in a_out.splitlines() if l.startswith("|") and ("要手動" in l or "失敗" in l))
     items += sorted(l for l in a_out.partition("## 元資料の注記")[2].splitlines() if l.startswith("- "))  # 便が同じで注記だけが変わったとき
+    items += sorted(l.split("失敗")[0] for l in w_out.partition("## エラー")[2].splitlines() if l.startswith("- "))  # 取得に失敗した資料（理由の文は含めない）
     for l in w_out.splitlines():
         m = re.match(r"^\| (\S+) \| ([⚠✖] \S+) \|", l)
         if m:
@@ -327,6 +328,8 @@ def run(args):
     needs = w.returncode == 10 or a.returncode == 10 or bool(changed) or bool(other_gate) or nomi_bad or bool(crashed) or unsent
     print(w.stdout, a.stdout, nomi_report, gate, sep="\n")
     if not needs:
+        if ok and nt.returncode == 0 and os.path.exists(os.path.join(d, ".git", "last_mailed")):
+            os.remove(os.path.join(d, ".git", "last_mailed"))  # 解消した後に同じことが起きたら，また知らせる
         return 0, ok, note
     fp = ""
     cl_report = ""

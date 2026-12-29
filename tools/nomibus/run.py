@@ -142,11 +142,11 @@ def step_auto(today):
     return {"full_at": today, "sig": sig, "pages": sorted(crawl.SEEN), "follow": follow}
 
 
-def pdf_notice(done, results):
-    """PDF が変わったのに，ページの時刻に差が無いときの知らせ（follow の間．文は同じ内容の再送を避けるため変えない）"""
-    if not done or not done.get("follow") or any(status in ("written", "new_version") for _, _, status, _ in results):
+def pdf_notice(done):
+    """PDF が変わったことの知らせ（follow の間．文は同じ内容の再送を避けるため変えない）"""
+    if not done or not done.get("follow"):
         return None
-    return f"要手動: のみバスの公式の時刻表の PDF が更新されたが，各ページの時刻に変化が無い．PDF を確認する（{done['follow']} までは実行のたびに全ページを確認する）{GUIDE_URL}"
+    return f"要手動: のみバスの公式の時刻表の PDF が更新された．ページから反映した内容と PDF が合うかを確認する（{done['follow']} までは実行のたびに全ページを確認する）{GUIDE_URL}"
 
 
 def step_parse():
@@ -319,7 +319,7 @@ def main():
     if args.auto:
         stop_if_line_vanished(results, today_str)
     update_manifest(results, today_str, args.dry_run)
-    note = pdf_notice(done, results)
+    note = pdf_notice(done)
     if note:
         print(note)
     if done:  # 読み取り・変換に失敗したときは，次回も全ページを確認する

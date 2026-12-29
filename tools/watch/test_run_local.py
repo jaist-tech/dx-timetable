@@ -102,6 +102,9 @@ class MailKey(unittest.TestCase):
         self.assertNotEqual(base, self.key(apply=APPLY + "| b.pdf | limo_komatsu | 失敗: 解析できない |\n"))
         self.assertNotEqual(base, self.key(fp="g"))
         self.assertNotEqual(run_local.mail_key("f", "| removed | jaist_access | a.pdf | - | ページから消失 |", "", "", []), run_local.mail_key("f", "", "", "", []))
+        err = lambda t: run_local.mail_key("f", f"## エラー\n\n- {t}", "", "", [])  # noqa: E731
+        self.assertNotEqual(err("ir: ページ取得失敗 timeout"), err("jaist: new.pdf 取得失敗 403"))
+        self.assertEqual(err("ir: ページ取得失敗 timeout"), err("ir: ページ取得失敗 refused"))
 
     def test_detects_changed_note(self):
         note = "\n## 元資料の注記（確認する）\n- limo_komatsu: 注記: "
