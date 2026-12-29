@@ -527,6 +527,8 @@ const ROUTE_NAMES_EN = {
 // Segment route name translations (from segment JSON route.name)
 const SEG_ROUTE_NAMES_EN = {
   // 地点の選択一覧用（方向をまとめた路線名）
+  'JAISTシャトル': 'JAIST Shuttle',
+  'のみバス': 'Nomi Bus',
   'JAISTシャトル 鶴来線': 'JAIST Shuttle Tsurugi Line',
   'JAISTシャトル 小松線': 'JAIST Shuttle Komatsu Line',
   '北陸鉄道 石川線': 'Hokuriku Railway Ishikawa Line',
