@@ -8,7 +8,8 @@ public/data/regular/nomi_*.json および manifest.json を更新する。
     cd tools/nomibus
     python3 run.py              # キャッシュ再利用 + 差分のみ更新
     python3 run.py --fetch      # キャッシュを破棄して全ページを再取得
-    python3 run.py --refresh    # 条件付き GET で更新分だけ再取得（定期実行用）
+    python3 run.py --refresh    # 条件付き GET で更新分だけ再取得
+    python3 run.py --auto       # 公式の PDF が変わったときと 28 日ごとだけ --refresh を行う（定期実行用）
     python3 run.py --dry-run    # public/ を書き換えずに変更内容だけ表示
 
 通常の更新フロー:
@@ -55,6 +56,61 @@ def step_fetch(force: bool, refresh: bool = False):
     if failed:
         print(f"取得に失敗したページが {len(failed)} 件あるため中断します")
         sys.exit(2)
+
+
+FULL_DAYS = 28  # 公式の PDF に変化が無くても，この日数ごとに全ページを確認する（PDF に出ない HTML だけの修正を拾う）
+GUIDE_URL = "https://www.city.nomi.lg.jp/docs/1760.html"  # 時刻表の PDF を掲載しているページ
+
+
+def pdf_signature():
+    """公式の時刻表 PDF の {URL: [更新日時, 大きさ]}（ページ 1 件の GET と，PDF ごとの HEAD だけ）"""
+    import html
+    import re
+    from urllib.parse import urljoin
+    import watch
+    _, _, body = watch.fetch(GUIDE_URL)
+    page = watch.strip_comments(body.decode("utf-8", "replace"))
+    links = [(urljoin(GUIDE_URL, html.unescape(u)), re.sub(r"<[^>]+>", "", t))
+             for u, t in re.findall(r'(?s)<a[^>]*href="([^"]+\.pdf)"[^>]*>(.*?)</a>', page)]
+    urls = sorted({u for u, t in links if "時刻表" in t})
+    if not urls:
+        raise RuntimeError(f"時刻表の PDF のリンクが無い（ページの構造の変更の可能性）{GUIDE_URL}")
+    out = {}
+    for u in urls:
+        _, h, _ = watch.fetch(u, method="HEAD")
+        out[u] = [h.get("Last-Modified") or h.get("ETag"), h.get("Content-Length")]
+    return out
+
+
+def need_full(state, sig, today, cached):
+    """全ページを確認する理由．不要なら None"""
+    from datetime import date
+    if not cached:
+        return "キャッシュが無い"
+    if not state.get("full_at"):
+        return "前回の記録が無い"
+    if state.get("sig") != sig:
+        return "公式の時刻表の PDF が変わった"
+    if (date.fromisoformat(today) - date.fromisoformat(state["full_at"])).days >= FULL_DAYS:
+        return f"前回の全ページの確認（{state['full_at']}）から {FULL_DAYS} 日たった"
+    return None
+
+
+def step_auto(today):
+    """定期実行: 公式の PDF が変わったときと FULL_DAYS ごとだけ全ページを確認し，それ以外はキャッシュから作る"""
+    import crawl
+    import watch
+    state = watch.load_state("nomibus.json", {})
+    sig = pdf_signature()
+    why = need_full(state, sig, today, os.path.exists(crawl.cache_path(crawl.INDEX_ID)))
+    if why is None:
+        print(f"公式の時刻表の PDF に変化なし．全ページの確認は省略（前回 {state['full_at']}）")
+        crawl.OFFLINE = True
+        step_fetch(False)
+        return
+    print(f"全ページを確認する: {why}")
+    step_fetch(False, refresh=True)
+    watch.save_state("nomibus.json", {"full_at": today, "sig": sig})
 
 
 def step_parse():
@@ -197,6 +253,10 @@ def main():
         help="キャッシュを残し，条件付き GET（ETag / Last-Modified）で更新のあったページだけ再取得する（定期実行用）"
     )
     parser.add_argument(
+        "--auto", action="store_true",
+        help="公式の時刻表の PDF が変わったときと 28 日ごとだけ --refresh を行い，それ以外は取得しない（定期実行用）"
+    )
+    parser.add_argument(
         "--dry-run", action="store_true",
         help="manifest.json を書き換えずに変換結果だけ表示する"
     )
@@ -205,6 +265,7 @@ def main():
     # カレントディレクトリを tools/nomibus/ に変更（import が通るように）
     os.chdir(HERE)
     sys.path.insert(0, HERE)
+    sys.path.insert(0, os.path.join(HERE, "..", "watch"))
 
     now = datetime.now(JST)
     added_at = now.strftime("%Y-%m-%dT%H:%M:%S+09:00")
@@ -212,7 +273,10 @@ def main():
     print(f"のみバス時刻表更新ツール  実行時刻: {added_at}")
     print(f"出力先: {os.path.relpath(REGULAR_DIR)}\n")
 
-    step_fetch(args.fetch, args.refresh)
+    if args.auto:
+        step_auto(today_str)
+    else:
+        step_fetch(args.fetch, args.refresh)
     step_parse()
     results = step_convert(added_at, today_str)
     update_manifest(results, today_str, args.dry_run)

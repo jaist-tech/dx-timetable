@@ -50,6 +50,82 @@ SOURCES = [
 DELAY = 3.0  # リクエスト間の待ち時間（秒）．アクセス過多を避ける
 _robots = {}
 _last_req = [0.0]
+# 拒否・混雑の応答を受けたサイトには，この日数だけ取得に行かない（Retry-After が長ければそちら）．続けて取りに行くと遮断される恐れがある
+REFUSAL_DAYS = {401: 3, 403: 3, 429: 3, 503: 1}
+MAX_CONN_FAIL = 3  # 1 回の実行で同じサイトへの接続がこの回数続けて失敗したら，その実行では取得をやめる
+_conn_fail = {}
+_refused = {}
+
+
+class Refused(Exception):
+    """サイトが取得を拒否した，または取得を控えている"""
+
+
+def state_path(name):
+    """定期実行の記録（リポジトリの外．run_local.py が WATCH_STATE_DIR を渡す）．手で実行したときは None"""
+    d = os.environ.get("WATCH_STATE_DIR")
+    if not d:
+        return None
+    os.makedirs(d, exist_ok=True)
+    return os.path.join(d, name)
+
+
+def load_state(name, default):
+    p = state_path(name)
+    if not p or not os.path.exists(p):
+        return default
+    with open(p, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def save_state(name, obj):
+    p = state_path(name)
+    if p:
+        with open(p + ".tmp", "w", encoding="utf-8") as f:
+            json.dump(obj, f, ensure_ascii=False, indent=1, sort_keys=True)
+        os.replace(p + ".tmp", p)
+
+
+SAME_SITE = {"www.city.nomi.ishikawa.jp": "www.city.nomi.lg.jp"}  # 能美市の新旧のホスト名．片方で拒否されたら両方を控える
+
+
+def host_of(url):
+    from urllib.parse import urlsplit
+    h = urlsplit(url).netloc
+    return SAME_SITE.get(h, h)
+
+
+def check_refused(url):
+    """取得を控えているサイトなら，要求を送らずに Refused を出す"""
+    host = host_of(url)
+    until = _refused.get(host) or load_state("host_backoff.json", {}).get(host)
+    if until and datetime.now(JST).isoformat() < until:
+        raise Refused(f"{host} が取得を拒否したため，{until[:16]} まで取得しない")
+    if _conn_fail.get(host, 0) >= MAX_CONN_FAIL:
+        raise Refused(f"{host} への接続が {MAX_CONN_FAIL} 回続けて失敗したため，この実行では取得しない")
+
+
+def note_error(url, e):
+    """取得の失敗を記録する．拒否・混雑の応答なら，控える期限を決めて Refused を出す"""
+    host = host_of(url)
+    code = getattr(e, "code", None)
+    if code is None:
+        _conn_fail[host] = _conn_fail.get(host, 0) + 1
+        return
+    _conn_fail[host] = 0
+    if code not in REFUSAL_DAYS:
+        return
+    wait = timedelta(days=REFUSAL_DAYS[code])
+    ra = (e.headers.get("Retry-After") if e.headers else None) or ""
+    if ra.isdigit():
+        wait = max(wait, timedelta(seconds=min(int(ra), 30 * 86400)))
+    _refused[host] = until = (datetime.now(JST) + wait).isoformat(timespec="seconds")
+    save_state("host_backoff.json", {**load_state("host_backoff.json", {}), host: until})
+    raise Refused(f"{host} が取得を拒否した（HTTP {code}）．{until[:16]} まで取得しない") from e
+
+
+def note_ok(url):
+    _conn_fail[host_of(url)] = 0
 
 
 def allowed(url):
@@ -69,7 +145,8 @@ def allowed(url):
                 text = r.read().decode("utf-8", "replace")
             # HTML（404 ページ等）が返る場合は robots.txt なしとみなす
             rp.parse(text.splitlines() if "<html" not in text.lower() else [])
-        except Exception:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001
+            note_error(base, e)  # 拒否の応答なら Refused で止める
             rp.parse([])
         _robots[base] = rp
     return _robots[base].can_fetch(UA, url)
@@ -78,8 +155,10 @@ def allowed(url):
 def fetch(url, method="GET", timeout=60, prev=None):
     """間隔を空けて取得する．prev（前回の記録）があれば条件付き GET にし，
     未更新なら (304, headers, None) を返す"""
+    check_refused(url)
     if not allowed(url):
         raise PermissionError("robots.txt で禁止")
+    check_refused(url)
     wait = DELAY - (time.time() - _last_req[0])
     if wait > 0:
         time.sleep(wait)
@@ -93,10 +172,16 @@ def fetch(url, method="GET", timeout=60, prev=None):
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             body = r.read() if method == "GET" else b""
+            note_ok(url)
             return r.status, dict(r.headers), body
     except urllib.error.HTTPError as e:
         if e.code == 304:
+            note_ok(url)
             return 304, dict(e.headers), None
+        note_error(url, e)
+        raise
+    except OSError as e:  # 接続の失敗・時間切れ
+        note_error(url, e)
         raise
     finally:
         _last_req[0] = time.time()

@@ -8,7 +8,11 @@
 
 使い方:
     python3 tools/watch/notices.py                       # 未確認のお知らせを出す
-    python3 tools/watch/notices.py ack KEY --note 判断    # 確認済みとして notices_ack.json に登録する
+    python3 tools/watch/notices.py ack KEY --note 判断    # 確認済みとして notices_ack.json に登録する（本文と添付の値も記録する）
+    python3 tools/watch/notices.py baseline              # 確認済みで本文の値が無いものに，今の本文の値を記録する
+
+確認済みのお知らせも，運行の語があるものは 7 日ごとに本文と添付を読み，確認したときから変わっていれば知らせる
+（定期実行のときだけ．前に読んだ値は WATCH_STATE_DIR の notices_body.json に残す）．
 
 終了コード: 0 = 未確認なし，10 = 未確認または取得の失敗あり
 """
@@ -56,16 +60,21 @@ def parse_list(page, base):
     return out
 
 
+HREFS = {}  # キー → 表の行の添付の URL（parse_table が入れる）
+
+
 def parse_table(page, base):
     """のみバス運行情報の「運行内容の変更」の表の行"""
     out = {}
     for tb in re.findall(r"(?s)<table.*?</table>", page):
-        rows = [[text_of(c) for c in re.findall(r"(?s)<t[dh].*?</t[dh]>", r)] for r in re.findall(r"(?s)<tr.*?</tr>", tb)]
+        raw = re.findall(r"(?s)<tr.*?</tr>", tb)
+        rows = [[text_of(c) for c in re.findall(r"(?s)<t[dh].*?</t[dh]>", r)] for r in raw]
         if rows and "対象ルート" in rows[0] and "期間" in rows[0]:
-            for r in rows[1:]:
+            for r, src in zip(rows[1:], raw[1:]):
                 t = " ／ ".join(c for c in r if c)
                 if t:
                     out[f"{base} {t}"] = t
+                    HREFS[f"{base} {t}"] = [urljoin(base, html.unescape(u)) for u in re.findall(r'href="([^"#]+)"', src)]
     if not out:  # 変更が無くなったのか，ページの構造が変わったのかを人が確認する
         body = text_of(re.split(r"(?i)<h[12]", page.partition("運行内容の変更")[2])[0])  # 確認した後に内容が変われば，また知らせる
         out[f"{base} （運行内容の変更の表が 0 行 {hashlib.sha256(body.encode()).hexdigest()[:8]}）"] = "「運行内容の変更」の表の行を 1 件も読めない"
@@ -74,6 +83,66 @@ def parse_table(page, base):
 
 def relevant(sid, title):
     return sid == "nomibus" or not IGNORE.search(title) or bool(SERVICE.search(IGNORE.sub("", title)))
+
+
+BODY_DAYS = 7  # 確認済みのお知らせの本文を読み直す間隔（日）
+BODY_MAX_AGE = 90  # 掲載からこの日数を過ぎたお知らせの本文は読まない（日付の無いのみバスの表の行は，掲載中ずっと見る）
+MAX_FILES = 5  # 1 件のお知らせで更新日を見る添付の数
+FILE = re.compile(r"\.pdf$|/uploads/media/|/fs/", re.I)
+
+
+def body_value(key, fetch):
+    """お知らせの本文と添付（更新日時・大きさ）から計算した値．添付は HEAD だけで本体を取得しない"""
+    url = key.split(" ", 1)[0]
+    if key in HREFS:
+        parts, files = [], [u for u in HREFS[key] if FILE.search(u)]
+    else:
+        _, _, body = fetch(url)
+        page = watch.strip_comments(body.decode("utf-8", "replace"))
+        m = re.search(r"(?s)<(main|article)\b.*?</\1>", page)
+        if not m:
+            raise ValueError("本文の場所が分からない（ページの構造の変更の可能性）")
+        area = re.sub(r"(?s)<(script|style)\b.*?</\1>", "", m.group(0))
+        refs = sorted({urljoin(url, html.unescape(u)) for u in re.findall(r'(?:href|src)="([^"#]+)"', area)})
+        parts, files = [text_of(area), *refs], [u for u in refs if FILE.search(u)]
+    # 同じサイトの添付だけを見る（北陸鉄道の本文に，403 を返す試験用サーバーへのリンクがあった．2026-12-29）
+    for u in [u for u in files if watch.host_of(u) == watch.host_of(url)][:MAX_FILES]:
+        _, h, _ = fetch(u, method="HEAD")
+        parts.append(f"{u} {h.get('Last-Modified') or h.get('ETag')} {h.get('Content-Length')}")
+    return hashlib.sha256("\n".join(parts).encode()).hexdigest()[:16]
+
+
+def recent(title, today):
+    d = re.match(r"(20\d\d)\.(\d{1,2})\.(\d{1,2})", title)
+    return not d or (today - datetime.date(*map(int, d.groups()))).days <= BODY_MAX_AGE
+
+
+def changed_bodies(items, ack, fetch, today=None):
+    """確認済みで，本文か添付が確認したときから変わったお知らせ．戻り値は（一覧，問題の一覧）"""
+    if not watch.state_path("notices_body.json"):
+        return [], []
+    today = today or datetime.date.today()
+    seen, todo, errors = watch.load_state("notices_body.json", {}), [], []
+    keep = {}
+    for sid, k, t in items:
+        base = ack.get(k, {}).get("body")
+        if not base or not SERVICE.search(t) or not recent(t, today):
+            continue
+        rec = seen.get(k)
+        # 変わったままの間は毎回読み，元に戻った・登録し直したことを拾う
+        if not rec or rec["value"] != base or (today - datetime.date.fromisoformat(rec["at"])).days >= BODY_DAYS:
+            try:
+                rec = {"value": body_value(k, fetch), "at": today.isoformat()}
+            except Exception as e:  # noqa: BLE001
+                errors.append(f"{sid}: お知らせの本文を読めない（{e}）{k.split(' ', 1)[0]}")
+                if rec:
+                    keep[k] = rec
+                continue
+        keep[k] = rec
+        if rec["value"] != base:
+            todo.append((sid, k, f"（確認した後に本文か添付が変わった）{t}"))
+    watch.save_state("notices_body.json", keep)
+    return todo, errors
 
 
 def load_ack():
@@ -85,7 +154,7 @@ def load_ack():
 
 def scan(fetch=watch.fetch):
     """戻り値は（未確認の一覧 [(id, キー, 見出し)]，問題の一覧）"""
-    ack, todo, errors = load_ack(), [], []
+    ack, todo, errors, done = load_ack(), [], [], []
     for sid, url, kind in PAGES:
         try:
             _, _, body = fetch(url)
@@ -97,11 +166,28 @@ def scan(fetch=watch.fetch):
         if not items or (kind == "table" and "運行内容の変更" not in page):  # 0 件を「お知らせなし」と扱わない
             errors.append(f"{sid}: お知らせを 1 件も読み取れない（ページの構造の変更の可能性）{url}")
         todo += [(sid, k, t) for k, t in items.items() if relevant(sid, t) and k not in ack]
-    return todo, errors
+        done += [(sid, k, t) for k, t in items.items() if relevant(sid, t) and k in ack]
+    changed, berr = changed_bodies(done, ack, fetch)
+    return todo + changed, errors + berr
 
 
 def report(todo, errors):
     return [f"要手動: {e}" for e in errors] + [f"要手動: {sid}: {t}\n  キー: {k}" for sid, k, t in todo]
+
+
+def save_ack(ack):
+    with open(ACK_PATH, "w", encoding="utf-8") as f:
+        json.dump(ack, f, ensure_ascii=False, indent=1, sort_keys=True)
+        f.write("\n")
+
+
+def listed(fetch=watch.fetch):
+    """今掲載されているお知らせ {キー: (区分, 見出し)}"""
+    out = {}
+    for sid, url, kind in PAGES:
+        page = watch.strip_comments(fetch(url)[2].decode("utf-8", "replace"))
+        out.update({k: (sid, t) for k, t in (parse_list if kind == "list" else parse_table)(page, url).items()})
+    return out
 
 
 def main(argv):
@@ -110,13 +196,28 @@ def main(argv):
     a = sub.add_parser("ack")
     a.add_argument("key")
     a.add_argument("--note", required=True, help="データへの反映の要否と理由")
+    sub.add_parser("baseline")
     args = ap.parse_args(argv)
+    if args.cmd == "baseline":
+        ack, n = load_ack(), 0
+        for k, (sid, t) in listed().items():
+            if k in ack and "body" not in ack[k] and relevant(sid, t) and SERVICE.search(t):
+                ack[k]["body"] = body_value(k, watch.fetch)
+                n += 1
+        save_ack(ack)
+        print(f"本文の値を記録した: {n} 件")
+        return 0
     if args.cmd == "ack":
         ack = load_ack()
-        ack[args.key] = {"note": args.note, "at": datetime.date.today().isoformat()}
-        with open(ACK_PATH, "w", encoding="utf-8") as f:
-            json.dump(ack, f, ensure_ascii=False, indent=1, sort_keys=True)
-            f.write("\n")
+        now = listed()
+        if args.key not in now:
+            print("このキーのお知らせは掲載されていない（キーは notices.py の出力の「キー:」の後の全体）")
+            return 2
+        rec = {"note": args.note, "at": datetime.date.today().isoformat()}
+        if SERVICE.search(now[args.key][1]) and "（見出しを読めない）" not in args.key:
+            rec["body"] = body_value(args.key, watch.fetch)
+        ack[args.key] = rec
+        save_ack(ack)
         return 0
     lines = report(*scan())
     print("\n".join(lines) or "未確認のお知らせはありません．")
