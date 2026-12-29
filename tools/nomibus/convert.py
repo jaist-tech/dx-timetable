@@ -255,7 +255,19 @@ def get_stops(data_by_day, direction_label):
 
 
 with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "corrections.json"), encoding="utf-8") as _f:
-    TRIP_FIX = json.load(_f)["trip"]
+    _FIX = json.load(_f)
+TRIP_FIX, STOP_FIX = _FIX["trip"], _FIX["stop"]
+
+
+def apply_stop_fixes(route_id, stops):
+    """corrections.json の stop の訂正（停留所名）を当てた一覧を返す．元の名前が old と違えば ValueError（訂正表が古くなった）"""
+    stops = list(stops)
+    for c in STOP_FIX:
+        if c["route"] == route_id:
+            if stops[c["stop_index"]] != c["old"]:
+                raise ValueError(f"訂正表の停留所名が元資料と合わない: {route_id} の {c['stop_index']} 番目は {stops[c['stop_index']]!r}（訂正表の old は {c['old']!r}）")
+            stops[c["stop_index"]] = c["value"]
+    return stops
 
 
 def apply_trip_fixes(route_id, stops, schedules):
@@ -298,7 +310,7 @@ def convert():
             if rd:
                 revision_dates.append(rd)
 
-            stops = get_stops(data_by_day, r["direction_label"])
+            stops = apply_stop_fixes(r["id"], get_stops(data_by_day, r["direction_label"]))
             schedules = build_schedules(r["day"], data_by_day)
             apply_trip_fixes(r["id"], stops, schedules)
 

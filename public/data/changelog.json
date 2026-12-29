@@ -25,12 +25,13 @@
    "date": "2026-12-29",
    "kind": "timetable",
    "bugfix": true,
-   "ja": "のみバスの時刻を 3 か所直しました。南廻りの松が岡2丁目 6:50 発（平日、能美根上駅方面）、岩本方面の莇生 13:49 発（平日）、陶芸村・辰口温泉行の能美ふるさとミュージアム 15:25 着（土日祝）です。",
-   "en": "Fixed three Nomi Bus times: Matsugaoka 2-chome 6:50 (weekdays, south loop for Nomi-Neagari Station), Azo 13:49 (weekdays, Iwamoto route), and the 15:25 arrival at Nomi Furusato Museum (weekends/holidays, Togeimura route).",
+   "ja": "のみバスの時刻 3 か所と停留所名 1 か所を直しました。南廻りの松が岡2丁目 6:50 発（平日、能美根上駅方面）、岩本方面の莇生 13:49 発（平日）、陶芸村・辰口温泉行の能美ふるさとミュージアム 15:25 着（土日祝）と、寺井地区の「大長野体育館」（これまで「大長野公民館」と表示）です。",
+   "en": "Fixed three Nomi Bus times and one stop name: Matsugaoka 2-chome 6:50 (weekdays, south loop for Nomi-Neagari Station), Azo 13:49 (weekdays, Iwamoto route), and the 15:25 arrival at Nomi Furusato Museum (weekends/holidays, Togeimura route); the stop Onagano Taiikukan in the Terai area was shown as Onagano Kominkan.",
    "files": [
     "regular/nomi_renkei_minamimawari_2026-03-14_null.json",
     "regular/nomi_junkan_iwamoto_2026-03-14_null.json",
-    "regular/nomi_kanko_tojimura_2026-03-14_null.json"
+    "regular/nomi_kanko_tojimura_2026-03-14_null.json",
+    "regular/nomi_junkan_terai_2026-03-14_null.json"
    ]
   },
   {
