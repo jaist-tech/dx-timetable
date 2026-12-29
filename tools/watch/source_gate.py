@@ -38,7 +38,7 @@ TIME_RE = re.compile(r"\d{1,2}\s*[:;：]\s*\d{2}")
 
 
 # 運行の条件を書いた行．日付・時刻の違いも止める条件にする（「12/1 は運休」が「12/8 は運休」に変わっても便の時刻は変わらない）
-CONDITION_RE = re.compile(r"運休|休止|休業|変更|臨時|遅|早発|除く|限定|限り|通過|分後|分前|所要|運転日|運行日|運行しな|運行いたしま")
+CONDITION_RE = re.compile(r"運休|休止|休業|変更|臨時|遅|早発|除く|限定|限り|通過|\d分|所要|運転日|運行日|運行しな|運行いたしま")
 
 
 # ---------- 層 1: 残りの文字の登録表 ----------
@@ -103,6 +103,8 @@ def approve_text(segment, pdf_paths):
         lines = residual_lines([p])
         for r in [r for r, v in seg.items() if source_name(p) in v["source"] and r not in lines]:  # 同じ名前の資料から消えた行
             seg[r]["source"].remove(source_name(p))
+            if not seg[r]["source"]:  # 同じ文言が復活したときに，また未登録として止める
+                del seg[r]
         for r in lines:
             if r not in seg:
                 seg[r] = {"source": [], "approved": datetime.date.today().isoformat()}

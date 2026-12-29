@@ -174,9 +174,10 @@ def main():
         print(note)
     if os.path.isdir(os.path.join(d, ".git")):
         streak, first, hpath = record_run(d, ok, note)
-        pend, sent = "\n".join(PENDING), os.path.join(d, ".git", "last_pending")
+        week = "-".join(map(str, datetime.now().isocalendar()[:2]))  # 同じ内容でも週に 1 回は知らせ直す
+        pend, sent = "\n".join([week, *PENDING]) if PENDING else "", os.path.join(d, ".git", "last_pending")
         if pend and not ok and not first and not args.no_mail and not (os.path.exists(sent) and open(sent, encoding="utf-8").read() == pend):
-            # 通常のメールの前に止まった．お知らせを次回まで待たせない（同じ内容は 1 回だけ）
+            # 通常のメールの前に止まった．お知らせを次回まで待たせない（同じ週の同じ内容は 1 回だけ）
             send_mail("[時刻表] 定期実行が途中で失敗しました（要手動の内容あり）", pend + f"\n\n失敗の理由:\n{note}")
             with open(sent, "w", encoding="utf-8") as f:
                 f.write(pend)

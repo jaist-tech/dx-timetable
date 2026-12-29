@@ -8,6 +8,7 @@
 import copy
 import os
 import sys
+import tempfile
 import unittest
 from unittest import mock
 
@@ -75,6 +76,17 @@ class Residual(unittest.TestCase):
         known = {"seg": {"12月1日は運休": {"source": ["a.pdf"]}, "別の資料の運休": {"source": ["b.pdf"]}}}
         with mock.patch.object(sg, "load_known", return_value=known), mock.patch.object(sg, "residual_lines", return_value=[]):
             self.assertEqual(sg.removed_conditions("seg", ["/x/0123456789ab_a.pdf"]), ["12月1日は運休"])
+
+    def test_removed_condition_is_forgotten_after_approval(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(sg, "KNOWN_TEXT", os.path.join(d, "k.json")):
+            for lines in (["12月1日は運休"], []):
+                with mock.patch.object(sg, "residual_lines", return_value=lines):
+                    sg.approve_text("seg", ["a.pdf"])
+            with mock.patch.object(sg, "residual_lines", return_value=["12月1日は運休"]):
+                self.assertEqual(sg.unknown_lines("seg", ["a.pdf"]), ["12月1日は運休"])
+
+    def test_minutes_are_kept(self):
+        self.assertNotEqual(sg.residual("小松駅まで約12分"), sg.residual("小松駅まで約15分"))
 
     def test_date_of_condition_is_kept(self):
         self.assertNotEqual(sg.residual("12月1日(火)全便運休"), sg.residual("12月8日(火)全便運休"))
