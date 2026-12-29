@@ -37,7 +37,7 @@
       'route.dayErr': 'この日のダイヤを読み込めませんでした',
       'route.here': '現在地', 'route.hereLabel': '現在地', 'route.pinSub': 'J-MAP', 'route.hereWait': '現在地を取得中…',
       'route.hereErr': '現在地を取得できませんでした（位置情報の許可を確認してください）', 'route.hereUnsupported': 'この端末では現在地を取得できません',
-      'route.farStops': '徒歩 15 分以内に停留所が無いため、徒歩 30 分以内の停留所から探しました。',
+      'route.farStops': '徒歩 15 分以内に便のある停留所が無いため、徒歩 30 分以内の停留所から探しました。',
       'route.noNearbyFar': '徒歩 30 分以内に停留所がありません。', 'route.gmaps': 'Google マップで経路を見る',
       'route.walkOnlyMax': '表示する徒歩のみ経路の時間上限', 'route.walkOnlyOff': '表示しない', 'route.walkOnly': '歩くだけ 約 ${n} 分',
       'route.whenTitle': '日時を指定', 'route.now': '現在時刻', 'route.cancel': 'キャンセル', 'route.close': '閉じる', 'route.ok': '決定',
@@ -82,7 +82,7 @@
       'route.dayErr': 'Could not load the timetable for this day',
       'route.here': 'My location', 'route.hereLabel': 'My location', 'route.pinSub': 'J-MAP', 'route.hereWait': 'Getting your location…',
       'route.hereErr': 'Could not get your location (check the location permission)', 'route.hereUnsupported': 'Location is not available on this device',
-      'route.farStops': 'No stop within a 15-minute walk, so routes from stops within a 30-minute walk are shown.',
+      'route.farStops': 'No stop with service within a 15-minute walk, so routes from stops within a 30-minute walk are shown.',
       'route.noNearbyFar': 'No stop within a 30-minute walk.', 'route.gmaps': 'Open directions in Google Maps',
       'route.walkOnlyMax': 'Max time for walk-only routes', 'route.walkOnlyOff': 'Hide', 'route.walkOnly': 'Walk only: about ${n} min',
       'route.whenTitle': 'Choose date and time', 'route.now': 'Now', 'route.cancel': 'Cancel', 'route.close': 'Close', 'route.ok': 'OK',
@@ -217,7 +217,7 @@
       // 全便運休の停留所しか近くに無いときは，「停留所が無い」ではなく運休の路線を示す
       if (!far && net.day(st.date).suspended.length) {
         const s = Planner.plan(net, Object.assign({}, q, { suspendedStops: true }));
-        if (!s.error) r = s;
+        if (s.error !== 'unknown-place') r = s;
       }
     }
     return { q, r, far, hasCoord };

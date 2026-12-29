@@ -409,4 +409,6 @@ test('運休の停留所しか近くに無い座標からの検索は，停留�
   assert.ok(!r.error);
   assert.strictEqual(r.reason, 'unconnected');
   assert.ok(r.suspended.includes('JAISTシャトル'));
+  const same = { lat: c.lat, lon: c.lon };
+  assert.strictEqual(RC.plan(Planner, net, st({ date: D }), same, same).r.error, 'same-place');
 });
