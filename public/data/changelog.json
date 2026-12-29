@@ -3,13 +3,6 @@
  "entries": [
   {
    "date": "2026-12-29",
-   "kind": "app",
-   "bugfix": true,
-   "ja": "経路検索で、全便運休の日に「停留所が見つかりません」と出ていたのを直しました。経路が無いときは、その日に全便運休の路線を表示します。",
-   "en": "Fixed the route search showing \"stop not found\" on days with no service. When no route exists, it now shows which lines have no service that day."
-  },
-  {
-   "date": "2026-12-29",
    "kind": "timetable",
    "bugfix": true,
    "ja": "IRいしかわ鉄道の時刻表から、金沢だけに時刻が表示され、乗り降りの区間が無かった列（特急など）を除きました。経路検索の結果は変わりません。",
@@ -19,6 +12,13 @@
     "special/ir_ishikawa_2026-12-30_2027-01-03.json",
     "special/ir_ishikawa_2027-01-16_2027-01-17.json"
    ]
+  },
+  {
+   "date": "2026-12-29",
+   "kind": "app",
+   "bugfix": true,
+   "ja": "経路検索で、全便運休の日に「停留所が見つかりません」と出ていたのを直しました。経路が無いときは、その日に全便運休の路線を表示します。",
+   "en": "Fixed the route search showing \"stop not found\" on days with no service. When no route exists, it now shows which lines have no service that day."
   },
   {
    "date": "2026-12-29",
