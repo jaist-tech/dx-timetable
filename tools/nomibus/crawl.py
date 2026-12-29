@@ -36,6 +36,7 @@ CACHE_DIR = os.path.join(os.path.dirname(__file__), "cache")
 REFRESH = False
 # True のとき取得しない（キャッシュに無いページはリンク切れとして扱う．run.py --auto で公式の PDF に変化が無いとき）
 OFFLINE = False
+SEEN = set()  # 今回の実行で読めたページの ID
 _robots = []
 
 # 索引(1242)に出てくるが時刻表とは無関係な定型リンク(フッタ等)。バス停ページ収集から除外。
@@ -82,6 +83,7 @@ def fetch(doc_id):
     prev = {}
     if cached:
         if not REFRESH or OFFLINE:
+            SEEN.add(doc_id)
             with open(path, encoding="utf-8", errors="replace") as f:
                 return f.read(), False
         if os.path.exists(meta_path(doc_id)):
@@ -118,6 +120,7 @@ def fetch(doc_id):
         if e.code == 304 and cached:
             with open(path, encoding="utf-8", errors="replace") as f:
                 watch.note_ok(url)
+                SEEN.add(doc_id)
                 return f.read(), False
         watch.note_error(url, e)
         raise
@@ -130,6 +133,7 @@ def fetch(doc_id):
         f.write(text)
     with open(meta_path(doc_id), "w", encoding="utf-8") as f:
         json.dump(meta, f)
+    SEEN.add(doc_id)
     time.sleep(SLEEP)
     return text, True
 

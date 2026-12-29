@@ -20,6 +20,7 @@ import os
 import re
 import sys
 import time
+from email.utils import parsedate_to_datetime
 import urllib.error
 import urllib.request
 import urllib.robotparser
@@ -74,8 +75,13 @@ def load_state(name, default):
     p = state_path(name)
     if not p or not os.path.exists(p):
         return default
-    with open(p, encoding="utf-8") as f:
-        return json.load(f)
+    try:
+        with open(p, encoding="utf-8") as f:
+            return json.load(f)
+    except ValueError:  # 壊れた記録で監視を止めない（記録が無いときと同じに扱う）
+        os.replace(p, p + ".broken")
+        print(f"記録が壊れていたため作り直す: {p}", file=sys.stderr)
+        return default
 
 
 def save_state(name, obj):
@@ -86,19 +92,31 @@ def save_state(name, obj):
         os.replace(p + ".tmp", p)
 
 
+CRON_STATE = os.path.expanduser("~/project/tmp/dx-timetable-watch-state")  # 定期実行の記録の置き場（run_local.py の既定）
 SAME_SITE = {"www.city.nomi.ishikawa.jp": "www.city.nomi.lg.jp"}  # 能美市の新旧のホスト名．片方で拒否されたら両方を控える
 
 
 def host_of(url):
     from urllib.parse import urlsplit
-    h = urlsplit(url).netloc
+    h = urlsplit(url).hostname or ""  # 大文字・ポートの違いを除く
     return SAME_SITE.get(h, h)
+
+
+def backoff():
+    """取得を控えているサイトの期限 {ホスト: 期限}．手で実行したときも，定期実行の記録を見る"""
+    if os.environ.get("WATCH_STATE_DIR"):
+        return load_state("host_backoff.json", {})
+    try:
+        with open(os.path.join(CRON_STATE, "host_backoff.json"), encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
 
 
 def check_refused(url):
     """取得を控えているサイトなら，要求を送らずに Refused を出す"""
     host = host_of(url)
-    until = _refused.get(host) or load_state("host_backoff.json", {}).get(host)
+    until = _refused.get(host) or backoff().get(host)
     if until and datetime.now(JST).isoformat() < until:
         raise Refused(f"{host} が取得を拒否したため，{until[:16]} まで取得しない")
     if _conn_fail.get(host, 0) >= MAX_CONN_FAIL:
@@ -107,8 +125,8 @@ def check_refused(url):
 
 def note_error(url, e):
     """取得の失敗を記録する．拒否・混雑の応答なら，控える期限を決めて Refused を出す"""
-    host = host_of(url)
     code = getattr(e, "code", None)
+    host = host_of((getattr(e, "url", None) if code else None) or url)  # 転送されたときは，実際に応答したサイト
     if code is None:
         _conn_fail[host] = _conn_fail.get(host, 0) + 1
         return
@@ -117,11 +135,24 @@ def note_error(url, e):
         return
     wait = timedelta(days=REFUSAL_DAYS[code])
     ra = (e.headers.get("Retry-After") if e.headers else None) or ""
-    if ra.isdigit():
-        wait = max(wait, timedelta(seconds=min(int(ra), 30 * 86400)))
+    try:
+        sec = int(ra) if ra.isdigit() else (parsedate_to_datetime(ra) - datetime.now(JST)).total_seconds()
+        wait = max(wait, timedelta(seconds=min(sec, 30 * 86400)))
+    except (TypeError, ValueError):  # 指定が無い・読めない
+        pass
     _refused[host] = until = (datetime.now(JST) + wait).isoformat(timespec="seconds")
     save_state("host_backoff.json", {**load_state("host_backoff.json", {}), host: until})
     raise Refused(f"{host} が取得を拒否した（HTTP {code}）．{until[:16]} まで取得しない") from e
+
+
+class CheckedRedirect(urllib.request.HTTPRedirectHandler):
+    """転送先が取得を控えているサイトなら，要求を送らない"""
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        check_refused(newurl)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+urllib.request.install_opener(urllib.request.build_opener(CheckedRedirect))
 
 
 def note_ok(url):
@@ -173,11 +204,11 @@ def fetch(url, method="GET", timeout=60, prev=None):
         with urllib.request.urlopen(req, timeout=timeout) as r:
             body = r.read() if method == "GET" else b""
             note_ok(url)
-            return r.status, dict(r.headers), body
+            return r.status, r.headers, body  # 大文字・小文字を区別せずに読める形のまま返す
     except urllib.error.HTTPError as e:
         if e.code == 304:
             note_ok(url)
-            return 304, dict(e.headers), None
+            return 304, e.headers, None
         note_error(url, e)
         raise
     except OSError as e:  # 接続の失敗・時間切れ

@@ -183,16 +183,32 @@ def main():
             send_mail("[時刻表] 定期実行が途中で失敗しました（要手動の内容あり）", pend + f"\n\n失敗の理由:\n{note}")
             with open(sent, "w", encoding="utf-8") as f:
                 f.write(pend)
+            mark_notices(args.state, "\n".join(PENDING))
         if first and not args.no_mail:
             send_mail("[時刻表] 定期実行が続けて失敗しています",
                       f"run_local.py が {streak} 回続けて失敗しました（直近の理由）．\n\n{note}\n\n" + "\n".join(PENDING) + "\n\n"
                       f"履歴: {d}/.git/run_history.json\nログ: ~/project/tmp/dx-timetable-watch.log")
+            mark_notices(args.state, "\n".join(PENDING))
             mark_alerted(hpath)  # 送れなかったとき（例外）は印を付けず，次回に再送する
     return rc
 
 
 def notice_lines(text):
-    return sorted({l for l in text.splitlines() if l.startswith("要手動")})
+    """「要手動」の行（次の行にキーがあれば，それも合わせた 1 件）"""
+    ls = text.splitlines()
+    return sorted({l + (nx if nx.startswith("  キー: ") else "") for l, nx in zip(ls, [*ls[1:], ""]) if l.startswith("要手動")})
+
+
+def notice_text(nt):
+    return nt.stdout if nt.returncode in (0, 10) else f"要手動: notices.py が異常終了（終了コード {nt.returncode}）\n{nt.stderr[-800:]}"
+
+
+def mailed_this_week(state, text):
+    """このお知らせを，今週のメール（毎日の実行・通常の実行のどちらか）で全部知らせたか"""
+    import watch
+    os.environ["WATCH_STATE_DIR"] = state
+    old = watch.load_state("notices_mailed.json", {})
+    return old.get("week") == this_week() and set(notice_lines(text)) <= set(old.get("lines", []))
 
 
 def this_week():
@@ -213,7 +229,7 @@ def run_notices(args):
     import watch
     os.environ["WATCH_STATE_DIR"] = args.state
     nt = sh([sys.executable, "tools/watch/notices.py"], cwd=LOCAL_REPO, check=False)
-    text = nt.stdout if nt.returncode in (0, 10) else f"要手動: notices.py が異常終了（終了コード {nt.returncode}）\n{nt.stderr[-800:]}"
+    text = notice_text(nt)
     print(datetime.now().isoformat(timespec="seconds"), "お知らせの確認", text, sep="\n")
     if nt.returncode == 0:
         watch.save_state("notices_fail.json", {"streak": 0})
@@ -224,8 +240,7 @@ def run_notices(args):
     watch.save_state("notices_fail.json", {"streak": streak})
     if only_fail and streak < FAIL_STREAK_MAIL:
         return 0
-    old = watch.load_state("notices_mailed.json", {})
-    if old.get("week") == this_week() and set(notice_lines(text)) <= set(old.get("lines", [])):
+    if mailed_this_week(args.state, text):
         print("今週のメールで知らせた内容のため，送らない")
         return 0
     if args.no_mail:
@@ -245,7 +260,7 @@ def parse_args():
     ap.add_argument("--notices", action="store_true", help="公式のお知らせの確認だけを行う（毎日の実行用．取得は一覧 3 ページと，7 日ごとの本文だけ）")
     ap.add_argument("--state", default=None, help="定期実行の記録の置き場（既定は <clone>-state）")
     a = ap.parse_args()
-    a.state = a.state or a.clone.rstrip("/") + "-state"
+    a.state = os.path.abspath(a.state or a.clone.rstrip("/") + "-state")  # 子のプロセスは別のディレクトリで動く
     return a
 
 
@@ -283,16 +298,18 @@ def run(args):
         gate += "\n## 停留所の案内（要手動）\n" + "\n".join(expiring) + "\n"
     # 公式のお知らせ: 時刻表の PDF が変わらない運休・土休日ダイヤ・臨時列車を，確認（ack）されるまで知らせる
     nt = sh([sys.executable, "tools/watch/notices.py"], cwd=d, check=False)
+    unsent = nt.returncode != 0 and not mailed_this_week(args.state, notice_text(nt))
+    other_gate = gate
     if nt.returncode != 0:
-        gate += "\n## 未確認のお知らせ（要手動）\n" + (nt.stdout if nt.returncode == 10 else f"notices.py が異常終了（終了コード {nt.returncode}）\n{nt.stderr[-500:]}")
-    PENDING[:] = [gate] if gate else []
+        gate += "\n## 未確認のお知らせ（要手動）\n" + notice_text(nt)
+    PENDING[:] = [gate if unsent else other_gate] if unsent or other_gate else []
     changed = sh(["git", "status", "--porcelain", "public/data"], cwd=d).stdout.strip()
     src_err = "## エラー" in w.stdout  # 公式ページの取得失敗
     nomi_bad = n.returncode != 0
     crashed = [x for x in (("watch.py", w), ("apply.py", a), ("validate.py", v)) if x[1].returncode not in (0, 10, 1) or (x[0] != "validate.py" and x[1].returncode == 1)]
     ok = not src_err and not nomi_bad and not crashed
     note = "".join(f"{n} が異常終了（終了コード {r.returncode}）: {r.stderr[-300:]}\n" for n, r in crashed) + ("公式ページの取得失敗: " + w.stdout.split("## エラー")[-1][:300] if src_err else "") + (nomi_report if nomi_bad else "")
-    needs = w.returncode == 10 or a.returncode == 10 or bool(changed) or bool(gate) or nomi_bad or bool(crashed)
+    needs = w.returncode == 10 or a.returncode == 10 or bool(changed) or bool(other_gate) or nomi_bad or bool(crashed) or unsent
     print(w.stdout, a.stdout, nomi_report, gate, sep="\n")
     if not needs:
         return 0, ok, note
@@ -306,12 +323,11 @@ def run(args):
             cl_report = "## 変更履歴\n" + (c.stdout if c.returncode == 0 else f"要手動: 変更履歴の項目を加えられなかった（終了コード {c.returncode}）\n{c.stderr[-500:]}")
         sh(["git", "add", "public/data", "tools/watch/state.json"], cwd=d)
         fp = data_fingerprint(d, args.base)
-    # 未確認のお知らせは，内容が同じでも週に 1 回は知らせ直す
-    week = this_week() if nt.returncode != 0 else ""
-    flags = [f"notices={week}", f"nomi_bad={nomi_bad}", f"src_err={src_err}", "crashed=" + ",".join(x[0] for x in crashed)]
-    digest = mail_key(fp, w.stdout, a.stdout, gate, flags)
+    flags = [f"nomi_bad={nomi_bad}", f"src_err={src_err}", "crashed=" + ",".join(x[0] for x in crashed)]
+    digest = mail_key(fp, w.stdout, a.stdout, other_gate, flags)
     mark = os.path.join(d, ".git", "last_mailed")
-    if os.path.exists(mark) and open(mark).read() == digest:
+    # 未確認のお知らせは，内容が同じでも週に 1 回は知らせ直す（unsent）
+    if not unsent and os.path.exists(mark) and open(mark).read() == digest:
         PENDING.clear()
         print("前回のメールと同じ内容のため，ブランチも作らずメールも送らない")
         return 0, ok, note
@@ -367,7 +383,7 @@ def run(args):
     with open(mark, "w") as f:
         f.write(digest)
     if nt.returncode != 0:
-        mark_notices(args.state, nt.stdout)
+        mark_notices(args.state, notice_text(nt))
     PENDING.clear()
     print("メールを送信した")
     return 0, ok, note

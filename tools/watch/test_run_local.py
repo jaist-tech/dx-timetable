@@ -116,7 +116,7 @@ class FailureAfterNotices(unittest.TestCase):
             def broken(_):
                 run_local.PENDING[:] = ["未確認のお知らせ X"]
                 raise RuntimeError("commit に失敗")
-            with mock.patch.object(run_local, "parse_args", return_value=argparse.Namespace(clone=d, no_mail=False)), \
+            with mock.patch.object(run_local, "parse_args", return_value=argparse.Namespace(clone=d, no_mail=False, state=os.path.join(d, "state"))), \
                     mock.patch.object(run_local, "run", broken), mock.patch.object(run_local, "send_mail") as send, mock.patch("builtins.print"):
                 run_local.main()
             self.assertEqual(send.call_count, 1)

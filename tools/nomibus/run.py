@@ -71,7 +71,7 @@ def pdf_signature():
     _, _, body = watch.fetch(GUIDE_URL)
     page = watch.strip_comments(body.decode("utf-8", "replace"))
     links = [(urljoin(GUIDE_URL, html.unescape(u)), re.sub(r"<[^>]+>", "", t))
-             for u, t in re.findall(r'(?s)<a[^>]*href="([^"]+\.pdf)"[^>]*>(.*?)</a>', page)]
+             for u, t in re.findall(r'''(?s)<a[^>]*href=["']([^"']+\.pdf(?:\?[^"']*)?)["'][^>]*>(.*?)</a>''', page)]
     urls = sorted({u for u, t in links if "時刻表" in t})
     if not urls:
         raise RuntimeError(f"時刻表の PDF のリンクが無い（ページの構造の変更の可能性）{GUIDE_URL}")
@@ -85,10 +85,10 @@ def pdf_signature():
 def need_full(state, sig, today, cached):
     """全ページを確認する理由．不要なら None"""
     from datetime import date
-    if not cached:
-        return "キャッシュが無い"
-    if not state.get("full_at"):
+    if not state.get("full_at") or not state.get("pages"):
         return "前回の記録が無い"
+    if not cached:  # 欠けたまま作ると，路線が廃止されたことになる
+        return "前回読めたページのキャッシュが欠けている"
     if state.get("sig") != sig:
         return "公式の時刻表の PDF が変わった"
     if (date.fromisoformat(today) - date.fromisoformat(state["full_at"])).days >= FULL_DAYS:
@@ -97,20 +97,33 @@ def need_full(state, sig, today, cached):
 
 
 def step_auto(today):
-    """定期実行: 公式の PDF が変わったときと FULL_DAYS ごとだけ全ページを確認し，それ以外はキャッシュから作る"""
+    """定期実行: 公式の PDF が変わったときと FULL_DAYS ごとだけ全ページを確認し，それ以外はキャッシュから作る
+
+    戻り値: 変換まで成功した後に保存する記録（全ページを確認しなかったときは None）"""
     import crawl
     import watch
+    if not os.environ.get("WATCH_STATE_DIR"):
+        sys.exit("--auto は前回の記録の置き場（環境変数 WATCH_STATE_DIR）が要る．手で全ページを確認するときは --refresh を使う")
     state = watch.load_state("nomibus.json", {})
-    sig = pdf_signature()
-    why = need_full(state, sig, today, os.path.exists(crawl.cache_path(crawl.INDEX_ID)))
+    cached = all(os.path.exists(crawl.cache_path(p)) and os.path.getsize(crawl.cache_path(p)) > 0 for p in state.get("pages", []))
+    try:
+        sig = pdf_signature()
+    except watch.Refused:
+        raise
+    except Exception:  # noqa: BLE001
+        sig = state.get("sig")
+        if need_full(state, sig, today, cached) is None:
+            raise
+    why = need_full(state, sig, today, cached)
     if why is None:
         print(f"公式の時刻表の PDF に変化なし．全ページの確認は省略（前回 {state['full_at']}）")
         crawl.OFFLINE = True
         step_fetch(False)
-        return
+        return None
     print(f"全ページを確認する: {why}")
+    crawl.SEEN.clear()
     step_fetch(False, refresh=True)
-    watch.save_state("nomibus.json", {"full_at": today, "sig": sig})
+    return {"full_at": today, "sig": sig, "pages": sorted(crawl.SEEN)}
 
 
 def step_parse():
@@ -273,13 +286,17 @@ def main():
     print(f"のみバス時刻表更新ツール  実行時刻: {added_at}")
     print(f"出力先: {os.path.relpath(REGULAR_DIR)}\n")
 
+    done = None
     if args.auto:
-        step_auto(today_str)
+        done = step_auto(today_str)
     else:
         step_fetch(args.fetch, args.refresh)
     step_parse()
     results = step_convert(added_at, today_str)
     update_manifest(results, today_str, args.dry_run)
+    if done:  # 読み取り・変換に失敗したときは，次回も全ページを確認する
+        import watch
+        watch.save_state("nomibus.json", done)
     print_summary(results)
 
 

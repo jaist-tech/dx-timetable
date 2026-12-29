@@ -24,6 +24,7 @@ import json
 import os
 import re
 import sys
+import urllib.error
 from urllib.parse import urljoin
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -74,7 +75,7 @@ def parse_table(page, base):
                 t = " ／ ".join(c for c in r if c)
                 if t:
                     out[f"{base} {t}"] = t
-                    HREFS[f"{base} {t}"] = [urljoin(base, html.unescape(u)) for u in re.findall(r'href="([^"#]+)"', src)]
+                    HREFS[f"{base} {t}"] = [urljoin(base, html.unescape(u)) for u in re.findall(r'''href=["']([^"'#]+)["']''', src)]
     if not out:  # 変更が無くなったのか，ページの構造が変わったのかを人が確認する
         body = text_of(re.split(r"(?i)<h[12]", page.partition("運行内容の変更")[2])[0])  # 確認した後に内容が変われば，また知らせる
         out[f"{base} （運行内容の変更の表が 0 行 {hashlib.sha256(body.encode()).hexdigest()[:8]}）"] = "「運行内容の変更」の表の行を 1 件も読めない"
@@ -88,7 +89,7 @@ def relevant(sid, title):
 BODY_DAYS = 7  # 確認済みのお知らせの本文を読み直す間隔（日）
 BODY_MAX_AGE = 90  # 掲載からこの日数を過ぎたお知らせの本文は読まない（日付の無いのみバスの表の行は，掲載中ずっと見る）
 MAX_FILES = 5  # 1 件のお知らせで更新日を見る添付の数
-FILE = re.compile(r"\.pdf$|/uploads/media/|/fs/", re.I)
+FILE = re.compile(r"\.pdf(\?|$)|/uploads/media/|/fs/", re.I)
 
 
 def body_value(key, fetch):
@@ -103,18 +104,27 @@ def body_value(key, fetch):
         if not m:
             raise ValueError("本文の場所が分からない（ページの構造の変更の可能性）")
         area = re.sub(r"(?s)<(script|style)\b.*?</\1>", "", m.group(0))
-        refs = sorted({urljoin(url, html.unescape(u)) for u in re.findall(r'(?:href|src)="([^"#]+)"', area)})
+        refs = sorted({urljoin(url, html.unescape(u)) for u in re.findall(r'''(?:href|src)=["']([^"'#]+)["']''', area)})
         parts, files = [text_of(area), *refs], [u for u in refs if FILE.search(u)]
     # 同じサイトの添付だけを見る（北陸鉄道の本文に，403 を返す試験用サーバーへのリンクがあった．2026-12-29）
     for u in [u for u in files if watch.host_of(u) == watch.host_of(url)][:MAX_FILES]:
-        _, h, _ = fetch(u, method="HEAD")
+        try:
+            _, h, _ = fetch(u, method="HEAD")
+        except urllib.error.HTTPError as e:
+            if e.code not in (404, 410):
+                raise
+            parts.append(f"{u} {e.code}")  # 添付が消えたことも変化として扱う（本文の変化まで読めない扱いにしない）
+            continue
         parts.append(f"{u} {h.get('Last-Modified') or h.get('ETag')} {h.get('Content-Length')}")
     return hashlib.sha256("\n".join(parts).encode()).hexdigest()[:16]
 
 
 def recent(title, today):
     d = re.match(r"(20\d\d)\.(\d{1,2})\.(\d{1,2})", title)
-    return not d or (today - datetime.date(*map(int, d.groups()))).days <= BODY_MAX_AGE
+    try:
+        return not d or (today - datetime.date(*map(int, d.groups()))).days <= BODY_MAX_AGE
+    except ValueError:  # 公式の日付の誤記
+        return True
 
 
 def changed_bodies(items, ack, fetch, today=None):
@@ -140,7 +150,7 @@ def changed_bodies(items, ack, fetch, today=None):
                 continue
         keep[k] = rec
         if rec["value"] != base:
-            todo.append((sid, k, f"（確認した後に本文か添付が変わった）{t}"))
+            todo.append((sid, k, f"（確認した後に本文か添付が変わった {rec['value'][:6]}）{t}"))
     watch.save_state("notices_body.json", keep)
     return todo, errors
 
