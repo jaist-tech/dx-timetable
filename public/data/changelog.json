@@ -2,6 +2,37 @@
  "_about": "変更履歴（about-changelog.html が表示する）。新しい順。kind は app（アプリの機能）か timetable（時刻表の追加）。date は本番（main）に入った日（日本時間）。timetable の files は manifest のファイル（regular/ か special/ から）で、tools/changelog/changelog.py が manifest の全ファイルがどこかの項目に載っているかを確認する。文は利用者向けに人が書き、git の記録から作らない。",
  "entries": [
   {
+   "date": "2026-12-29",
+   "kind": "timetable",
+   "bugfix": true,
+   "ja": "小松空港連絡バスの空港発の時刻を直しました（12/25〜1/31）。8:20 発と 14:55 発に直し、運休中の上海便の 12:50 発を除き、福岡・沖縄便のバスを 12:45 発の 1 便にしました。1/3 までは航空便の時刻の変更により 12:40 発と 19:20 発です。",
+   "en": "Fixed Komatsu Airport Shuttle departures from the airport (Dec 25–Jan 31): 8:20 and 14:55, removed the 12:50 for the suspended Shanghai flight, and merged the Fukuoka/Okinawa bus into one at 12:45. Until Jan 3, flight changes move two buses to 12:40 and 19:20.",
+   "files": [
+    "regular/limo_komatsu_2026-12-25_2027-01-31.json",
+    "special/limo_komatsu_2026-12-29_2027-01-03.json"
+   ]
+  },
+  {
+   "date": "2026-12-29",
+   "kind": "timetable",
+   "ja": "IRいしかわ鉄道の年末年始（12/30〜1/3）の時刻表（土休日ダイヤと、臨時快速「おかえり快速 かが」）と、大学入学共通テストの日（1/16、1/17）の臨時列車を追加しました。",
+   "en": "IR Ishikawa Railway: added the Dec 30–Jan 3 timetable (weekend/holiday schedule plus the extra rapid train \"Okaeri Rapid Kaga\") and the extra trains on the Common Test days (Jan 16–17).",
+   "files": [
+    "special/ir_ishikawa_2026-12-30_2027-01-03.json",
+    "special/ir_ishikawa_2027-01-16_2027-01-17.json"
+   ]
+  },
+  {
+   "date": "2026-12-29",
+   "kind": "timetable",
+   "bugfix": true,
+   "ja": "IRいしかわ鉄道の時刻表を直しました。土休日の金沢 16:06 発は正しくは 15:55 発（小松止まり）です。特急料金の要る津幡 11:24 発の特急を、普通列車の一覧から除きました。",
+   "en": "Fixed the IR Ishikawa Railway timetable: on weekends/holidays the 16:06 from Kanazawa is actually the 15:55 (to Komatsu). Removed the 11:24 from Tsubata, a limited express that needs an extra fare, from the local trains.",
+   "files": [
+    "regular/ir_ishikawa_2026-03-14_null.json"
+   ]
+  },
+  {
    "date": "2026-12-23",
    "kind": "app",
    "ja": "全便運休の日は、トップの便の一覧に「この日は全便運休です」と表示するようにしました。",
