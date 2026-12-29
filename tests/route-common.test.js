@@ -421,6 +421,7 @@ test('停留所の移設の案内: 乗り降りする停留所・路線・期間
     assert.ok(n.ja && n.en && n.source && n.from <= n.until);
     for (const r of n.routes) assert.ok((stops.get(r) || []).includes(n.stop), `${r} に ${n.stop} が無い`);
   }
+});
 
 test('運休の停留所しか近くに無い座標からの検索は，停留所が無いとせず運休の路線を返す', async () => {
   const net = await getNet(), D = '2027-01-01'; await net.ensureDate(D);
